@@ -10,8 +10,9 @@
 
 ## Task 0 details
 
-1. Put the mockup online (`~/dev/valiha-docs/maquette/valiha-maquette.html`)
-   with a "notify me" form.
+1. Put the mockup online. Done: `app/index.html`, a copy of
+   `~/dev/valiha-docs/maquette/valiha-maquette.html`, at
+   https://valiha-mg.github.io/valiha/. Open: the "notify me" form.
 2. Show it to 5 teachers or players, and to 2 or 3 diaspora associations.
 3. Ask: would you use it with your students? On which device? Would you pay
    to manage a class?

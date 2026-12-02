@@ -16,7 +16,14 @@ Why two public repositories:
 4. The library can be archived alone (Software Heritage, Zenodo).
 
 Hosting: GitHub organization `valiha-mg` for the two public repositories.
-Domain: `valiha.mg`. GitHub Pages serves the app and the library.
+Domain: `valiha.mg`. GitHub Pages serves the app and the library:
+
+- app: `.github/workflows/pages.yml` deploys `app/` on each push to `main`
+  that changes `app/`. URL: https://valiha-mg.github.io/valiha/ (then
+  `valiha.mg`).
+- library: Pages from the `main` branch root. URL:
+  https://valiha-mg.github.io/valiha-library/. GitHub Pages sends
+  `Access-Control-Allow-Origin: *`, so the app can fetch these files.
 
 `CLAUDE.md` stays local: it is in `.gitignore` of both repositories.
 
