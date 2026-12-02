@@ -15,6 +15,11 @@ Why two public repositories:
 3. The library must stay readable when the app or the server stops.
 4. The library can be archived alone (Software Heritage, Zenodo).
 
+Hosting: GitHub organization `valiha-mg` for the two public repositories.
+Domain: `valiha.mg`. GitHub Pages serves the app and the library.
+
+`CLAUDE.md` stays local: it is in `.gitignore` of both repositories.
+
 The rary demo of the ring view goes in the rary repository
 (`examples/`), after the web version.
 
