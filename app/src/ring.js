@@ -1,0 +1,135 @@
+// Ring view: the cross-section of the tube in SVG, one point per string, the hands and the guide.
+const NS = 'http://www.w3.org/2000/svg';
+const CX = 300, CY = 300;
+const HAND = { left: 'Main gauche', right: 'Main droite' };
+export const handColor = (hand) => (hand === 'left' ? 'var(--left)' : 'var(--right)');
+
+// Hand angles: left side in 202.5..360, right side in 22.5..180.
+// Thus a CSS rotate transition of a hand never crosses 0.
+const handAngle = (s) => (s.hand === 'left' && s.angle <= 0 ? s.angle + 360 : s.angle);
+const pt = (r, a) => [CX + r * Math.sin(a * Math.PI / 180), CY - r * Math.cos(a * Math.PI / 180)];
+
+function el(parent, tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+}
+
+export function createRing(svg, tuning) {
+  svg.replaceChildren();
+  const strings = tuning.strings;
+  // Strings of each hand in pitch order, for the thumb position.
+  const byHand = {
+    left: strings.filter((s) => s.hand === 'left').sort((a, b) => a.midi - b.midi),
+    right: strings.filter((s) => s.hand === 'right').sort((a, b) => a.midi - b.midi),
+  };
+
+  // Bamboo wall with its fibres, then the hollow.
+  el(svg, 'circle', { cx: CX, cy: CY, r: 196, fill: 'none', stroke: 'var(--tube)', 'stroke-width': 38 });
+  for (const r of [181, 187, 193, 199, 205, 211]) el(svg, 'circle', { cx: CX, cy: CY, r, fill: 'none', stroke: 'var(--tube-deep)', 'stroke-width': 1, opacity: 0.35 });
+  el(svg, 'circle', { cx: CX, cy: CY, r: 177, fill: 'var(--hollow)', stroke: 'var(--tube-deep)', 'stroke-width': 2 });
+  el(svg, 'circle', { cx: CX, cy: CY, r: 215, fill: 'none', stroke: 'var(--tube-deep)', 'stroke-width': 2 });
+
+  // Carved rosette.
+  for (let k = 0; k < 24; k++) {
+    const a0 = k * 15, a1 = a0 + 15, m = a0 + 7.5;
+    const p = [pt(98, a0), pt(98, a1), pt(126, m)].map((q) => q.join(',')).join(' ');
+    el(svg, 'polygon', { points: p, fill: 'var(--tube-deep)', opacity: k % 2 ? 0.3 : 0.7 });
+    if (k % 2 === 0) el(svg, 'circle', { cx: pt(132, m)[0], cy: pt(132, m)[1], r: 2.2, fill: 'var(--tube-deep)', opacity: 0.6 });
+  }
+  el(svg, 'circle', { cx: CX, cy: CY, r: 94, fill: 'var(--surface)', stroke: 'var(--tube-deep)', 'stroke-width': 1.5 });
+  const nextLabel = el(svg, 'text', { x: CX, y: 262, 'text-anchor': 'middle', 'font-size': 11, 'letter-spacing': '.12em', fill: 'var(--muted)', 'font-family': 'var(--font-text)', 'font-weight': 600 });
+  const nextName = el(svg, 'text', { x: CX, y: 318, 'text-anchor': 'middle', 'font-family': 'var(--font-display)', 'font-weight': 700 });
+  const nextHand = el(svg, 'text', { x: CX, y: 344, 'text-anchor': 'middle', 'font-size': 13, fill: 'var(--muted)', 'font-family': 'var(--font-text)' });
+
+  // Hands: an arc for the palm, index and thumb on the strings.
+  const hands = {};
+  for (const h of ['left', 'right']) {
+    const col = handColor(h);
+    const palm = el(svg, 'g', { class: 'rot' });
+    const [x0, y0] = pt(256, -30), [x1, y1] = pt(256, 30);
+    el(palm, 'path', { d: `M${x0},${y0} A256,256 0 0 1 ${x1},${y1}`, fill: 'none', stroke: col, 'stroke-width': 30, 'stroke-linecap': 'round', opacity: 0.16 });
+    const finger = (label, rad) => {
+      const index = label === 'I';
+      const g = el(svg, 'g', { class: 'rot' });
+      el(g, 'circle', { cx: CX, cy: CY - 250, r: rad, fill: index ? col : 'var(--surface)', stroke: col, 'stroke-width': 3 });
+      const t = el(g, 'g', { class: 'rot' });
+      t.style.transformOrigin = `${CX}px ${CY - 250}px`;
+      el(t, 'text', { x: CX, y: CY - 245.5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: index ? 'var(--on-accent)' : col, 'font-family': 'var(--font-text)' }).textContent = label;
+      return { g, t };
+    };
+    hands[h] = { palm, index: finger('I', 13), thumb: finger('P', 11) };
+  }
+  const rot = (f, a) => { f.g.style.transform = `rotate(${a}deg)`; f.t.style.transform = `rotate(${-a}deg)`; };
+
+  // Strings. The invisible circle of radius 24 is the touch target.
+  const strEls = strings.map((s) => {
+    const g = el(svg, 'g', { class: 'str', 'data-i': s.index });
+    const col = handColor(s.hand);
+    const [bx, by] = pt(205, s.angle), [x, y] = pt(216, s.angle), [lx, ly] = pt(156, s.angle);
+    el(g, 'rect', { x: bx - 5, y: by - 3, width: 10, height: 6, rx: 1.5, fill: 'var(--tube-deep)', transform: `rotate(${s.angle} ${bx} ${by})` });
+    el(g, 'circle', { class: 'glow', cx: x, cy: y, r: 8, fill: col });
+    el(g, 'circle', { class: 'ring', cx: x, cy: y, r: 9 });
+    el(g, 'circle', { class: 'dot', cx: x, cy: y, r: 8, fill: col, stroke: 'var(--surface)', 'stroke-width': 2 });
+    const t = el(g, 'text', { x: lx, y: ly + 5, 'text-anchor': 'middle', 'font-size': 14, fill: col, 'font-family': 'var(--font-text)', 'font-weight': 600 });
+    t.textContent = s.name;
+    el(t, 'tspan', { 'font-size': 9, dy: 3, fill: 'var(--muted)' }).textContent = s.octave;
+    el(g, 'circle', { cx: x, cy: y, r: 24, fill: 'transparent' });
+    return g;
+  });
+
+  const flash = (i, cls) => {
+    const g = strEls[i];
+    g.classList.remove('lit', 'bad');
+    void g.getBoundingClientRect(); // Restart the CSS animation.
+    g.classList.add(cls);
+  };
+
+  let lastKey = '';
+  let next = [];
+  // group: string indices of the next notes. targets: { left: [i], right: [i] },
+  // the next strings of each hand (index finger on the first, thumb on the second if any).
+  function guide(group, targets) {
+    const key = `${group}|${targets.left}|${targets.right}`;
+    if (key === lastKey) return;
+    lastKey = key;
+
+    for (const i of next) strEls[i].classList.remove('next');
+    next = group;
+    for (const i of next) strEls[i].classList.add('next');
+
+    const gs = group.map((i) => strings[i]);
+    const sameHand = gs.length > 0 && gs.every((s) => s.hand === gs[0].hand);
+    nextName.replaceChildren();
+    nextName.setAttribute('font-size', gs.length > 1 ? 40 : 52);
+    nextName.setAttribute('fill', sameHand ? handColor(gs[0].hand) : 'var(--fg)');
+    gs.forEach((s, k) => {
+      el(nextName, 'tspan', { dx: k ? 12 : 0 }).textContent = s.name;
+      el(nextName, 'tspan', { 'font-size': 18, fill: 'var(--muted)' }).textContent = s.octave;
+    });
+    nextLabel.textContent = gs.length ? 'CORDE SUIVANTE' : '';
+    nextHand.textContent = !gs.length ? '' : !sameHand ? 'Deux mains'
+      : `${HAND[gs[0].hand]} · ${gs.length > 1 ? 'index et pouce' : 'index'}`;
+
+    for (const h of ['left', 'right']) {
+      const [first, second] = targets[h];
+      if (first !== undefined) place(h, strings[first], second === undefined ? null : strings[second]);
+    }
+  }
+
+  // Index finger on string s, thumb on string t, or else on the neighbour string of the same hand
+  // (one step lower in pitch, or higher at the low end).
+  function place(h, s, t) {
+    const list = byHand[h], k = list.indexOf(s);
+    const thumb = t ?? list[k - 1] ?? list[k + 1] ?? s;
+    const a = handAngle(s), b = handAngle(thumb);
+    rot(hands[h].index, a);
+    rot(hands[h].thumb, b);
+    hands[h].palm.style.transform = `rotate(${(a + b) / 2}deg)`;
+  }
+  // Start position: each hand on its lowest string, so that the first move is short.
+  for (const h of ['left', 'right']) if (byHand[h].length) place(h, byHand[h][0], null);
+
+  return { guide, light: (i) => flash(i, 'lit'), wrong: (i) => flash(i, 'bad') };
+}

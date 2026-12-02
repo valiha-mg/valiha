@@ -2,8 +2,8 @@
 
 Learn the valiha, the bamboo tube zither of Madagascar, in a web browser.
 
-Status: design stage. The mockup is online: https://valiha-mg.github.io/valiha/
-(simulated exercise, example data). See `docs/TASKS.md`.
+Status: first version of the learner app (10 lessons, touch, keyboard, MIDI,
+offline). Online: https://valiha-mg.github.io/valiha/. See `docs/TASKS.md`.
 
 ## What it is
 

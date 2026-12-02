@@ -1,0 +1,12 @@
+{
+  "name": "Valiha",
+  "short_name": "Valiha",
+  "description": "Apprendre la valiha dans le navigateur, avec ou sans clavier MIDI.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e6e9dc",
+  "theme_color": "#8f650e",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

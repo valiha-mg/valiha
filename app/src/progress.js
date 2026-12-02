@@ -13,9 +13,10 @@ export const LEVELS = [
 
 const empty = () => ({ xp: 0, lessons: {}, days: [] });
 
-export function loadProgress(storage = globalThis.localStorage) {
+// The localStorage getter throws when storage is blocked, so read it inside try.
+export function loadProgress(storage) {
   try {
-    const p = JSON.parse(storage.getItem(KEY));
+    const p = JSON.parse((storage ?? globalThis.localStorage).getItem(KEY));
     if (!p || typeof p !== 'object') return empty();
     return {
       xp: Number(p.xp) || 0,
@@ -27,9 +28,9 @@ export function loadProgress(storage = globalThis.localStorage) {
   }
 }
 
-export function saveProgress(p, storage = globalThis.localStorage) {
+export function saveProgress(p, storage) {
   try {
-    storage.setItem(KEY, JSON.stringify(p));
+    (storage ?? globalThis.localStorage).setItem(KEY, JSON.stringify(p));
   } catch {
     // No storage or storage full: progress stays in memory only.
   }

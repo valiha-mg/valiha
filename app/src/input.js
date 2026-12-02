@@ -1,0 +1,90 @@
+// Input: touch or mouse on the ring, computer keyboard (by event.code, any layout), Web MIDI.
+import { stringForMidi } from './tuning.js';
+
+// Strings of each hand in pitch order, low to high.
+const KEYS = {
+  left: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyQ', 'KeyW', 'KeyE', 'KeyR'],
+  right: ['KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'KeyU', 'KeyI', 'KeyO', 'KeyP'],
+};
+
+// Returns { codes: Map(code -> string index), left: [{ code, string }], right: [...] }.
+export function keyMap(tuning) {
+  const codes = new Map(), out = { codes };
+  for (const hand of ['left', 'right']) {
+    const list = tuning.strings.filter((s) => s.hand === hand).sort((a, b) => a.midi - b.midi);
+    out[hand] = list.slice(0, KEYS[hand].length).map((s, k) => ({ code: KEYS[hand][k], string: s.index }));
+    for (const e of out[hand]) codes.set(e.code, e.string);
+  }
+  return out;
+}
+
+// Printed key for each code: from the keyboard layout when the browser gives it, else from the code.
+export async function printedKeys(codes) {
+  const fallback = (c) => (c === 'Semicolon' ? ';' : c.replace(/^Key/, ''));
+  let layout = null;
+  try { layout = await navigator.keyboard?.getLayoutMap(); } catch { /* Not allowed here: use the fallback. */ }
+  return new Map(codes.map((c) => [c, (layout?.get(c) || fallback(c)).toUpperCase()]));
+}
+
+export const isTextField = (el) => el?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+
+// pointerdown plays at once: no click delay on touch screens.
+export function bindPointer(svg, onString) {
+  svg.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('[data-i]');
+    if (!g) return;
+    e.preventDefault();
+    onString(Number(g.dataset.i));
+  });
+}
+
+export function bindKeys(codes, onString, onSpace) {
+  addEventListener('keydown', (e) => {
+    if (isTextField(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') {
+      e.preventDefault(); // Space toggles play, also when a button has the focus.
+      if (!e.repeat) onSpace();
+      return;
+    }
+    const i = codes.get(e.code);
+    if (i === undefined || e.repeat) return;
+    e.preventDefault();
+    onString(i);
+  });
+  // Stop the focused button from a click on Space key up.
+  addEventListener('keyup', (e) => { if (e.code === 'Space' && !isTextField(e.target)) e.preventDefault(); });
+}
+
+// Web MIDI. Access is asked only on connect() (Chrome shows a permission prompt).
+// onState(state, names): 'unsupported' | 'idle' | 'denied' | 'none' | 'connected'.
+export function createMidi(tuning, onString, onState) {
+  if (!navigator.requestMIDIAccess) {
+    onState('unsupported');
+    return { connect() {} };
+  }
+  onState('idle');
+  let access = null;
+  const onMessage = (e) => {
+    const [status, note, velocity] = e.data;
+    if ((status & 0xf0) !== 0x90 || !(velocity > 0)) return;
+    const i = stringForMidi(tuning, note);
+    if (i >= 0) onString(i);
+  };
+  const update = () => {
+    const inputs = [...access.inputs.values()];
+    for (const input of inputs) input.onmidimessage = onMessage;
+    onState(inputs.length ? 'connected' : 'none', inputs.map((input) => input.name).join(', '));
+  };
+  return {
+    async connect() {
+      if (access) return update();
+      try {
+        access = await navigator.requestMIDIAccess();
+      } catch {
+        return onState('denied');
+      }
+      access.onstatechange = update;
+      update();
+    },
+  };
+}

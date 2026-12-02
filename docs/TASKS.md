@@ -3,7 +3,7 @@
 | Task | Content | Time | Status |
 |---|---|---|---|
 | 0. Validation | Mockup online, interviews with 5 teachers or players | 2 weeks | open |
-| 1. Learner app | Touch ring view, falling notes, sound, 10 lessons, offline. Contract: `docs/learner-app.md` | 5 to 6 weeks | in progress |
+| 1. Learner app | Touch ring view, falling notes, sound, 10 lessons, offline. Contract: `docs/learner-app.md` | 5 to 6 weeks | first version done 2026-12-02, real valiha player review open |
 | 2. Library and format | `FORMAT.md`, public library, first recordings | 2 weeks | waiting for task 0 |
 | 3. Teacher studio | Piano roll, MIDI import, lessons, classes, progress, payment | 5 to 6 weeks | waiting for task 1 |
 | 4. Archive of the elders | Microphone input, recordings of players, grant file | depends on funding | later |
