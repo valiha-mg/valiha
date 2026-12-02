@@ -1,0 +1,27 @@
+{
+  "id": "07-arpeges",
+  "title": "Arpèges",
+  "instruction": "Jouez les accords de do, de sol et de fa note par note, en montant puis en descendant.",
+  "tuning": "valiha-16",
+  "bpm": 72,
+  "sections": [
+    {
+      "name": "Accord de do",
+      "startBeat": 0,
+      "endBeat": 16
+    },
+    {
+      "name": "Accord de sol",
+      "startBeat": 16,
+      "endBeat": 24
+    },
+    {
+      "name": "Accord de fa",
+      "startBeat": 24,
+      "endBeat": 32
+    }
+  ],
+  "author": "Valiha",
+  "source": "Exercice original",
+  "licence": "CC BY-SA 4.0"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "02-main-droite",
+  "title": "Main droite seule",
+  "instruction": "Jouez les cordes de la main droite, en montant puis en descendant.",
+  "tuning": "valiha-16",
+  "bpm": 66,
+  "sections": [
+    {
+      "name": "Montée",
+      "startBeat": 0,
+      "endBeat": 10
+    },
+    {
+      "name": "Descente",
+      "startBeat": 10,
+      "endBeat": 18
+    }
+  ],
+  "author": "Valiha",
+  "source": "Exercice original",
+  "licence": "CC BY-SA 4.0"
+}

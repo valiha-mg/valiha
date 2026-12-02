@@ -59,7 +59,7 @@ the lesson format with the learner app.
 - The app reads the library as static files. In development:
   `../valiha-library`. In production: the static host of the library, plus a
   copy of the starter lessons inside the app for the first offline run.
-- Tests: `node --test test/` on pure logic (lesson parsing, MIDI to tuning,
+- Tests: `npm test` (`node --test test/*.test.js`) on pure logic (lesson parsing, MIDI to tuning,
   timing score).
 
 ## Free and paid

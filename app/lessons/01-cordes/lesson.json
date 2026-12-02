@@ -1,0 +1,22 @@
+{
+  "id": "01-cordes",
+  "title": "Découvrir les cordes",
+  "instruction": "Jouez les 16 cordes une par une, de la plus grave à la plus aiguë.",
+  "tuning": "valiha-16",
+  "bpm": 60,
+  "sections": [
+    {
+      "name": "Cordes 1 à 8",
+      "startBeat": 0,
+      "endBeat": 10
+    },
+    {
+      "name": "Cordes 9 à 16",
+      "startBeat": 10,
+      "endBeat": 18
+    }
+  ],
+  "author": "Valiha",
+  "source": "Exercice original",
+  "licence": "CC BY-SA 4.0"
+}

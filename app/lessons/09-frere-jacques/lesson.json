@@ -1,0 +1,32 @@
+{
+  "id": "09-frere-jacques",
+  "title": "Frère Jacques",
+  "instruction": "Jouez la mélodie de Frère Jacques, qui utilise aussi le sol grave de la corde 1.",
+  "tuning": "valiha-16",
+  "bpm": 80,
+  "sections": [
+    {
+      "name": "Frère Jacques",
+      "startBeat": 0,
+      "endBeat": 10
+    },
+    {
+      "name": "Dormez-vous",
+      "startBeat": 10,
+      "endBeat": 18
+    },
+    {
+      "name": "Sonnez les matines",
+      "startBeat": 18,
+      "endBeat": 26
+    },
+    {
+      "name": "Ding, dang, dong",
+      "startBeat": 26,
+      "endBeat": 34
+    }
+  ],
+  "author": "Valiha",
+  "source": "Mélodie traditionnelle",
+  "licence": "CC BY-SA 4.0"
+}

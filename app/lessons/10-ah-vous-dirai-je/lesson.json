@@ -1,0 +1,27 @@
+{
+  "id": "10-ah-vous-dirai-je",
+  "title": "Ah ! vous dirai-je, maman",
+  "instruction": "Jouez la mélodie passage par passage, puis en entier.",
+  "tuning": "valiha-16",
+  "bpm": 80,
+  "sections": [
+    {
+      "name": "Partie A",
+      "startBeat": 0,
+      "endBeat": 18
+    },
+    {
+      "name": "Partie B",
+      "startBeat": 18,
+      "endBeat": 34
+    },
+    {
+      "name": "Reprise de A",
+      "startBeat": 34,
+      "endBeat": 50
+    }
+  ],
+  "author": "Valiha",
+  "source": "Mélodie traditionnelle",
+  "licence": "CC BY-SA 4.0"
+}

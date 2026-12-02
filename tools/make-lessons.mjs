@@ -1,0 +1,150 @@
+// Writes app/lessons/<id>/lesson.json + song.mid and app/lessons/index.json.
+// Run: node tools/make-lessons.mjs
+//
+// Notation of a part: tokens separated by spaces, '|' is ignored (bar line).
+// A token is 'C4' (one note), 'C4+E4' (notes together), with an optional
+// duration in beats after ':' ('G4:2', 'A4:0.5'). The default duration is 1.
+// The parts of a lesson follow each other from beat 2. Each part is a section.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+import { createRequire } from 'node:module';
+
+// app/vendor/package.json marks the UMD file as CommonJS.
+const { Midi } = createRequire(import.meta.url)('../app/vendor/Midi.js');
+const OUT = new URL('../app/lessons/', import.meta.url);
+const PPQ = 480;
+const START_BEAT = 2;
+const OWN = { author: 'Valiha', source: 'Exercice original', licence: 'CC BY-SA 4.0' };
+const TRAD = { ...OWN, source: 'Mélodie traditionnelle' };
+
+const LESSONS = [
+  {
+    id: '01-cordes', title: 'Découvrir les cordes', bpm: 60, ...OWN,
+    instruction: 'Jouez les 16 cordes une par une, de la plus grave à la plus aiguë.',
+    parts: [
+      ['Cordes 1 à 8', 'G3 C4 D4 E4 F4 G4 A4 B4'],
+      ['Cordes 9 à 16', 'C5 D5 E5 F5 G5 A5 B5 C6'],
+    ],
+  },
+  {
+    id: '02-main-droite', title: 'Main droite seule', bpm: 66, ...OWN,
+    instruction: 'Jouez les cordes de la main droite, en montant puis en descendant.',
+    parts: [
+      ['Montée', 'C4 E4 G4 B4 D5 F5 A5 C6'],
+      ['Descente', 'A5 F5 D5 B4 G4 E4 C4:2'],
+    ],
+  },
+  {
+    id: '03-main-gauche', title: 'Main gauche seule', bpm: 66, ...OWN,
+    instruction: 'Jouez les cordes de la main gauche, en montant puis en descendant.',
+    parts: [
+      ['Montée', 'G3 D4 F4 A4 C5 E5 G5 B5'],
+      ['Descente', 'G5 E5 C5 A4 F4 D4 G3:2'],
+    ],
+  },
+  {
+    id: '04-alternance', title: 'Alternance des mains', bpm: 66, ...OWN,
+    instruction: 'Montez la gamme de do en alternant les mains à chaque note.',
+    parts: [
+      ['Première octave', 'C4 D4 E4 F4 G4 A4 B4 C5'],
+      ['Deuxième octave', 'D5 E5 F5 G5 A5 B5 C6:2'],
+    ],
+  },
+  {
+    id: '05-descente', title: 'Gamme descendante', bpm: 66, ...OWN,
+    instruction: 'Descendez la gamme de do en alternant les mains à chaque note.',
+    parts: [
+      ['Octave aiguë', 'C6 B5 A5 G5 F5 E5 D5 C5'],
+      ['Octave grave', 'B4 A4 G4 F4 E4 D4 C4:2'],
+    ],
+  },
+  {
+    id: '06-tierces', title: 'Tierces brisées', bpm: 72, ...OWN,
+    instruction: 'Jouez chaque tierce en deux notes rapides, puis montez d\'une corde.',
+    parts: [
+      ['Première octave', 'C4:.5 E4:.5 D4:.5 F4:.5 E4:.5 G4:.5 F4:.5 A4:.5 G4:.5 B4:.5 A4:.5 C5:.5 B4:.5 D5:.5'],
+      ['Deuxième octave', 'C5:.5 E5:.5 D5:.5 F5:.5 E5:.5 G5:.5 F5:.5 A5:.5 G5:.5 B5:.5 A5:.5 C6:1.5'],
+    ],
+  },
+  {
+    id: '07-arpeges', title: 'Arpèges', bpm: 72, ...OWN,
+    instruction: 'Jouez les accords de do, de sol et de fa note par note, en montant puis en descendant.',
+    parts: [
+      ['Accord de do', 'C4 E4 G4 C5 E5 G5 C6 G5 E5 C5 G4 E4 C4:2'],
+      ['Accord de sol', 'G4 B4 D5 G5 D5 B4 G4:2'],
+      ['Accord de fa', 'F4 A4 C5 F5 C5 A4 F4:2'],
+    ],
+  },
+  {
+    id: '08-deux-cordes', title: 'Deux cordes ensemble', bpm: 60, ...OWN,
+    instruction: 'Pincez les deux cordes de chaque tierce en même temps.',
+    parts: [
+      ['Première octave', 'C4+E4 D4+F4 E4+G4 F4+A4 G4+B4 A4+C5 B4+D5'],
+      ['Deuxième octave', 'C5+E5 D5+F5 E5+G5 F5+A5 G5+B5 A5+C6:2'],
+    ],
+  },
+  {
+    id: '09-frere-jacques', title: 'Frère Jacques', bpm: 80, ...TRAD,
+    instruction: 'Jouez la mélodie de Frère Jacques, qui utilise aussi le sol grave de la corde 1.',
+    parts: [
+      ['Frère Jacques', 'C4 D4 E4 C4 | C4 D4 E4 C4'],
+      ['Dormez-vous', 'E4 F4 G4:2 | E4 F4 G4:2'],
+      ['Sonnez les matines', 'G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 | G4:.5 A4:.5 G4:.5 F4:.5 E4 C4'],
+      ['Ding, dang, dong', 'C4 G3 C4:2 | C4 G3 C4:2'],
+    ],
+  },
+  {
+    id: '10-ah-vous-dirai-je', title: 'Ah ! vous dirai-je, maman', bpm: 80, ...TRAD,
+    instruction: 'Jouez la mélodie passage par passage, puis en entier.',
+    parts: [
+      ['Partie A', 'C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2'],
+      ['Partie B', 'G4 G4 F4 F4 | E4 E4 D4:2 | G4 G4 F4 F4 | E4 E4 D4:2'],
+      ['Reprise de A', 'C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2'],
+    ],
+  },
+];
+
+const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const toMidi = (name) => {
+  const m = /^([A-G])(\d)$/.exec(name);
+  if (!m) throw new Error(`Bad note: ${name}`);
+  return 12 * (Number(m[2]) + 1) + PITCH[m[1]];
+};
+
+function build(lesson) {
+  const midi = new Midi();
+  midi.header.setTempo(lesson.bpm);
+  const track = midi.addTrack();
+  const sections = [];
+  let beat = START_BEAT;
+  for (const [name, text] of lesson.parts) {
+    const startBeat = sections.length ? beat : 0; // The first section keeps the two empty beats.
+    for (const token of text.split(/\s+/).filter((t) => t && t !== '|')) {
+      const [notes, dur = '1'] = token.split(':');
+      for (const n of notes.split('+')) {
+        track.addNote({ midi: toMidi(n), ticks: beat * PPQ, durationTicks: Number(dur) * PPQ });
+      }
+      beat += Number(dur);
+    }
+    sections.push({ name, startBeat, endBeat: beat });
+  }
+  const { id, title, instruction, bpm, author, source, licence } = lesson;
+  return {
+    meta: { id, title, instruction, tuning: 'valiha-16', bpm, sections, author, source, licence },
+    bytes: Buffer.from(midi.toArray()),
+  };
+}
+
+const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
+
+for (const lesson of LESSONS) {
+  const { meta, bytes } = build(lesson);
+  assert.equal(Math.round(new Midi(bytes).header.tempos[0].bpm), lesson.bpm, `${lesson.id}: tempo not in song.mid`);
+  const dir = new URL(`${lesson.id}/`, OUT);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(new URL('lesson.json', dir), json(meta));
+  fs.writeFileSync(new URL('song.mid', dir), bytes);
+}
+fs.writeFileSync(new URL('index.json', OUT), json({ path: LESSONS.map((l) => l.id) }));
+console.log(`${LESSONS.length} lessons written to app/lessons/`);

@@ -1,0 +1,22 @@
+{
+  "id": "06-tierces",
+  "title": "Tierces brisées",
+  "instruction": "Jouez chaque tierce en deux notes rapides, puis montez d'une corde.",
+  "tuning": "valiha-16",
+  "bpm": 72,
+  "sections": [
+    {
+      "name": "Première octave",
+      "startBeat": 0,
+      "endBeat": 9
+    },
+    {
+      "name": "Deuxième octave",
+      "startBeat": 9,
+      "endBeat": 16
+    }
+  ],
+  "author": "Valiha",
+  "source": "Exercice original",
+  "licence": "CC BY-SA 4.0"
+}
