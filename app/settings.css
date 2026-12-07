@@ -1,0 +1,99 @@
+/* Settings dialog, guided tour, latency calibration, hand palettes. Tokens come from style.css. */
+
+/* Hand palettes. Light values: at least 4.5:1 on --bg, --surface, --surface-2 and --hollow.
+   Dark values: at least 7:1. Blue and orange stay distinct for protanopia and deuteranopia. */
+:root {
+  --pal-default-left: #0e7a64; --pal-default-right: #b03a1f;
+  --pal-bo-left: #1a64a3; --pal-bo-right: #9f4a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --pal-default-left: #4fc1a1; --pal-default-right: #ec7152;
+    --pal-bo-left: #6cb2ec; --pal-bo-right: #f0954a;
+  }
+}
+:root[data-theme="dark"] {
+  --pal-default-left: #4fc1a1; --pal-default-right: #ec7152;
+  --pal-bo-left: #6cb2ec; --pal-bo-right: #f0954a;
+}
+/* html:root wins over the theme blocks of style.css, whatever the link order. */
+html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(--pal-bo-right); }
+
+/* Shared look of the new dialogs */
+.settings, .tour-welcome, .calib, .tour-card {
+  padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--fg);
+}
+.settings::backdrop, .tour-welcome::backdrop, .calib::backdrop { background: color-mix(in srgb, var(--fg) 30%, transparent); }
+.settings h2, .tour-welcome h2, .calib h2, .tour-card h2 { font: 700 17px/1.25 var(--font-display); margin: 0; }
+.settings input:focus-visible, .settings select:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 2px; }
+
+/* Settings dialog: header, one scroll zone, footer */
+.settings { width: min(760px, calc(100vw - 24px)); max-height: min(640px, 90dvh); overflow: hidden; }
+.settings[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.settings > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.set-body { overflow: auto; padding: 16px 20px; display: grid; gap: 20px; align-content: start; }
+@media (min-width: 720px) {
+  .set-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
+  .set-group:first-child { grid-row: span 3; }
+}
+.set-group { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.set-group .label { margin: 0; }
+.settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.settings legend, .set-field > label:not(.set-check) { display: block; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.set-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-choices label {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer;
+}
+.set-choices label:hover { background: var(--surface-2); }
+.set-choices label:has(:checked) { background: var(--surface-2); border-color: var(--fg); }
+.settings input[type="radio"], .settings input[type="checkbox"], .settings input[type="range"] { accent-color: var(--bamboo); margin: 0; }
+.set-dots { display: inline-flex; gap: 3px; }
+.set-dots i { width: 10px; height: 10px; border-radius: 50%; }
+.set-dots[data-pal="default"] i:first-child { background: var(--pal-default-left); }
+.set-dots[data-pal="default"] i:last-child { background: var(--pal-default-right); }
+.set-dots[data-pal="bleu-orange"] i:first-child { background: var(--pal-bo-left); }
+.set-dots[data-pal="bleu-orange"] i:last-child { background: var(--pal-bo-right); }
+.set-check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.set-help { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.set-row { display: flex; align-items: center; gap: 8px; }
+.set-row input[type="range"] { flex: 1; min-width: 0; }
+.set-row output { min-width: 48px; text-align: right; font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+.settings select, .settings input[type="number"] {
+  height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--fg); font: inherit;
+}
+.settings input[type="number"] { width: 88px; font-variant-numeric: tabular-nums; }
+.set-unit { color: var(--muted); font-size: 13px; }
+.settings > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.set-undo { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); }
+
+/* Tour: welcome card and calibration dialog share the summary layout */
+.tour-welcome, .calib { width: min(360px, calc(100vw - 24px)); padding: 20px; text-align: center; }
+.tour-welcome[open], .calib[open] { display: grid; gap: 14px; justify-items: center; }
+.tour-welcome p, .calib p { margin: 0; color: var(--muted); }
+.calib .calib-status { min-height: 1.45em; color: var(--fg); font-weight: 600; }
+.calib-pad {
+  width: 100%; height: 120px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2);
+  font-weight: 600; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.calib-pad:active { background: var(--line); }
+
+/* Tour: card next to the target */
+.tour-card {
+  position: fixed; inset: auto; margin: 0; width: min(320px, calc(100vw - 16px)); padding: 10px 12px 14px 16px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 18%, transparent);
+}
+.tour-card header { display: flex; align-items: center; justify-content: space-between; }
+.tour-count { color: var(--muted); font: 400 12px var(--font-mono); }
+.tour-card p { margin: 6px 0 14px; color: var(--muted); font-size: 13px; }
+.tour-card .actions { justify-content: flex-end; }
+.tour-target { outline: 2px solid var(--bamboo); outline-offset: 4px; }
+/* Large panels touch the clipped edge of .app: draw the ring inside them. */
+.tube.tour-target, .lanes.tour-target, .path.tour-target { outline-offset: -4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings[open], .tour-welcome[open], .calib[open], .tour-card:popover-open { animation: rise .16s ease-out; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }

@@ -56,19 +56,28 @@ export function bindKeys(codes, onString, onSpace) {
 }
 
 // Web MIDI. Access is asked only on connect() (Chrome shows a permission prompt).
-// onState(state, names): 'unsupported' | 'idle' | 'denied' | 'none' | 'connected'.
-export function createMidi(tuning, onString, onState) {
+// onString(i, velocity). onState(state, names): 'unsupported' | 'idle' | 'denied' | 'none' | 'connected',
+// or 'outside' when 5 notes in a row match no string (an event: the device stays connected).
+// octave(): shift of the keyboard in octaves, read at each note, so that a settings change applies at once.
+const OUTSIDE = 5;
+export function createMidi(tuning, onString, onState, { octave = () => 0 } = {}) {
   if (!navigator.requestMIDIAccess) {
     onState('unsupported');
     return { connect() {} };
   }
   onState('idle');
-  let access = null;
+  let access = null, misses = 0;
   const onMessage = (e) => {
     const [status, note, velocity] = e.data;
     if ((status & 0xf0) !== 0x90 || !(velocity > 0)) return;
-    const i = stringForMidi(tuning, note);
-    if (i >= 0) onString(i);
+    const i = stringForMidi(tuning, note + 12 * octave());
+    if (i >= 0) {
+      misses = 0;
+      onString(i, velocity);
+    } else if (++misses === OUTSIDE) {
+      misses = 0;
+      onState('outside');
+    }
   };
   const update = () => {
     const inputs = [...access.inputs.values()];

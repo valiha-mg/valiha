@@ -11,7 +11,8 @@ export const LEVELS = [
   { name: 'Virtuose', xp: 4000 },
 ];
 
-const empty = () => ({ xp: 0, lessons: {}, days: [] });
+const empty = () => ({ xp: 0, lessons: {}, days: [], time: {} });
+const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 // The localStorage getter throws when storage is blocked, so read it inside try.
 export function loadProgress(storage) {
@@ -20,8 +21,9 @@ export function loadProgress(storage) {
     if (!p || typeof p !== 'object') return empty();
     return {
       xp: Number(p.xp) || 0,
-      lessons: p.lessons && typeof p.lessons === 'object' ? p.lessons : {},
+      lessons: isObject(p.lessons) ? p.lessons : {},
       days: Array.isArray(p.days) ? p.days : [],
+      time: isObject(p.time) ? p.time : {}, // 'YYYY-MM-DD' -> seconds of practice
     };
   } catch {
     return empty();
@@ -33,6 +35,18 @@ export function saveProgress(p, storage) {
     (storage ?? globalThis.localStorage).setItem(KEY, JSON.stringify(p));
   } catch {
     // No storage or storage full: progress stays in memory only.
+  }
+}
+
+// False when the browser blocks storage or storage is full: the app tells the learner once.
+export function storageOK(storage) {
+  try {
+    const s = storage ?? globalThis.localStorage;
+    s.setItem(`${KEY}.test`, '1');
+    s.removeItem(`${KEY}.test`);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -57,9 +71,15 @@ export function recordRun(p, lessonId, stats, today) {
       [lessonId]: {
         stars: Math.max(prev.stars, starsFor(stats.accuracy)),
         best: Math.max(prev.best, stats.accuracy),
+        plays: (prev.plays ?? 0) + 1,
+        last: today,
       },
     },
   }, today);
+}
+
+export function addPracticeTime(p, today, seconds) {
+  return { ...p, time: { ...p.time, [today]: (p.time?.[today] ?? 0) + seconds } };
 }
 
 // Date strings are read as UTC dates so that a DST change never shifts a day.

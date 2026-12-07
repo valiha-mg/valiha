@@ -39,6 +39,8 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
     title: meta.title,
     instruction: meta.instruction,
     bpm,
+    beat: 60 / bpm, // Seconds per beat at the base tempo.
+    beatsPerBar: header.timeSignatures[0]?.timeSignature[0] ?? 4,
     duration: end + 1,
     notes,
     sections: (meta.sections ?? []).map((s) => ({

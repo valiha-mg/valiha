@@ -73,3 +73,40 @@ test('stats: accuracy and xp', () => {
   );
   assert.equal(st.accuracy, 1.7 / 3);
 });
+
+test('hit gives the signed offset; meanOffset is the mean of hit offsets', () => {
+  const s = createScorer(line());
+  assert.equal(s.stats().meanOffset, null); // no hit
+  const r = s.hit(0, 1.02);
+  assert.ok(Math.abs(r.offset - 0.02) < 1e-9);
+  s.hit(1, 1.96);
+  assert.ok(Math.abs(s.stats().meanOffset - -0.01) < 1e-9);
+});
+
+test('wrong presses lower the accuracy and reset the combo', () => {
+  const s = createScorer([...line(), note(3, 4, 3)]);
+  s.hit(0, 1);
+  s.hit(1, 2);
+  s.wrong(2.5);
+  assert.equal(s.stats().combo, 0);
+  assert.equal(s.stats().maxCombo, 2);
+  s.hit(2, 3);
+  s.hit(3, 4);
+  const st = s.stats();
+  assert.equal(st.wrong, 1);
+  assert.equal(st.perfect, 4);
+  assert.equal(st.accuracy, 0.8); // 4 / (4 + 1)
+  assert.equal(st.xp, 40); // xp unchanged by wrong presses
+  s.reset();
+  assert.equal(s.stats().wrong, 0);
+  assert.equal(s.stats().meanOffset, null);
+});
+
+test('wrong presses count with no judged note too', () => {
+  const s = createScorer(line());
+  s.wrong(0);
+  s.wrong(0.5);
+  assert.equal(s.stats().accuracy, 0);
+  s.hit(0, 1);
+  assert.equal(s.stats().accuracy, 1 / 3);
+});

@@ -1,0 +1,114 @@
+// Latency calibration: the learner taps on each metronome click. The median delay is the latency offset.
+const WINDOW = 0.3; // A press further than this from every click is not counted (seconds).
+const MIN = 6; // Fewer matched presses give no result.
+const BEAT = 60 / 90, LEAD = 4, COUNT = 8; // 4 lead clicks, then 8 measured clicks at 90 bpm.
+
+// clickTimes, pressTimes: seconds on the same clock. Returns the offset in ms, rounded to 10, or null.
+export function medianOffset(clickTimes, pressTimes) {
+  const d = [];
+  for (const p of pressTimes) {
+    let best = Infinity;
+    for (const c of clickTimes) if (Math.abs(p - c) < Math.abs(best)) best = p - c;
+    if (Math.abs(best) <= WINDOW) d.push(best);
+  }
+  if (d.length < MIN) return null;
+  d.sort((a, b) => a - b);
+  const m = d.length >> 1, median = d.length % 2 ? d[m] : (d[m - 1] + d[m]) / 2;
+  return Math.round(median * 100) * 10 || 0; // || 0 turns -0 into 0.
+}
+
+const signed = (ms) => `${ms > 0 ? '+' : ''}${ms} ms`;
+
+// Opens the calibration dialog. Resolves with the offset in ms when the learner applies it, else null.
+export function runCalibration(audio) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'calib';
+    d.setAttribute('aria-labelledby', 'calib-title');
+    d.innerHTML = `<h2 id="calib-title">Calibrer la latence</h2>
+<p>Touchez la zone ci-dessous ou appuyez sur Espace à chaque clic.</p>
+<button type="button" class="calib-pad">Toucher</button>
+<p class="calib-status" role="status"></p>
+<div class="actions">
+  <button type="button" class="btn" data-act="cancel">Annuler</button>
+  <button type="button" class="btn" data-act="again" hidden>Recommencer</button>
+  <button type="button" class="btn primary" data-act="apply" hidden>Appliquer</button>
+</div>`;
+    const $ = (s) => d.querySelector(s), pad = $('.calib-pad'), status = $('.calib-status');
+    let clicks = [], presses = [], timers = [], oscs = [], result = null;
+
+    const stop = () => {
+      timers.forEach(clearTimeout);
+      for (const o of oscs) o?.disconnect(); // Planned clicks stay silent after a cancel.
+      timers = [];
+      oscs = [];
+    };
+    const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - audio.now) * 1000)));
+    // Event time converted to the audio clock.
+    const press = (e) => presses.push(audio.now - Math.max(0, performance.now() - e.timeStamp) / 1000);
+
+    function finish() {
+      result = medianOffset(clicks, presses);
+      $('[data-act="again"]').hidden = false;
+      if (result === null) {
+        status.textContent = 'Pas assez de frappes. Recommencez.';
+        return;
+      }
+      status.textContent = `Décalage mesuré : ${signed(result)}`;
+      $('[data-act="apply"]').hidden = false;
+      $('[data-act="apply"]').focus();
+    }
+
+    function run() {
+      stop();
+      presses = [];
+      clicks = [];
+      result = null;
+      $('[data-act="again"]').hidden = $('[data-act="apply"]').hidden = true;
+      audio.unlock();
+      const volume = audio.metronomeVolume;
+      audio.metronomeVolume = volume || 0.6; // The clicks must sound, even with the metronome volume at 0.
+      const t0 = audio.now + 1;
+      for (let k = 0; k < LEAD + COUNT; k++) {
+        oscs.push(audio.click(k % 4 === 0, t0 + k * BEAT));
+        if (k >= LEAD) clicks.push(t0 + k * BEAT);
+      }
+      audio.metronomeVolume = volume;
+      if (!oscs[0]) {
+        status.textContent = 'Le son ne peut pas démarrer dans ce navigateur.';
+        return;
+      }
+      status.textContent = 'Écoutez le tempo.';
+      at(clicks[0] - BEAT / 2, () => { status.textContent = 'Touchez à chaque clic.'; });
+      at(clicks.at(-1) + 0.5, finish);
+      pad.focus();
+    }
+
+    pad.addEventListener('pointerdown', press);
+    // Keys stay in the dialog: Space must not start the lesson behind it.
+    d.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.code !== 'Space') return;
+      e.preventDefault();
+      if (!e.repeat) press(e);
+    });
+    d.addEventListener('keyup', (e) => {
+      e.stopPropagation();
+      if (e.code === 'Space') e.preventDefault();
+    });
+    d.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'again') run();
+      else if (act === 'apply') d.close('apply');
+      else if (act === 'cancel') d.close();
+    });
+    d.addEventListener('close', () => {
+      stop();
+      d.remove();
+      resolve(d.returnValue === 'apply' ? result : null);
+    });
+    document.body.append(d);
+    d.showModal();
+    run();
+  });
+}

@@ -41,6 +41,23 @@ test('lesson 01: times, strings and duration', () => {
   assert.deepEqual(l.notes.slice(0, 2).map((n) => [n.time, n.hand]), [[2, 'left'], [3, 'right']]);
   assert.equal(l.duration, 19); // last note 17 s, 1 s long, plus 1 s
   assert.deepEqual(l.sections[1], { name: 'Cordes 9 à 16', start: 10, end: 18 });
+  assert.equal(l.beat, 1); // 60 bpm
+  assert.equal(l.beatsPerBar, 4); // no time signature in the file
+});
+
+test('lesson 09: one beat is 0.75 s at 80 bpm, one bar is 3 s', () => {
+  const l = load('09-frere-jacques');
+  assert.equal(l.beat, 0.75);
+  assert.equal(l.beat * l.beatsPerBar, 3);
+});
+
+test('beatsPerBar comes from the first time signature', () => {
+  const midi = new Midi();
+  midi.header.timeSignatures.push({ ticks: 0, timeSignature: [3, 4] });
+  midi.addTrack().addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+  const l = parseLesson({ id: 'x', sections: [] }, midi.toArray(), tuning, Midi);
+  assert.equal(l.beatsPerBar, 3);
+  assert.equal(l.beat, 0.5); // 120 bpm
 });
 
 test('lesson 08: notes together are sorted by string', () => {

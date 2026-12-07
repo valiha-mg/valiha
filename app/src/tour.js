@@ -1,0 +1,181 @@
+// First-run guided tour: a welcome card, then one card next to each main control.
+export const TOUR_KEY = 'valiha.tour.v1';
+const MARGIN = 8, GAP = 12; // px: card to window edge, card to target.
+const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+const STOPS = [
+  { sel: '.tube', side: 'right', title: 'Les cordes', text: 'Chaque point est une corde. Touchez-le pour jouer. La couleur indique la main.' },
+  { sel: '.lanes', side: 'left', title: 'Les notes tombent', text: 'Jouez la corde quand sa note touche le chevalet.' },
+  { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
+  { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },
+  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Une étoile ouvre la leçon suivante. Votre progrès reste sur cet appareil.' },
+];
+
+let seen = false; // Memory copy, for a browser that blocks storage.
+let running = null;
+
+export function tourSeen(storage) {
+  if (seen) return true;
+  try {
+    return (storage ?? globalThis.localStorage).getItem(TOUR_KEY) === 'done';
+  } catch {
+    return false;
+  }
+}
+
+function markSeen(storage) {
+  seen = true;
+  try {
+    (storage ?? globalThis.localStorage).setItem(TOUR_KEY, 'done');
+  } catch {
+    // No storage: the tour is seen for this page only.
+  }
+}
+
+// Keys stay in the card: Space and the string keys must not play the lesson behind it.
+function keepKeys(el) {
+  for (const type of ['keydown', 'keyup']) el.addEventListener(type, (e) => e.stopPropagation());
+}
+
+// Card position: preferred side; if no room, the opposite side; else the side with most room.
+// Then clamp the card inside the window.
+function place(card, target, side) {
+  const r = target.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+  const vw = document.documentElement.clientWidth, vh = innerHeight;
+  const room = { top: r.top, bottom: vh - r.bottom, left: r.left, right: vw - r.right };
+  const need = (s) => (s === 'top' || s === 'bottom' ? h : w) + GAP + MARGIN;
+  const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[side];
+  const s = [side, opposite].find((k) => room[k] >= need(k))
+    ?? Object.keys(room).reduce((a, b) => (room[b] > room[a] ? b : a));
+  let x = r.left + r.width / 2 - w / 2, y = r.top + r.height / 2 - h / 2;
+  if (s === 'top') y = r.top - GAP - h;
+  if (s === 'bottom') y = r.bottom + GAP;
+  if (s === 'left') x = r.left - GAP - w;
+  if (s === 'right') x = r.right + GAP;
+  card.style.left = `${Math.max(MARGIN, Math.min(x, vw - w - MARGIN))}px`;
+  card.style.top = `${Math.max(MARGIN, Math.min(y, vh - h - MARGIN))}px`;
+}
+
+// Resolves true on "Commencer", false on "Passer" or Escape.
+function welcome() {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'tour-welcome';
+    d.setAttribute('aria-labelledby', 'tour-welcome-title');
+    d.innerHTML = `<h2 id="tour-welcome-title">Bienvenue</h2>
+<p>Apprenez la valiha corde par corde, au toucher, au clavier ou avec un clavier MIDI.</p>
+<div class="actions">
+  <button type="button" class="btn" value="skip">Passer</button>
+  <button type="button" class="btn primary" value="start" autofocus>Commencer</button>
+</div>`;
+    keepKeys(d);
+    d.addEventListener('click', (e) => {
+      const v = e.target.closest('button')?.value;
+      if (v) d.close(v);
+    });
+    d.addEventListener('close', () => {
+      d.remove();
+      resolve(d.returnValue === 'start');
+    });
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+// Resolves true on "Terminer", false on "Passer la visite" or Escape.
+function steps(stops) {
+  if (!stops.length) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const card = document.createElement('div');
+    card.className = 'tour-card';
+    card.popover = 'manual';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-labelledby', 'tour-title');
+    card.innerHTML = `<header><span class="tour-count"></span>
+  <button type="button" class="ibtn" data-act="skip" aria-label="Passer la visite" title="Passer la visite">${CLOSE_ICON}</button></header>
+<h2 id="tour-title"></h2>
+<p></p>
+<div class="actions">
+  <button type="button" class="btn" data-act="prev">Précédent</button>
+  <button type="button" class="btn primary" data-act="next"></button>
+</div>`;
+    const $ = (s) => card.querySelector(s), next = $('[data-act="next"]');
+    let k = 0, stop = stops[0];
+    const reposition = () => place(card, stop.el, stop.side);
+
+    function show() {
+      stop.el.classList.remove('tour-target');
+      stop = stops[k];
+      stop.el.classList.add('tour-target');
+      stop.el.scrollIntoView({ block: 'nearest' });
+      $('.tour-count').textContent = `${k + 1} sur ${stops.length}`;
+      $('h2').textContent = stop.title;
+      $('p').textContent = stop.text;
+      $('[data-act="prev"]').hidden = k === 0;
+      next.textContent = k === stops.length - 1 ? 'Terminer' : 'Suivant';
+      reposition();
+      next.focus();
+    }
+
+    function end(done) {
+      stop.el.classList.remove('tour-target');
+      removeEventListener('resize', reposition);
+      removeEventListener('scroll', reposition, true);
+      removeEventListener('keydown', onEscape, true);
+      card.hidePopover();
+      card.remove();
+      resolve(done);
+    }
+
+    // Capture phase on the window: Escape ends the tour before any other shortcut sees it.
+    function onEscape(e) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      end(false);
+    }
+
+    keepKeys(card);
+    card.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'skip') end(false);
+      else if (act === 'prev') { k--; show(); }
+      else if (act === 'next') {
+        if (k === stops.length - 1) end(true);
+        else { k++; show(); }
+      }
+    });
+    addEventListener('resize', reposition);
+    addEventListener('scroll', reposition, true);
+    addEventListener('keydown', onEscape, true);
+    document.body.append(card);
+    card.showPopover();
+    show();
+  });
+}
+
+// A target counts only when it is on screen (the phone layout hides some of them).
+const visible = (sel) => {
+  const el = sel && document.querySelector(sel);
+  return el?.getClientRects().length ? el : null;
+};
+
+// Resolves true when the learner ends the last card, false when the tour is skipped.
+// The tour is saved as seen in both cases.
+export function startTour({ phone = false } = {}, storage) {
+  running ??= (async () => {
+    const back = document.activeElement;
+    try {
+      if (!(await welcome())) return false;
+      const stops = STOPS
+        .map((s) => ({ ...s, el: (phone && visible(s.phoneSel)) || visible(s.sel) }))
+        .filter((s) => s.el);
+      return await steps(stops);
+    } finally {
+      markSeen(storage);
+      running = null;
+      back?.focus?.({ preventScroll: true });
+    }
+  })();
+  return running;
+}

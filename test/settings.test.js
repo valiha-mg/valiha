@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SETTINGS_KEY, DEFAULTS, loadSettings, saveSettings, applySettings } from '../app/src/settings.js';
+
+const memory = (init = {}) => {
+  const data = { ...init };
+  return { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; }, data };
+};
+const saved = (obj) => memory({ [SETTINGS_KEY]: JSON.stringify(obj) });
+const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); } };
+
+test('key and defaults', () => {
+  assert.equal(SETTINGS_KEY, 'valiha.settings.v1');
+  assert.deepEqual(DEFAULTS, {
+    theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
+    metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true,
+    latencyMs: 0, midiOctave: 0, trainer: false,
+  });
+});
+
+test('no saved object, bad JSON or blocked storage give the defaults', () => {
+  assert.deepEqual(loadSettings(memory()), DEFAULTS);
+  assert.deepEqual(loadSettings(memory({ [SETTINGS_KEY]: '{bad json' })), DEFAULTS);
+  assert.deepEqual(loadSettings(memory({ [SETTINGS_KEY]: '42' })), DEFAULTS);
+  assert.deepEqual(loadSettings(broken), DEFAULTS);
+  assert.notEqual(loadSettings(memory()), DEFAULTS); // a copy, not the shared object
+});
+
+test('a partial saved object is merged on the defaults, unknown keys are dropped', () => {
+  const s = loadSettings(saved({ theme: 'dark', hands: 'bleu-orange', countIn: 2, metronome: true, colour: 'red' }));
+  assert.deepEqual(s, { ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', countIn: 2, metronome: true });
+  assert.equal('colour' in s, false);
+});
+
+test('bad values are ignored, numbers are clamped', () => {
+  const s = loadSettings(saved({
+    theme: 'blue', labels: 7, effects: 'yes', countIn: '1', volume: 7, metronomeVolume: -1,
+    latencyMs: 999, midiOctave: 1.6, trainer: null,
+  }));
+  assert.deepEqual(s, { ...DEFAULTS, volume: 1, metronomeVolume: 0, latencyMs: 200, midiOctave: 2 });
+  assert.equal(loadSettings(saved({ volume: NaN, latencyMs: 'x' })).volume, 0.8);
+});
+
+test('save then load gives the same settings; save never throws', () => {
+  const m = memory();
+  const s = { ...DEFAULTS, labels: 'keys', volume: 0.35, latencyMs: -40 };
+  saveSettings(s, m);
+  assert.deepEqual(loadSettings(m), s);
+  assert.doesNotThrow(() => saveSettings(s, broken));
+});
+
+test('applySettings sets or removes data-theme and data-hands', () => {
+  const attrs = {};
+  const root = { dataset: attrs, removeAttribute: (name) => { delete attrs[name.slice(5)]; } };
+  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange' }, root);
+  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange' });
+  applySettings(DEFAULTS, root);
+  assert.deepEqual(attrs, {});
+});
