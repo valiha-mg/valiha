@@ -6,12 +6,21 @@
 <meta name="description" content="Apprendre la valiha dans le navigateur, avec ou sans clavier MIDI.">
 <meta name="theme-color" content="#8f650e">
 <title>Valiha</title>
+<script>
+// Theme and hand colours before the first paint, from the saved settings. No flash.
+try {
+  const s = JSON.parse(localStorage.getItem('valiha.settings.v1')) || {}, r = document.documentElement;
+  if (s.theme === 'light' || s.theme === 'dark') r.dataset.theme = s.theme;
+  if (s.hands && s.hands !== 'default') r.dataset.hands = s.hands;
+} catch { /* No storage: the defaults apply. */ }
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="settings.css">
 <script src="vendor/Midi.js"></script>
 <script type="module" src="src/app.js"></script>
 </head>
@@ -36,28 +45,42 @@
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
   <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-metronome" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5z"/><path d="M6.1 16h11.8"/><path d="m12 16 5-9"/></symbol>
+  <symbol id="i-studio" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 </svg>
 
 <div class="app">
   <header class="top">
     <div class="brand">
-      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+      <svg class="mark" width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
         <circle cx="17" cy="17" r="13" fill="none" stroke="var(--tube-deep)" stroke-width="5"/>
         <circle cx="17" cy="4" r="2.4" fill="var(--bamboo)"/><circle cx="6" cy="10.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="10.5" r="2.4" fill="var(--right)"/>
         <circle cx="6" cy="23.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="23.5" r="2.4" fill="var(--right)"/><circle cx="17" cy="30" r="2.4" fill="var(--left)"/>
       </svg>
       <div><h1>Valiha</h1><p id="subtitle">Chargement de la leçon</p></div>
     </div>
+    <div class="previewbar" id="previewbar" hidden><span class="tag">Aperçu du studio</span><a class="btn" href="studio.html">Retour au studio</a></div>
     <div class="hud">
       <div class="stat"><span>Précision</span><b id="acc">0 %</b></div>
       <div class="stat"><span>Combo</span><b id="combo">×0</b></div>
-      <div class="stat"><span>Séance</span><b id="xp">+0 XP</b></div>
-      <button class="pill" id="midi" type="button" title="Demander l'accès au clavier MIDI"><svg class="i"><use href="#i-keys"/></svg><span id="miditxt">Connecter un clavier MIDI</span><span class="dot" hidden></span></button>
-      <button class="ibtn" id="theme" type="button" aria-label="Basculer clair ou sombre" title="Basculer clair ou sombre"><svg class="i"><use href="#i-moon"/></svg></button>
+      <div class="stat stat-xp"><span>Séance</span><b id="xp">+0 XP</b></div>
+      <div class="tools">
+        <button class="ibtn" id="pathbtn" type="button" aria-expanded="false" aria-controls="path" aria-label="Parcours" title="Parcours"><svg class="i"><use href="#i-list"/></svg></button>
+        <button class="pill" id="midi" type="button" aria-label="Demander l'accès au clavier MIDI" title="Demander l'accès au clavier MIDI"><svg class="i"><use href="#i-keys"/></svg><span id="miditxt">Connecter un clavier MIDI</span><span class="dot" hidden></span></button>
+        <button class="ibtn fsbtn" id="fullscreen" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg class="i"><use href="#i-maximize"/></svg></button>
+        <a class="ibtn" id="studio" href="studio.html" aria-label="Studio enseignant" title="Studio enseignant"><svg class="i"><use href="#i-studio"/></svg></a>
+        <button class="ibtn" id="settingsbtn" type="button" aria-label="Réglages" title="Réglages"><svg class="i"><use href="#i-settings"/></svg></button>
+        <button class="ibtn" id="theme" type="button" aria-label="Basculer clair ou sombre" title="Basculer clair ou sombre"><svg class="i"><use href="#i-moon"/></svg></button>
+      </div>
     </div>
   </header>
 
-  <aside class="path">
+  <aside class="path" id="path">
     <section>
       <p class="label">Parcours</p>
       <ol class="lessons" id="lessons"></ol>
@@ -66,6 +89,7 @@
       <p class="label">Série</p>
       <div class="streak"><svg class="i"><use href="#i-flame"/></svg><b id="streak">0</b><span id="streakunit">jour</span></div>
       <div class="week" id="week"></div>
+      <small class="today" id="todaytime">Aujourd'hui : 0 min</small>
     </section>
     <section class="level">
       <p class="label" id="lvlnum">Niveau 1</p>
@@ -73,7 +97,12 @@
       <div class="prog"><i id="lvl"></i></div>
       <small id="lvltxt">0 / 300 XP</small>
     </section>
+    <section class="drawer-only">
+      <a class="btn" href="studio.html"><svg class="i"><use href="#i-studio"/></svg>Studio enseignant</a>
+      <button class="btn fsbtn" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg class="i"><use href="#i-maximize"/></svg><span>Plein écran</span></button>
+    </section>
   </aside>
+  <div class="backdrop" id="backdrop"></div>
 
   <section class="tube" aria-label="Section du tube : une corde par point">
     <div class="legend"><span><i class="lh"></i>Main gauche</span><span><i class="rh"></i>Main droite</span></div>
@@ -83,14 +112,23 @@
   <section class="lanes" aria-label="Cordes déroulées, les notes tombent vers les chevalets">
     <canvas id="lanes"></canvas>
     <div class="judge" id="judge"></div>
+    <div class="countin" id="countin" aria-live="polite"></div>
     <div class="toast" id="toast" role="status" hidden><svg class="i"><use href="#i-award"/></svg><b id="toasttxt"></b></div>
-    <div class="summary" id="summary" role="dialog" aria-labelledby="sumtitle" hidden>
+    <div class="panel" id="state" role="status" hidden>
+      <h2 id="statetitle"></h2>
+      <p id="statetext"></p>
+      <div class="actions">
+        <button class="btn primary" id="retry" type="button" hidden>Réessayer</button>
+        <a class="btn" id="statelink" href="studio.html" hidden>Retour au studio</a>
+      </div>
+    </div>
+    <div class="panel summary" id="summary" role="dialog" aria-labelledby="sumtitle" hidden>
       <h2 id="sumtitle">Leçon terminée</h2>
+      <span class="tag" id="sumrecord" hidden>Nouveau record</span>
       <div class="stars big" id="sumstars"></div>
-      <dl>
-        <div><dt>Précision</dt><dd id="sumacc">0 %</dd></div>
-        <div><dt>XP</dt><dd id="sumxp">+0</dd></div>
-      </dl>
+      <dl id="sumfigs"></dl>
+      <p class="sumline" id="sumbest" hidden></p>
+      <div class="advice" id="advice" hidden><p class="sumline" id="advicetxt"></p><button class="btn" id="advicebtn" type="button"></button></div>
       <div class="actions">
         <button class="btn" id="again" type="button">Rejouer</button>
         <button class="btn primary" id="next" type="button">Leçon suivante</button>
@@ -105,10 +143,11 @@
       <button class="ibtn" id="loop" type="button" aria-pressed="false" aria-label="Boucle sur le passage choisi" title="Boucle sur le passage choisi"><svg class="i"><use href="#i-loop"/></svg></button>
       <button class="ibtn" id="wait" type="button" aria-pressed="true" aria-label="Mode attente : le morceau attend la bonne corde" title="Mode attente : le morceau attend la bonne corde"><svg class="i"><use href="#i-wait"/></svg></button>
       <button class="ibtn" id="listen" type="button" aria-pressed="false" aria-label="Écouter la leçon" title="Écouter la leçon"><svg class="i"><use href="#i-listen"/></svg></button>
+      <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome"><svg class="i"><use href="#i-metronome"/></svg></button>
       <button class="ibtn" id="sound" type="button" aria-pressed="true" aria-label="Son de la valiha" title="Son de la valiha"><svg class="i"><use href="#i-vol"/></svg></button>
       <div class="tempo">
         <button class="ibtn" id="slower" type="button" aria-label="Ralentir" title="Ralentir"><svg class="i"><use href="#i-minus"/></svg></button>
-        <output id="bpm">60 bpm</output>
+        <button class="bpm" id="bpm" type="button" title="Cliquez pour saisir le tempo."><b id="bpmn">60</b><span class="unit"> bpm</span></button>
         <button class="ibtn" id="faster" type="button" aria-label="Accélérer" title="Accélérer"><svg class="i"><use href="#i-plus"/></svg></button>
       </div>
     </div>
@@ -119,15 +158,30 @@
   </section>
 
   <footer class="modeline">
-    <span id="mllesson"><b>Leçon</b></span><span id="mlbpm">60 bpm</span><span id="mltuning">Valiha 16 cordes</span>
+    <span id="mllesson"><b>Leçon</b></span><span id="mlbpm">60 bpm</span><span id="mltuning">Valiha 16 cordes</span><span class="offline" id="offline" hidden>Hors ligne</span>
     <button class="help" type="button" popovertarget="keyhelp" aria-label="Touches du clavier" title="Touches du clavier"><svg class="i"><use href="#i-help"/></svg></button>
   </footer>
 </div>
 
 <div id="keyhelp" class="popover" popover>
   <h2>Jouer au clavier</h2>
-  <p>Chaque touche joue une corde. Espace lance ou arrête le morceau.</p>
-  <div class="keys"><div><p class="label">Main gauche</p><ul id="keysleft"></ul></div><div><p class="label">Main droite</p><ul id="keysright"></ul></div></div>
+  <p>Chaque touche joue une corde. Les autres touches pilotent la lecture.</p>
+  <div class="keys">
+    <div><p class="label">Main gauche</p><ul id="keysleft"></ul></div>
+    <div><p class="label">Main droite</p><ul id="keysright"></ul></div>
+    <div class="play"><p class="label">Lecture</p><ul>
+      <li><kbd>Espace</kbd><span>Lancer ou arrêter</span></li>
+      <li><kbd>Échap</kbd><span>Arrêter, fermer</span></li>
+      <li><kbd>←</kbd><kbd>→</kbd><span>Note précédente, suivante</span></li>
+      <li><kbd>Maj</kbd><kbd>←</kbd><kbd>→</kbd><span>Passage précédent, suivant</span></li>
+      <li><kbd>↑</kbd><kbd>↓</kbd><span>Tempo plus, moins</span></li>
+      <li><kbd>Début</kbd><span>Revenir au début</span></li>
+      <li><kbd>0 à 9</kbd><span>Choisir un passage</span></li>
+      <li><kbd id="kbdb">B</kbd><span>Boucle</span></li>
+      <li><kbd id="kbdm">M</kbd><span>Métronome</span></li>
+      <li><kbd>?</kbd><span>Cette aide</span></li>
+    </ul></div>
+  </div>
 </div>
 
 <script>

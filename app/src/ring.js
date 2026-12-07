@@ -65,7 +65,10 @@ export function createRing(svg, tuning) {
 
   // Strings. The invisible circle of radius 24 is the touch target.
   const strEls = strings.map((s) => {
-    const g = el(svg, 'g', { class: 'str', 'data-i': s.index });
+    const g = el(svg, 'g', {
+      class: 'str', 'data-i': s.index, role: 'button',
+      'aria-label': `Corde ${s.index + 1}, ${s.name} ${s.octave}, ${HAND[s.hand].toLowerCase()}`,
+    });
     const col = handColor(s.hand);
     const [bx, by] = pt(205, s.angle), [x, y] = pt(216, s.angle), [lx, ly] = pt(156, s.angle);
     el(g, 'rect', { x: bx - 5, y: by - 3, width: 10, height: 6, rx: 1.5, fill: 'var(--tube-deep)', transform: `rotate(${s.angle} ${bx} ${by})` });
@@ -79,11 +82,12 @@ export function createRing(svg, tuning) {
     return g;
   });
 
-  const flash = (i, cls) => {
+  const flash = (i, cls, perfect = false) => {
     const g = strEls[i];
-    g.classList.remove('lit', 'bad');
+    g.classList.remove('lit', 'bad', 'perfect');
     void g.getBoundingClientRect(); // Restart the CSS animation.
     g.classList.add(cls);
+    if (perfect) g.classList.add('perfect');
   };
 
   let lastKey = '';
@@ -131,5 +135,6 @@ export function createRing(svg, tuning) {
   // Start position: each hand on its lowest string, so that the first move is short.
   for (const h of ['left', 'right']) if (byHand[h].length) place(h, byHand[h][0], null);
 
-  return { guide, light: (i) => flash(i, 'lit'), wrong: (i) => flash(i, 'bad') };
+  // grade 'perfect' gives a bigger glow in the bamboo colour.
+  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad') };
 }

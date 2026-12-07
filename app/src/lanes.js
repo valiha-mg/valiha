@@ -2,6 +2,9 @@
 // C holds the colour tokens. The app fills it again when the theme changes.
 const FALL = 2.6; // Song seconds from the top of the lanes to the bridge.
 const NOTE_H = 22;
+const LIFE = 0.6; // Seconds of the longest hit effect (the string vibration).
+const FADE = 0.15; // Seconds a hit note stays on the bridge.
+const HAND_TEXT = { left: 'G', right: 'D' };
 
 function fit(cv) {
   const ctx = cv.getContext('2d'), o = { ctx, w: 0, h: 0 };
@@ -15,6 +18,8 @@ function fit(cv) {
 }
 
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
+// The same colour at alpha 0, so that a gradient fades without a dark edge.
+const clear = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? `${c}00` : 'transparent');
 
 // col[stringIndex] = column of the string, low pitch on the left.
 function columns(tuning) {
@@ -23,26 +28,39 @@ function columns(tuning) {
   return col;
 }
 
+// reduce: true when the system asks for reduced motion (no hit effects, no fade).
 export function createLanes(canvas, tuning, C, reduce) {
   const L = fit(canvas), S = tuning.strings, col = columns(tuning);
   const flash = S.map(() => ({ t: -9, bad: false }));
-  const sparks = [];
+  const hits = []; // { s, grade, id, t0, parts }. Removed after LIFE seconds.
   const handCol = (s) => (s.hand === 'left' ? C.left : C.right);
 
   return {
     light(i, bad = false) { flash[i] = { t: performance.now() / 1000, bad }; },
-    spark(i) {
+    // A scored hit on string i. grade: 'perfect' | 'good'. noteId: the hit note, for its fade on the bridge.
+    spark(i, grade = 'good', noteId = -1) {
       if (reduce) return;
-      const t0 = performance.now() / 1000;
-      for (let k = 0; k < 7; k++) sparks.push({ s: i, x: Math.random() - 0.5, v: 0.6 + Math.random() * 0.8, t0 });
+      const parts = Array.from({ length: 6 + Math.floor(Math.random() * 3) }, () => {
+        const a = ((Math.random() * 120 - 60) * Math.PI) / 180, v = 60 + Math.random() * 70;
+        return { vx: v * Math.sin(a), vy: -v * Math.cos(a), size: 2 + Math.random() };
+      });
+      hits.push({ s: i, grade, id: noteId, t0: performance.now() / 1000, parts });
     },
     // t: song time. gradeOf(noteId): 'perfect' | 'good' | 'miss' | null. now: seconds of the frame clock.
-    draw(t, notes, gradeOf, now) {
+    // opts: { grid: { beat, perBar }, waiting: Set(noteId), labels: 'solfege' | 'keys' | 'hand' | 'none',
+    // keyOf(stringIndex), effects: false to stop the hit effects }. All optional.
+    draw(t, notes, gradeOf, now, opts = {}) {
       const { ctx, w, h } = L;
       if (!w) return;
       ctx.clearRect(0, 0, w, h);
       const pad = 16, cw = (w - pad * 2) / S.length, hitY = h - 64;
-      const cx = (i) => pad + col[i] * cw;
+      const cx = (i) => pad + col[i] * cw, mid = (i) => cx(i) + cw / 2;
+      const yAt = (dt) => hitY - (dt / FALL) * hitY;
+      const fx = !reduce && opts.effects !== false;
+      const labels = opts.labels ?? 'solfege', keyOf = opts.keyOf ?? (() => '');
+      for (let k = hits.length - 1; k >= 0; k--) if (now - hits[k].t0 > LIFE) hits.splice(k, 1);
+      const shake = new Map(fx ? hits.map((p) => [p.s, now - p.t0]) : []); // string -> age of its last hit
+
       S.forEach((s, i) => {
         const x = cx(i), c = handCol(s);
         ctx.globalAlpha = 0.07; ctx.fillStyle = c; ctx.fillRect(x + 1, 0, cw - 2, hitY);
@@ -52,43 +70,96 @@ export function createLanes(canvas, tuning, C, reduce) {
           gr.addColorStop(0, 'transparent'); gr.addColorStop(1, flash[i].bad ? C.muted : c);
           ctx.globalAlpha = 0.55 * f; ctx.fillStyle = gr; ctx.fillRect(x + 1, hitY - 160, cw - 2, 160);
         }
-        ctx.globalAlpha = 1; ctx.fillStyle = C.line; ctx.fillRect(x + cw / 2 - 0.5, 0, 1, hitY);
+        ctx.globalAlpha = 1;
+        const age = shake.get(i);
+        if (age === undefined) { ctx.fillStyle = C.line; ctx.fillRect(mid(i) - 0.5, 0, 1, hitY); return; }
+        // The string vibrates after a hit: a sine wave, fixed at both ends, that dies out.
+        const amp = 3 * Math.exp(-age / 0.2);
+        ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath();
+        for (let y = 0; y <= hitY; y += 4) {
+          const xv = mid(i) + amp * Math.sin((Math.PI * y) / hitY) * Math.sin((2 * Math.PI * y) / 40 - 40 * age);
+          if (y) ctx.lineTo(xv, y); else ctx.moveTo(xv, y);
+        }
+        ctx.stroke();
       });
-      // Bridges on the hit line.
+
+      // Beat and bar lines, under the notes. Bar numbers start at 1.
+      const grid = opts.grid;
+      if (grid?.beat > 0) {
+        ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        for (let k = Math.max(0, Math.ceil(t / grid.beat)); k * grid.beat - t <= FALL; k++) {
+          const y = yAt(k * grid.beat - t), bar = k % grid.perBar === 0;
+          ctx.globalAlpha = bar ? 1 : 0.5; ctx.fillStyle = C.line;
+          ctx.fillRect(pad, y - (bar ? 0.75 : 0.5), w - pad * 2, bar ? 1.5 : 1);
+          if (bar) { ctx.globalAlpha = 1; ctx.fillStyle = C.muted; ctx.fillText(k / grid.perBar + 1, 2, y - 2); }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Bridges on the hit line. A bridge fills with the hand colour while wait mode waits for its string.
+      const waiting = opts.waiting, held = new Set();
+      if (waiting?.size) for (const n of notes) if (waiting.has(n.id)) held.add(n.string);
       ctx.fillStyle = C.bamboo; ctx.fillRect(pad, hitY - 1.5, w - pad * 2, 3);
-      ctx.fillStyle = C.tube;
-      S.forEach((s, i) => rr(ctx, cx(i) + cw / 2 - 7, hitY + 3, 14, 6, 3));
+      S.forEach((s, i) => { ctx.fillStyle = held.has(i) ? handCol(s) : C.tube; rr(ctx, mid(i) - 7, hitY + 3, 14, 6, 3); });
+
       // Notes.
-      ctx.font = `600 ${Math.min(12, cw * 0.38)}px Figtree, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `600 ${Math.min(12, cw * 0.42)}px Figtree, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break; // Notes are sorted by time.
-        const g = gradeOf(n.id);
-        if (dt < -0.35 || (g && g !== 'miss')) continue;
-        const s = S[n.string], x = cx(n.string) + 3, y = hitY - (dt / FALL) * hitY - NOTE_H / 2;
-        ctx.globalAlpha = g === 'miss' ? 0.25 : 1;
-        ctx.fillStyle = handCol(s); rr(ctx, x, y, cw - 6, NOTE_H, 6);
-        if (cw > 24) { ctx.fillStyle = C.surface; ctx.fillText(s.name, x + (cw - 6) / 2, y + NOTE_H / 2 + 1); }
+        const g = gradeOf(n.id), s = S[n.string];
+        let x = cx(n.string) + 3, nw = cw - 6, y = yAt(dt) - NOTE_H / 2;
+        if (g === 'perfect' || g === 'good') {
+          // A hit note fades on the bridge and grows a little.
+          const hit = fx && hits.find((p) => p.id === n.id), age = hit ? now - hit.t0 : FADE;
+          if (age >= FADE) continue;
+          ctx.globalAlpha = 1 - age / FADE; x -= 2; nw += 4; y = hitY - NOTE_H / 2;
+        } else {
+          if (dt < -0.35) continue;
+          ctx.globalAlpha = g === 'miss' ? 0.25 : 1;
+        }
+        ctx.fillStyle = handCol(s); rr(ctx, x, y, nw, NOTE_H, 6);
+        if (waiting?.has(n.id)) {
+          ctx.strokeStyle = C.fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - 1, y - 1, nw + 2, NOTE_H + 2, 7); ctx.stroke();
+        }
+        const text = labels === 'none' ? '' : labels === 'keys' ? keyOf(n.string) : labels === 'hand' ? HAND_TEXT[s.hand] : s.name;
+        if (text && cw > 16) { ctx.fillStyle = C.surface; ctx.fillText(text, x + nw / 2, y + NOTE_H / 2 + 1); }
+      }
+
+      // Hit effects at the bridge: glow, ripple (two rings for perfect), particles.
+      if (fx) {
+        for (const p of hits) {
+          const age = now - p.t0, x = mid(p.s), c = handCol(S[p.s]);
+          if (age < 0.35) {
+            const r = Math.max(1, (0.9 * cw * age) / 0.35), gr = ctx.createRadialGradient(x, hitY, 0, x, hitY, r);
+            gr.addColorStop(0, c); gr.addColorStop(1, clear(c));
+            ctx.globalAlpha = 0.6 * (1 - age / 0.35); ctx.fillStyle = gr; ctx.fillRect(x - r, hitY - r, 2 * r, 2 * r);
+          }
+          const ripple = (a, rMax) => {
+            if (a < 0 || a > 0.45) return;
+            const q = a / 0.45;
+            ctx.globalAlpha = 0.8 * (1 - q); ctx.strokeStyle = c; ctx.lineWidth = 2 - 1.5 * q;
+            ctx.beginPath(); ctx.arc(x, hitY, 6 + (rMax - 6) * q, 0, 7); ctx.stroke();
+          };
+          ripple(age, 26);
+          if (p.grade === 'perfect') ripple(age - 0.08, 38);
+          if (age < 0.45) {
+            ctx.globalAlpha = 1 - age / 0.45; ctx.fillStyle = p.grade === 'perfect' ? C.bamboo : c;
+            for (const q of p.parts) ctx.fillRect(x + q.vx * age - q.size / 2, hitY + q.vy * age + 110 * age * age - q.size / 2, q.size, q.size);
+          }
+        }
       }
       ctx.globalAlpha = 1;
-      // Sparks.
-      ctx.fillStyle = C.bamboo;
-      for (let k = sparks.length - 1; k >= 0; k--) {
-        const p = sparks[k], age = now - p.t0;
-        if (age > 0.6) { sparks.splice(k, 1); continue; }
-        const x = cx(p.s) + cw / 2 + p.x * 120 * age, y = hitY - p.v * 160 * age + 120 * age * age;
-        ctx.globalAlpha = 1 - age / 0.6;
-        ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      // String names under the bridges.
+
+      // String names under the bridges. Second row: the octave, or the computer key.
       ctx.font = '600 11px Figtree, sans-serif';
       S.forEach((s, i) => {
-        if (cw > 18 || col[i] % 2 === 0) { ctx.fillStyle = handCol(s); ctx.fillText(s.name, cx(i) + cw / 2, hitY + 26); }
+        if (cw > 18 || col[i] % 2 === 0) { ctx.fillStyle = handCol(s); ctx.fillText(s.name, mid(i), hitY + 26); }
       });
       if (cw > 18) {
-        ctx.fillStyle = C.muted; ctx.font = '500 10px Figtree, sans-serif';
-        S.forEach((s, i) => ctx.fillText(s.octave, cx(i) + cw / 2, hitY + 40));
+        const keys = labels === 'keys';
+        ctx.fillStyle = keys ? C.fg : C.muted; ctx.font = keys ? '600 10px "JetBrains Mono", monospace' : '500 10px Figtree, sans-serif';
+        S.forEach((s, i) => ctx.fillText(keys ? keyOf(i) : s.octave, mid(i), hitY + 40));
       }
     },
   };
@@ -98,7 +169,7 @@ export function createOverview(canvas, tuning, C) {
   const M = fit(canvas), S = tuning.strings, col = columns(tuning);
   const X = (t, d) => 8 + (t / d) * (M.w - 16);
   return {
-    // range: { start, end } of the selected section, or null for the whole lesson.
+    // range: { start, end } of the selected section or custom range, or null for the whole lesson.
     draw(t, lesson, range, gradeOf) {
       const { ctx, w, h } = M;
       if (!w) return;
@@ -106,10 +177,11 @@ export function createOverview(canvas, tuning, C) {
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = C.bamboo;
       lesson.sections.forEach((s, k) => {
-        const on = range && s.start === range.start && s.end === range.end;
-        ctx.globalAlpha = on ? 0.28 : k % 2 ? 0.06 : 0.12;
+        if (range && s.start === range.start && s.end === range.end) return;
+        ctx.globalAlpha = k % 2 ? 0.06 : 0.12;
         ctx.fillRect(X(s.start, d), 0, X(s.end, d) - X(s.start, d), h);
       });
+      if (range) { ctx.globalAlpha = 0.28; ctx.fillRect(X(range.start, d), 0, X(range.end, d) - X(range.start, d), h); }
       for (const n of lesson.notes) {
         ctx.globalAlpha = gradeOf(n.id) === 'miss' ? 0.2 : n.time < t ? 1 : 0.45;
         ctx.fillStyle = S[n.string].hand === 'left' ? C.left : C.right;

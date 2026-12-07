@@ -38,9 +38,12 @@ export function bindPointer(svg, onString) {
   });
 }
 
+// An open modal dialog owns the keys: no string, no play toggle under it.
+const modalOpen = () => document.querySelector('dialog[open]:modal') !== null;
+
 export function bindKeys(codes, onString, onSpace) {
   addEventListener('keydown', (e) => {
-    if (isTextField(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTextField(e.target) || e.ctrlKey || e.metaKey || e.altKey || modalOpen()) return;
     if (e.code === 'Space') {
       e.preventDefault(); // Space toggles play, also when a button has the focus.
       if (!e.repeat) onSpace();
@@ -52,7 +55,7 @@ export function bindKeys(codes, onString, onSpace) {
     onString(i);
   });
   // Stop the focused button from a click on Space key up.
-  addEventListener('keyup', (e) => { if (e.code === 'Space' && !isTextField(e.target)) e.preventDefault(); });
+  addEventListener('keyup', (e) => { if (e.code === 'Space' && !isTextField(e.target) && !modalOpen()) e.preventDefault(); });
 }
 
 // Web MIDI. Access is asked only on connect() (Chrome shows a permission prompt).
