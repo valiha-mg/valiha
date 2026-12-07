@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { buildTuning } from '../app/src/tuning.js';
+import { parseLesson } from '../app/src/lesson.js';
+import {
+  newDraft, slugify, createHistory, addNotes, removeNotes, moveNotes, resizeNotes, setMeta, setSections,
+  snap, copyNotes, paste, duplicate, sectionsOverlap, validate, draftToLesson, loadStore, saveStore, nextId, STORE_KEY,
+} from '../app/src/studio-model.js';
+import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
+
+const { Midi } = createRequire(import.meta.url)('../app/vendor/Midi.js');
+const tuning = buildTuning(JSON.parse(fs.readFileSync(new URL('../app/tunings/valiha-16.json', import.meta.url))));
+
+// String indexes of valiha-16: 0 G3, 1 C4, 2 D4, 3 E4, 4 F4, 5 G4 ... 15 C6 (tube order is also pitch order).
+function draft() {
+  return {
+    ...newDraft(1),
+    id: 'essai', title: 'Essai', instruction: 'Jouez.', bpm: 72, author: 'Valiha',
+    sections: [{ name: 'Début', startBeat: 0, endBeat: 4 }, { name: 'Fin', startBeat: 4, endBeat: 6 }],
+    notes: [
+      { id: 1, string: 1, beat: 2, length: 1 },
+      { id: 2, string: 3, beat: 2, length: 1 },
+      { id: 3, string: 5, beat: 3, length: 0.5 },
+      { id: 4, string: 15, beat: 4, length: 1 },
+    ],
+  };
+}
+
+test('slugify removes accents and keeps letters, digits and dashes', () => {
+  assert.equal(slugify('Frère Jacques !'), 'frere-jacques');
+  assert.equal(slugify('  Ah ! vous dirai-je, maman '), 'ah-vous-dirai-je-maman');
+  assert.ok(slugify('a'.repeat(60)).length <= 40);
+});
+
+test('undo after a move restores beats and strings, redo moves again', () => {
+  const h = createHistory(draft());
+  const before = h.draft;
+  assert.ok(h.push(moveNotes([1, 3], 1.5, 2, tuning)));
+  assert.deepEqual(h.draft.notes.find((n) => n.id === 1), { id: 1, string: 3, beat: 3.5, length: 1 });
+  assert.equal(h.undoLabel, 'déplacer 2 notes');
+  h.undo();
+  assert.equal(h.draft, before);
+  assert.equal(h.redoLabel, 'déplacer 2 notes');
+  h.redo();
+  assert.equal(h.draft.notes.find((n) => n.id === 3).string, 7);
+  assert.equal(h.canRedo, false);
+});
+
+test('a new push clears redo, and a command that changes nothing is not pushed', () => {
+  const h = createHistory(draft());
+  h.push(removeNotes([4]));
+  h.undo();
+  assert.ok(h.canRedo);
+  h.push(resizeNotes([1], 1));
+  assert.equal(h.canRedo, false);
+  assert.equal(h.push(removeNotes([99])), false);
+  assert.equal(h.size, 1);
+});
+
+test('history keeps 200 steps', () => {
+  const h = createHistory(draft());
+  for (let k = 0; k < 205; k++) h.push(setMeta('bpm', 60 + k));
+  assert.equal(h.size, 200);
+  let n = 0;
+  while (h.undo()) n++;
+  assert.equal(n, 200);
+  assert.equal(h.draft.bpm, 64);
+});
+
+test('a move keeps the block inside the rows and at beat 0 or later', () => {
+  const d = draft();
+  const up = moveNotes([3, 4], 0, 5, tuning).apply(d);
+  assert.deepEqual(up.notes.filter((n) => n.id >= 3).map((n) => n.string), [5, 15]); // already at the top row
+  const left = moveNotes([1, 3], -10, 0, tuning).apply(d);
+  assert.deepEqual(left.notes.filter((n) => n.id === 1 || n.id === 3).map((n) => n.beat), [0, 1]);
+});
+
+test('resize keeps 1/16 beat at least', () => {
+  const d = resizeNotes([3], -5).apply(draft());
+  assert.equal(d.notes.find((n) => n.id === 3).length, 0.0625);
+  assert.equal(resizeNotes([3], 1).label, "changer la durée d'une note");
+  assert.equal(resizeNotes([1, 3], 1).label, 'changer la durée de 2 notes');
+});
+
+test('the id follows the title until the teacher changes it', () => {
+  let d = { ...newDraft(1) };
+  d = setMeta('title', 'Ma leçon').apply(d);
+  assert.equal(d.id, 'ma-lecon');
+  d = setMeta('id', '11-ma-lecon').apply(d);
+  d = setMeta('title', 'Autre titre').apply(d);
+  assert.equal(d.id, '11-ma-lecon');
+  assert.equal(setMeta('title', 'x').label, 'modifier le titre');
+});
+
+test('sections stay sorted; overlap is detected', () => {
+  const d = setSections([{ name: 'B', startBeat: 4, endBeat: 8 }, { name: 'A', startBeat: 0, endBeat: 4 }]).apply(draft());
+  assert.deepEqual(d.sections.map((s) => s.name), ['A', 'B']);
+  assert.equal(sectionsOverlap(d.sections), false);
+  assert.equal(sectionsOverlap([{ startBeat: 0, endBeat: 5 }, { startBeat: 4, endBeat: 8 }]), true);
+});
+
+test('snap to the grid', () => {
+  assert.equal(snap(1.3, 0.5), 1.5);
+  assert.equal(snap(1.3, 0), 1.3);
+  assert.equal(snap(0.1 + 0.2, 0.125), 0.25);
+});
+
+test('copy, paste and duplicate keep relative beats and strings', () => {
+  const d = draft();
+  const clip = copyNotes(d, [1, 3]);
+  assert.deepEqual(clip, [{ string: 1, beat: 0, length: 1 }, { string: 5, beat: 1, length: 0.5 }]);
+  const first = nextId(d);
+  const p = paste(clip, 8).apply(d);
+  assert.deepEqual(p.notes.filter((n) => n.id >= first).map((n) => [n.id, n.string, n.beat]), [[5, 1, 8], [6, 5, 9]]);
+  assert.equal(paste(clip, 8).label, 'coller 2 notes');
+  const dup = duplicate([1, 3]).apply(d);
+  // Selection from beat 2 to 3.5: the copy starts at 3.5.
+  assert.deepEqual(dup.notes.slice(-2).map((n) => [n.string, n.beat]), [[1, 3.5], [5, 4.5]]);
+  assert.equal(addNotes([{ string: 2, beat: 1, length: 1 }]).label, 'ajouter une note');
+});
+
+test('validate: errors block, warnings point to notes', () => {
+  assert.deepEqual(validate(draft(), tuning), { errors: [], warnings: [] });
+  const bad = { ...draft(), title: ' ', id: 'Mon Id', bpm: 300, instruction: 'x'.repeat(161), notes: [],
+    sections: [{ name: '', startBeat: 4, endBeat: 2 }, { name: 'B', startBeat: 1, endBeat: 6 }] };
+  const fields = validate(bad, tuning).errors.map((e) => e.field);
+  assert.deepEqual(fields, ['title', 'id', 'bpm', 'instruction', 'notes', 'section-0', 'section-0', 'sections']);
+  assert.equal(validate(bad, tuning).errors[1].text, 'Utilisez des lettres minuscules, des chiffres et des tirets.');
+
+  // Last note ends at beat 5; 1 s at 72 bpm is 1.2 beats: a section can end at 6.2, not 7.
+  const late = { ...draft(), sections: [{ name: 'Tout', startBeat: 0, endBeat: 7 }] };
+  assert.deepEqual(validate(late, tuning).errors.map((e) => e.field), ['section-0']);
+
+  // Three left-hand notes (G3, D4, F4) at beat 0.5.
+  const heavy = { ...draft(), notes: [...draft().notes,
+    { id: 5, string: 0, beat: 0.5, length: 1 }, { id: 6, string: 2, beat: 0.5, length: 1 }, { id: 7, string: 4, beat: 0.5, length: 1 },
+    { id: 8, string: 15, beat: 4.5, length: 1 }] };
+  const w = validate(heavy, tuning).warnings;
+  assert.deepEqual(w.map((x) => x.beat), [0.5, 0.5, 4.5]);
+  assert.equal(w[0].text, 'Trop de notes pour la main gauche au temps 0,5 : une main joue deux cordes au plus.');
+  assert.deepEqual(w[0].ids, [5, 6, 7]);
+  assert.equal(w[1].text, "La première note arrive tôt : l'élève a peu de temps pour se préparer.");
+  assert.deepEqual(w[2].ids, [4, 8]); // overlap on string 16
+});
+
+test('draftToLesson equals parseLesson of the exported song.mid', () => {
+  const d = draft();
+  const mine = draftToLesson(d, tuning);
+  const theirs = parseLesson(lessonMeta(d), draftToMidi(d, tuning, Midi), tuning, Midi);
+  assert.equal(mine.notes.length, theirs.notes.length);
+  mine.notes.forEach((n, k) => {
+    const o = theirs.notes[k];
+    assert.equal(n.string, o.string);
+    assert.equal(n.midi, o.midi);
+    assert.ok(Math.abs(n.time - o.time) < 0.001);
+    assert.ok(Math.abs(n.duration - o.duration) < 0.001);
+  });
+  assert.equal(mine.bpm, theirs.bpm);
+  assert.ok(Math.abs(mine.duration - theirs.duration) < 0.001);
+  mine.sections.forEach((s, k) => {
+    assert.equal(s.name, theirs.sections[k].name);
+    assert.ok(Math.abs(s.start - theirs.sections[k].start) < 0.001 && Math.abs(s.end - theirs.sections[k].end) < 0.001);
+  });
+});
+
+test('storage: never throws, keeps the drafts and the open draft', () => {
+  const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
+  assert.deepEqual(loadStore(broken), { drafts: [], open: null });
+  assert.equal(saveStore({ drafts: [] }, broken), false);
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(loadStore(storage), { drafts: [], open: null });
+  assert.ok(saveStore({ drafts: [draft()], open: 'd-1' }, storage));
+  const back = loadStore(storage);
+  assert.deepEqual(back.drafts[0], draft());
+  assert.equal(back.open, 'd-1');
+  mem.set(STORE_KEY, '{bad');
+  assert.deepEqual(loadStore(storage).drafts, []);
+});

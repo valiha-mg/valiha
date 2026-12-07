@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Studio enseignant de Valiha : écrire une leçon, l'écouter et l'exporter vers la bibliothèque.">
+<meta name="theme-color" content="#8f650e">
+<title>Studio · Valiha</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="studio.css">
+<script>
+// Theme before the first paint (same key as the learner app). studio.js then applies all the settings.
+try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* system theme */ }
+</script>
+<script src="vendor/Midi.js"></script>
+<script type="module" src="src/studio.js"></script>
+</head>
+<body class="studio">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4"/><path d="m12 14 3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></symbol>
+  <symbol id="i-zoomin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6M8 11h6"/></symbol>
+  <symbol id="i-zoomout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-try" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+</svg>
+
+<div class="st-app nodraft" id="app">
+  <header class="st-top">
+    <a class="st-brand" href="index.html" title="Retour à l'appli élève">
+      <svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true">
+        <circle cx="17" cy="17" r="13" fill="none" stroke="var(--tube-deep)" stroke-width="5"/>
+        <circle cx="17" cy="4" r="2.4" fill="var(--bamboo)"/><circle cx="6" cy="10.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="10.5" r="2.4" fill="var(--right)"/>
+        <circle cx="6" cy="23.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="23.5" r="2.4" fill="var(--right)"/><circle cx="17" cy="30" r="2.4" fill="var(--left)"/>
+      </svg>
+      <h1>Studio</h1>
+    </a>
+    <div class="st-doc"><b id="doctitle"></b><span id="savestate"></span></div>
+    <button class="pill st-checks" id="checks" type="button" hidden><svg class="i"><use href="#i-alert"/></svg><span id="checkstxt"></span></button>
+    <div class="st-actions">
+      <button class="btn st-wide" id="importbtn" type="button"><svg class="i"><use href="#i-upload"/></svg>Importer</button>
+      <button class="ibtn" id="trybtn" type="button" aria-label="Essayer dans l'appli élève" title="Essayer dans l'appli élève"><svg class="i"><use href="#i-try"/></svg></button>
+      <button class="btn primary" id="exportbtn" type="button"><svg class="i"><use href="#i-download"/></svg>Exporter</button>
+      <a class="ibtn" href="index.html" aria-label="Appli élève" title="Appli élève"><svg class="i"><use href="#i-back"/></svg></a>
+    </div>
+  </header>
+
+  <aside class="st-drafts" aria-labelledby="draftslabel">
+    <div class="st-drafts-head">
+      <p class="label" id="draftslabel">Brouillons</p>
+      <button class="btn st-wide" id="newbtn" type="button"><svg class="i"><use href="#i-plus"/></svg>Nouvelle leçon</button>
+    </div>
+    <label class="st-search" id="draftsearchbox" hidden><svg class="i"><use href="#i-search"/></svg><input type="search" id="draftsearch" placeholder="Rechercher un brouillon" aria-label="Rechercher un brouillon"></label>
+    <ul class="st-list" id="draftlist"></ul>
+    <p class="st-none" id="nodrafts">Aucun brouillon sur cet appareil.</p>
+  </aside>
+
+  <section class="st-narrow" aria-labelledby="narrowtitle">
+    <h2 id="narrowtitle">Le studio s'utilise sur un ordinateur ou une tablette en mode paysage.</h2>
+    <p>Sur ce petit écran, vous pouvez ouvrir un brouillon pour le lire et l'exporter.</p>
+    <div class="st-card" id="narrowdraft" hidden>
+      <b id="nd-title"></b>
+      <span id="nd-meta"></span>
+      <span id="nd-instruction"></span>
+    </div>
+    <a class="btn" href="index.html">Retour à l'appli élève</a>
+  </section>
+
+  <main class="st-main">
+    <div class="st-toolbar" role="toolbar" aria-label="Édition et lecture">
+      <button class="ibtn" id="undo" type="button" aria-label="Annuler" title="Annuler"><svg class="i"><use href="#i-undo"/></svg></button>
+      <button class="ibtn" id="redo" type="button" aria-label="Rétablir" title="Rétablir"><svg class="i"><use href="#i-redo"/></svg></button>
+      <span class="st-sep"></span>
+      <label class="st-field-inline">Grille
+        <select id="grid">
+          <option value="1">1 temps</option>
+          <option value="0.5" selected>1/2 temps</option>
+          <option value="0.25">1/4 de temps</option>
+          <option value="0.125">1/8 de temps</option>
+        </select>
+      </label>
+      <span class="st-sep"></span>
+      <button class="ibtn" id="zoomout" type="button" aria-label="Zoom arrière" title="Zoom arrière"><svg class="i"><use href="#i-zoomout"/></svg></button>
+      <button class="ibtn" id="zoomin" type="button" aria-label="Zoom avant" title="Zoom avant"><svg class="i"><use href="#i-zoomin"/></svg></button>
+      <button class="ibtn" id="fit" type="button" aria-label="Tout afficher" title="Tout afficher"><svg class="i"><use href="#i-fit"/></svg></button>
+      <span class="st-sep"></span>
+      <button class="ibtn" id="play" type="button" aria-label="Écouter" title="Écouter"><svg class="i"><use href="#i-play"/></svg></button>
+      <button class="ibtn" id="loop" type="button" aria-pressed="false" aria-label="Boucle sur le passage choisi ou sur les notes choisies" title="Boucle sur le passage choisi ou sur les notes choisies"><svg class="i"><use href="#i-loop"/></svg></button>
+      <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome" hidden><svg class="i"><use href="#i-timer"/></svg></button>
+      <output id="clock" class="st-clock">0:00 / 0:00</output>
+      <span class="st-grow"></span>
+      <button class="ibtn" id="keyhelpbtn" type="button" popovertarget="keyhelp" aria-label="Raccourcis clavier" title="Raccourcis clavier"><svg class="i"><use href="#i-help"/></svg></button>
+      <button class="ibtn" id="previewbtn" type="button" aria-pressed="false" aria-label="Aperçu élève" title="Aperçu élève"><svg class="i"><use href="#i-panel"/></svg></button>
+    </div>
+    <div class="st-roll">
+      <canvas id="roll" tabindex="0" aria-label="Notes de la leçon, une ligne par corde" aria-describedby="hint"></canvas>
+    </div>
+    <p class="st-hint" id="hint" aria-live="polite"></p>
+  </main>
+
+  <section class="st-empty" id="empty" aria-labelledby="emptytitle">
+    <svg class="st-mark" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="17" r="13" fill="none" stroke="var(--tube-deep)" stroke-width="5"/>
+      <circle cx="17" cy="4" r="2.4" fill="var(--bamboo)"/><circle cx="6" cy="10.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="10.5" r="2.4" fill="var(--right)"/>
+      <circle cx="6" cy="23.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="23.5" r="2.4" fill="var(--right)"/><circle cx="17" cy="30" r="2.4" fill="var(--left)"/>
+    </svg>
+    <h2 id="emptytitle">Créez votre première leçon.</h2>
+    <div class="actions">
+      <button class="btn primary" id="emptymidi" type="button">Importer un fichier MIDI</button>
+      <button class="btn" id="emptypath" type="button">Partir d'une leçon du parcours</button>
+      <button class="btn" id="emptynew" type="button">Leçon vide</button>
+    </div>
+    <p class="st-none">Vous pouvez aussi déposer un fichier MIDI sur cette page.</p>
+  </section>
+
+  <aside class="st-preview" id="preview" aria-labelledby="previewlabel" hidden>
+    <p class="label" id="previewlabel">Aperçu élève</p>
+    <canvas id="lanes" aria-label="Les notes telles que l'élève les voit, à la tête de lecture"></canvas>
+  </aside>
+
+  <section class="st-bottom">
+    <div class="st-tabs" role="tablist" aria-label="Réglages de la leçon">
+      <button role="tab" id="tab-lesson" type="button" aria-selected="true" aria-controls="panel-lesson">Leçon</button>
+      <button role="tab" id="tab-sections" type="button" aria-selected="false" aria-controls="panel-sections" tabindex="-1">Passages</button>
+    </div>
+    <form class="st-panel st-form" role="tabpanel" id="panel-lesson" aria-labelledby="tab-lesson" novalidate>
+      <label class="f-title">Titre<input name="title" id="f-title" autocomplete="off" required aria-describedby="e-title"><small class="err" id="e-title"></small></label>
+      <label class="f-id">Identifiant<input name="id" id="f-id" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="e-id"><small class="err" id="e-id"></small></label>
+      <label class="f-bpm">Tempo de base<span class="st-unit"><input name="bpm" id="f-bpm" type="number" min="30" max="240" step="1" inputmode="numeric" aria-describedby="e-bpm"><span>bpm</span></span><small class="err" id="e-bpm"></small></label>
+      <label class="f-bar">Temps par mesure<select name="beatsPerBar" id="f-bar"><option>2</option><option>3</option><option>4</option><option>6</option></select><small class="err"></small></label>
+      <label class="f-instr">Consigne<span class="st-count" id="instrcount">0 / 160</span><input name="instruction" id="f-instruction" autocomplete="off" aria-describedby="e-instruction instrcount"><small class="err" id="e-instruction"></small></label>
+      <label class="f-author">Auteur<input name="author" id="f-author" autocomplete="name" aria-describedby="e-author"><small class="err" id="e-author"></small></label>
+      <label class="f-source">Source<input name="source" id="f-source" list="sources" autocomplete="off" aria-describedby="e-source"><small class="err" id="e-source"></small></label>
+      <datalist id="sources"><option value="Exercice original"><option value="Mélodie traditionnelle"></datalist>
+      <p class="st-readonly"><span>Licence <b>CC BY-SA 4.0</b></span><span>Accord <b id="f-tuning">Valiha 16 cordes</b></span><small>Les leçons de la bibliothèque sont publiées sous CC BY-SA 4.0.</small></p>
+    </form>
+    <div class="st-panel st-sections" role="tabpanel" id="panel-sections" aria-labelledby="tab-sections" hidden>
+      <ol class="st-seclist" id="seclist"></ol>
+      <p class="st-none" id="nosections">Aucun passage. Glissez dans la bande au-dessus des notes pour en créer un.</p>
+      <p class="err" id="e-sections" role="alert"></p>
+      <button class="btn" id="addsection" type="button"><svg class="i"><use href="#i-plus"/></svg>Ajouter un passage</button>
+    </div>
+  </section>
+</div>
+
+<div id="importmenu" class="st-menu" role="menu" popover>
+  <button type="button" role="menuitem" id="m-importmidi">Fichier MIDI</button>
+  <button type="button" role="menuitem" id="m-importfolder">Dossier de leçon (lesson.json et song.mid)</button>
+</div>
+<div id="newmenu" class="st-menu" role="menu" popover>
+  <button type="button" role="menuitem" id="m-new">Leçon vide</button>
+  <button type="button" role="menuitem" id="m-path">Partir d'une leçon du parcours</button>
+  <button type="button" role="menuitem" id="m-newmidi">Importer un fichier MIDI</button>
+</div>
+<div id="ctxmenu" class="st-menu" role="menu" popover></div>
+
+<div id="keyhelp" class="popover st-keyhelp" popover>
+  <h2>Raccourcis du studio</h2>
+  <p>Ils agissent quand la grille des notes a le focus. Ctrl est Cmd sur Mac.</p>
+  <div class="st-keys">
+    <dl>
+      <dt><kbd>Double-clic</kbd></dt><dd>Ajouter une note</dd>
+      <dt><kbd>Entrée</kbd></dt><dd>Ajouter une note à la tête de lecture</dd>
+      <dt><kbd>Maj</kbd>+clic</dt><dd>Ajouter à la sélection</dd>
+      <dt><kbd>Ctrl</kbd>+<kbd>A</kbd></dt><dd>Tout sélectionner</dd>
+      <dt><kbd>Échap</kbd></dt><dd>Vider la sélection</dd>
+      <dt><kbd>Suppr</kbd></dt><dd>Supprimer</dd>
+      <dt><kbd>Ctrl</kbd>+<kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd></dt><dd>Couper, copier, coller</dd>
+      <dt><kbd>Ctrl</kbd>+<kbd>D</kbd></dt><dd>Dupliquer</dd>
+    </dl>
+    <dl>
+      <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Annuler</dd>
+      <dt><kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>Rétablir</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Déplacer d'un pas de grille</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Changer de corde</dd>
+      <dt><kbd>Maj</kbd>+<kbd>←</kbd> <kbd>→</kbd></dt><dd>Changer la durée</dd>
+      <dt><kbd>Alt</kbd> en glissant</dt><dd>Sans grille</dd>
+      <dt><kbd>Espace</kbd></dt><dd>Écouter ou arrêter</dd>
+      <dt><kbd>Début</kbd></dt><dd>Tête de lecture au début</dd>
+      <dt><kbd>Ctrl</kbd>+molette</dt><dd>Zoom</dd>
+    </dl>
+  </div>
+</div>
+
+<dialog class="st-dialog" id="dlg-midi" aria-labelledby="midititle">
+  <form method="dialog" class="st-dlg">
+    <header><h2 id="midititle">Importer un fichier MIDI</h2><button class="ibtn" value="cancel" aria-label="Fermer" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="st-dlg-body">
+      <label class="st-file">Fichier<input type="file" id="midifile" accept=".mid,.midi,audio/midi,audio/x-midi"><small>Ou déposez un fichier MIDI sur la page.</small></label>
+      <p class="err" id="midierror" role="alert"></p>
+      <div id="midiopts" hidden>
+        <fieldset><legend>Pistes</legend><div id="miditracks" class="st-checks-list"></div></fieldset>
+        <fieldset><legend>Transposition</legend>
+          <label class="st-field-inline"><select id="midishift"></select> demi-tons</label>
+          <p class="st-note" id="midifit"></p>
+        </fieldset>
+        <fieldset><legend>Aligner les notes sur la grille</legend>
+          <select id="midigrid" aria-label="Aligner les notes sur la grille">
+            <option value="0">Non</option><option value="1">1 temps</option><option value="0.5">1/2 temps</option><option value="0.25" selected>1/4 de temps</option>
+          </select>
+        </fieldset>
+        <fieldset><legend>Notes hors de l'accord</legend><div id="midimissing"></div></fieldset>
+        <ul class="st-warnings" id="midiwarn"></ul>
+      </div>
+    </div>
+    <footer><button class="btn" value="cancel">Annuler</button><button class="btn primary" id="midigo" value="import">Importer</button></footer>
+  </form>
+</dialog>
+
+<dialog class="st-dialog" id="dlg-path" aria-labelledby="pathtitle">
+  <form method="dialog" class="st-dlg">
+    <header><h2 id="pathtitle">Partir d'une leçon du parcours</h2><button class="ibtn" value="cancel" aria-label="Fermer" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="st-dlg-body">
+      <p class="st-note">La leçon est copiée dans un nouveau brouillon. La leçon du parcours ne change pas.</p>
+      <label class="st-search" id="pathsearchbox" hidden><svg class="i"><use href="#i-search"/></svg><input type="search" id="pathsearch" placeholder="Rechercher une leçon" aria-label="Rechercher une leçon"></label>
+      <ol class="st-pathlist" id="pathlist"></ol>
+      <p class="err" id="patherror" role="alert"></p>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="st-dialog" id="dlg-export" aria-labelledby="exporttitle">
+  <form method="dialog" class="st-dlg">
+    <header><h2 id="exporttitle">Exporter la leçon</h2><button class="ibtn" value="cancel" aria-label="Fermer" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="st-dlg-body">
+      <p class="st-note" id="exportnote"></p>
+      <ul class="st-issues" id="exportlist"></ul>
+    </div>
+    <footer id="exportbtns">
+      <button class="btn" type="button" id="x-json"><svg class="i"><use href="#i-download"/></svg>lesson.json</button>
+      <button class="btn" type="button" id="x-mid"><svg class="i"><use href="#i-download"/></svg>song.mid</button>
+      <button class="btn primary" type="button" id="x-zip"><svg class="i"><use href="#i-download"/></svg>Dossier (.zip)</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="st-dialog st-small" id="dlg-delete" aria-labelledby="deltitle">
+  <form method="dialog" class="st-dlg">
+    <header><h2 id="deltitle">Supprimer le brouillon ?</h2></header>
+    <div class="st-dlg-body"><p id="deltext"></p></div>
+    <footer><button class="btn" value="cancel">Annuler</button><button class="btn primary" value="delete">Supprimer</button></footer>
+  </form>
+</dialog>
+
+<input type="file" id="folderfiles" accept=".json,.mid,.midi" multiple hidden>
+<div class="st-drop" id="drop" hidden><p>Déposez un fichier MIDI ici</p></div>
+<div class="st-toast" id="toast" role="status" hidden><span id="toasttxt"></span><button class="btn" id="toastbtn" type="button" hidden>Annuler</button></div>
+
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+// Studio model: drafts, edit commands, undo history, clipboard, validation, storage. Pure, no DOM.
+// A draft holds beats (quarter notes) and string indexes, not ticks, seconds or MIDI numbers.
+
+export const STORE_KEY = 'valiha.studio.v1';
+export const PREVIEW_KEY = 'valiha.preview.v1';
+export const MIN_LENGTH = 1 / 16;
+export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const ID_MAX = 40;
+export const INSTRUCTION_MAX = 160;
+export const BPM_MIN = 30;
+export const BPM_MAX = 240;
+
+// Removes float noise (0.1 + 0.2), so that beats compare and export cleanly.
+export const clean = (x) => Math.round(x * 1e6) / 1e6;
+export const fmtBeat = (b) => String(clean(b)).replace('.', ',');
+const many = (n) => (n === 1 ? 'une note' : `${n} notes`);
+
+export function newDraft(now = Date.now()) {
+  return {
+    uid: `d-${now}`,
+    id: '', title: '', instruction: '', bpm: 72, beatsPerBar: 4,
+    tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
+    sections: [], notes: [],
+    updated: new Date(now).toISOString(),
+  };
+}
+
+// "Frère Jacques !" gives "frere-jacques".
+export function slugify(text) {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, ID_MAX).replace(/-+$/, '');
+}
+
+// Strings in pitch order, low to high: order[row] = string index, rank[string index] = row.
+export function pitchOrder(tuning) {
+  const order = [...tuning.strings].sort((a, b) => a.midi - b.midi).map((s) => s.index);
+  const rank = [];
+  order.forEach((s, r) => { rank[s] = r; });
+  return { order, rank };
+}
+
+export const songEnd = (d) => d.notes.reduce((m, n) => Math.max(m, n.beat + n.length), 0);
+export const nextId = (d) => d.notes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
+
+// Range in beats of some notes: { start, end }, or null when there is no note.
+export function notesRange(d, ids) {
+  const set = new Set(ids), sel = d.notes.filter((n) => set.has(n.id));
+  if (!sel.length) return null;
+  return { start: Math.min(...sel.map((n) => n.beat)), end: Math.max(...sel.map((n) => n.beat + n.length)) };
+}
+
+/* ---------- Undo history ---------- */
+
+// A command is { label, apply(draft) } and returns a new draft (or the same draft when it changes nothing).
+// The history keeps the drafts before each command, so undo restores the previous state exactly.
+export function createHistory(draft, max = 200) {
+  let cur = draft;
+  const undos = [], redos = [];
+  const step = (from, to) => {
+    const e = from.pop();
+    if (!e) return false;
+    to.push({ label: e.label, draft: cur });
+    cur = e.draft;
+    return true;
+  };
+  return {
+    get draft() { return cur; },
+    get canUndo() { return undos.length > 0; },
+    get canRedo() { return redos.length > 0; },
+    get undoLabel() { return undos.at(-1)?.label ?? null; },
+    get redoLabel() { return redos.at(-1)?.label ?? null; },
+    get size() { return undos.length; },
+    push(cmd) {
+      const next = cmd.apply(cur);
+      if (next === cur) return false;
+      undos.push({ label: cmd.label, draft: cur });
+      if (undos.length > max) undos.shift();
+      redos.length = 0;
+      cur = next;
+      return true;
+    },
+    undo: () => step(undos, redos),
+    redo: () => step(redos, undos),
+  };
+}
+
+/* ---------- Commands ---------- */
+
+const cmd = (label, apply) => ({ label, apply });
+const withNotes = (d, notes) => ({ ...d, notes });
+
+// notes: [{ string, beat, length }]. The new ids are nextId(draft), nextId(draft) + 1, ...
+export function addNotes(notes, label = `ajouter ${many(notes.length)}`) {
+  return cmd(label, (d) => {
+    if (!notes.length) return d;
+    const id = nextId(d);
+    return withNotes(d, [...d.notes, ...notes.map((n, k) => ({
+      id: id + k, string: n.string, beat: clean(Math.max(0, n.beat)), length: clean(Math.max(MIN_LENGTH, n.length)),
+    }))]);
+  });
+}
+
+export function removeNotes(ids, label = `supprimer ${many(ids.length)}`) {
+  const set = new Set(ids);
+  return cmd(label, (d) => {
+    const notes = d.notes.filter((n) => !set.has(n.id));
+    return notes.length === d.notes.length ? d : withNotes(d, notes);
+  });
+}
+
+// Moves the notes as one block (dRow in pitch order rows). The block stays inside the rows and at beat 0 or later.
+export function moveNotes(ids, dBeat, dRow, tuning) {
+  const set = new Set(ids);
+  return cmd(`déplacer ${many(set.size)}`, (d) => {
+    const sel = d.notes.filter((n) => set.has(n.id));
+    if (!sel.length) return d;
+    const { order, rank } = pitchOrder(tuning);
+    const rows = sel.map((n) => rank[n.string]);
+    const dr = Math.min(order.length - 1 - Math.max(...rows), Math.max(-Math.min(...rows), dRow));
+    const db = Math.max(-Math.min(...sel.map((n) => n.beat)), dBeat);
+    if (!dr && !clean(db)) return d;
+    return withNotes(d, d.notes.map((n) => (set.has(n.id)
+      ? { ...n, string: order[rank[n.string] + dr], beat: clean(n.beat + db) } : n)));
+  });
+}
+
+export function resizeNotes(ids, dLength) {
+  const set = new Set(ids);
+  return cmd(`changer la durée ${set.size === 1 ? "d'une note" : `de ${set.size} notes`}`, (d) => {
+    let changed = false;
+    const notes = d.notes.map((n) => {
+      if (!set.has(n.id)) return n;
+      const length = clean(Math.max(MIN_LENGTH, n.length + dLength));
+      if (length === n.length) return n;
+      changed = true;
+      return { ...n, length };
+    });
+    return changed ? withNotes(d, notes) : d;
+  });
+}
+
+const FIELDS = {
+  title: 'le titre', id: "l'identifiant", instruction: 'la consigne', bpm: 'le tempo',
+  beatsPerBar: 'les temps par mesure', author: "l'auteur", source: 'la source',
+};
+
+// A new title also changes the id while the id still follows the title.
+export function setMeta(key, value) {
+  return cmd(`modifier ${FIELDS[key] ?? key}`, (d) => {
+    if (d[key] === value) return d;
+    const next = { ...d, [key]: value };
+    if (key === 'title' && d.id === slugify(d.title)) next.id = slugify(value);
+    return next;
+  });
+}
+
+export function setSections(list) {
+  return cmd('modifier les passages', (d) => {
+    const sections = [...list].sort((a, b) => a.startBeat - b.startBeat)
+      .map((s) => ({ name: s.name, startBeat: clean(s.startBeat), endBeat: clean(s.endBeat) }));
+    return JSON.stringify(sections) === JSON.stringify(d.sections) ? d : { ...d, sections };
+  });
+}
+
+export const snap = (beat, grid) => clean(grid > 0 ? Math.round(beat / grid) * grid : beat);
+
+// Clipboard: the notes with beats relative to the first note.
+export function copyNotes(d, ids) {
+  const r = notesRange(d, ids), set = new Set(ids);
+  if (!r) return [];
+  return d.notes.filter((n) => set.has(n.id)).map((n) => ({ string: n.string, beat: clean(n.beat - r.start), length: n.length }));
+}
+
+export const paste = (clip, atBeat) => addNotes(clip.map((n) => ({ ...n, beat: n.beat + atBeat })), `coller ${many(clip.length)}`);
+
+// The copy starts at the end of the selection.
+export function duplicate(ids) {
+  const set = new Set(ids);
+  return cmd(`dupliquer ${many(set.size)}`, (d) => {
+    const r = notesRange(d, ids);
+    if (!r) return d;
+    const copy = d.notes.filter((n) => set.has(n.id)).map((n) => ({ ...n, beat: n.beat + r.end - r.start }));
+    return addNotes(copy).apply(d);
+  });
+}
+
+// True when two sections overlap. Sections touch at one beat without overlap.
+export function sectionsOverlap(list) {
+  const s = [...list].sort((a, b) => a.startBeat - b.startBeat);
+  return s.some((x, k) => k > 0 && s[k - 1].endBeat > x.startBeat + 1e-6);
+}
+
+/* ---------- Validation ---------- */
+
+// errors block the export: [{ field, text }]. warnings do not: [{ ids, beat, text }], sorted by beat.
+// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'notes' | 'sections' | 'section-<k>'.
+export function validate(d, tuning) {
+  const errors = [], warnings = [];
+  const err = (field, text) => errors.push({ field, text });
+  if (!d.title.trim()) err('title', 'Ajoutez un titre.');
+  if (!ID_PATTERN.test(d.id) || d.id.length > ID_MAX) err('id', 'Utilisez des lettres minuscules, des chiffres et des tirets.');
+  const bpmOk = Number.isInteger(d.bpm) && d.bpm >= BPM_MIN && d.bpm <= BPM_MAX;
+  if (!bpmOk) err('bpm', `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_MAX} bpm.`);
+  if (d.instruction.length > INSTRUCTION_MAX) err('instruction', `La consigne dépasse ${INSTRUCTION_MAX} caractères.`);
+  if (!d.author.trim()) err('author', "Indiquez l'auteur de la leçon.");
+  if (!d.source.trim()) err('source', "Indiquez la source de la musique.");
+  if (!d.notes.length) err('notes', 'Ajoutez au moins une note.');
+  // The lesson ends 1 second after the last note.
+  const last = songEnd(d) + (bpmOk ? d.bpm / 60 : 0);
+  d.sections.forEach((s, k) => {
+    const name = s.name.trim() || `Passage ${k + 1}`;
+    if (!s.name.trim()) err(`section-${k}`, `Donnez un nom au passage ${k + 1}.`);
+    if (!(s.startBeat < s.endBeat)) err(`section-${k}`, `La fin du passage « ${name} » doit venir après son début.`);
+    else if (d.notes.length && s.endBeat > last + 1e-6) err(`section-${k}`, `Le passage « ${name} » finit après la fin du morceau.`);
+  });
+  if (sectionsOverlap(d.sections)) err('sections', 'Les passages ne doivent pas se chevaucher.');
+
+  // A hand plays two strings at once at most.
+  const groups = new Map();
+  for (const n of d.notes) {
+    const key = `${n.beat}|${tuning.strings[n.string].hand}`;
+    groups.set(key, [...(groups.get(key) ?? []), n]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 3) continue;
+    const hand = tuning.strings[list[0].string].hand === 'left' ? 'gauche' : 'droite';
+    warnings.push({ ids: list.map((n) => n.id), beat: list[0].beat,
+      text: `Trop de notes pour la main ${hand} au temps ${fmtBeat(list[0].beat)} : une main joue deux cordes au plus.` });
+  }
+  if (d.notes.length) {
+    const first = Math.min(...d.notes.map((n) => n.beat));
+    if (first < 1) warnings.push({ ids: d.notes.filter((n) => n.beat === first).map((n) => n.id), beat: first,
+      text: "La première note arrive tôt : l'élève a peu de temps pour se préparer." });
+  }
+  const byString = [...d.notes].sort((a, b) => a.string - b.string || a.beat - b.beat);
+  byString.forEach((b, k) => {
+    const a = byString[k - 1];
+    if (a && a.string === b.string && a.beat + a.length > b.beat + 1e-6) {
+      warnings.push({ ids: [a.id, b.id], beat: b.beat,
+        text: `Deux notes se chevauchent sur la corde ${b.string + 1} au temps ${fmtBeat(b.beat)}.` });
+    }
+  });
+  warnings.sort((a, b) => a.beat - b.beat);
+  return { errors, warnings };
+}
+
+/* ---------- Learner view of a draft ---------- */
+
+// Same shape as parseLesson in lesson.js, so that the lanes view draws a draft as the learner sees it.
+export function draftToLesson(d, tuning) {
+  const sec = 60 / d.bpm;
+  const notes = d.notes.map((n) => {
+    const s = tuning.strings[n.string];
+    return { time: n.beat * sec, beat: n.beat, midi: s.midi, string: n.string, hand: s.hand, duration: n.length * sec };
+  }).sort((a, b) => a.time - b.time || a.string - b.string);
+  notes.forEach((n, id) => { n.id = id; });
+  const end = notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);
+  return {
+    id: d.id, title: d.title, instruction: d.instruction, bpm: d.bpm,
+    beat: sec, beatsPerBar: d.beatsPerBar, // seconds per beat, beats per bar
+    duration: end + 1,
+    notes,
+    sections: d.sections.map((s) => ({ name: s.name, start: s.startBeat * sec, end: s.endBeat * sec })),
+    unplayable: [],
+  };
+}
+
+/* ---------- Storage ---------- */
+
+// { drafts: [draft], open: uid | null }. Never throws: no storage gives an empty store.
+export function loadStore(storage) {
+  try {
+    const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
+    if (v && Array.isArray(v.drafts)) {
+      const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
+        .map((d) => ({ ...newDraft(0), ...d }));
+      return { drafts, open: typeof v.open === 'string' ? v.open : null };
+    }
+  } catch { /* No storage or bad JSON: start empty. */ }
+  return { drafts: [], open: null };
+}
+
+// Returns false when the storage refuses the write (full, blocked).
+export function saveStore(store, storage) {
+  try {
+    (storage ?? globalThis.localStorage).setItem(STORE_KEY, JSON.stringify(store));
+    return true;
+  } catch {
+    return false;
+  }
+}
