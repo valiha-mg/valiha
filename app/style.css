@@ -76,7 +76,7 @@ a.ibtn { text-decoration: none; }
 .previewbar { display: flex; align-items: center; gap: 10px; }
 
 /* Path */
-.path { grid-area: path; border-right: 1px solid var(--line); padding: 18px 16px; display: flex; flex-direction: column; gap: 22px; overflow: auto; }
+.path { grid-area: path; border-right: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .label { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
 .lessons { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .lesson {
@@ -109,7 +109,7 @@ a.ibtn { text-decoration: none; }
 .level b { font: 700 16px var(--font-display); }
 .level small { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .level .prog { height: 6px; margin-top: 8px; }
-.today { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.week + .today { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
 .drawer-only, .backdrop { display: none; }
 
 /* Tube section */

@@ -31,7 +31,7 @@ const preview = new URLSearchParams(location.search).has('preview');
 const store = (() => { try { return localStorage; } catch { return null; } })();
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
 const pct = (x) => `${Math.round(100 * x)} %`;
-const mins = (s) => `${Math.round((s ?? 0) / 60)} min`;
+const mins = (s = 0) => (s > 0 && s < 60 ? "moins d'1 min" : `${Math.round(s / 60)} min`);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const today = () => {
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
