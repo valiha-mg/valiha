@@ -30,35 +30,66 @@ Domain: `valiha.mg`. GitHub Pages serves the app and the library:
 The rary demo of the ring view goes in the rary repository
 (`examples/`), after the web version.
 
-## Code layout (target)
+## Code layout
 
 Create each folder only when a task needs it.
 
 ```
-app/            learner app and teacher studio, one PWA
-  index.html
-  sw.js         offline cache
-  src/          ES modules, no build step
-test/           node --test, pure logic only
-server/         accounts, classes, sync (task 3 only)
+app/              learner app and teacher studio, one PWA
+  index.html      learner app (docs/learner-app.md)
+  studio.html     teacher studio (docs/studio.md)
+  style.css       tokens and shared components
+  settings.css    hand palettes, settings, tour and calibration dialogs
+  studio.css      studio rules only
+  sw.js           offline cache of both pages
+  src/            ES modules, no build step
+  lessons/        copy of valiha-library/lessons/
+  tunings/        copy of valiha-library/tunings/
+  vendor/Midi.js  @tonejs/midi (MIT)
+test/             node --test, pure logic only
+tools/            make-lessons.mjs, sync-library.mjs
+server/           accounts, classes, sync (task 3b, not built)
 ```
 
-The studio is a view of the same app. It shares the audio, the rendering and
-the lesson format with the learner app.
+Modules of `app/src/`:
+
+| Module | Page | Role |
+|---|---|---|
+| `tuning.js`, `lesson.js`, `score.js`, `progress.js` | both | Pure logic: tuning, lesson parsing, scoring, progress |
+| `audio.js`, `lanes.js`, `input.js` | both | Sound, falling notes, keyboard and MIDI |
+| `ring.js`, `app.js` | learner | Ring view, state and game loop |
+| `settings.js`, `tour.js`, `calibrate.js` | learner (the studio reads the settings) | Settings dialog, guided tour, latency calibration |
+| `studio.js`, `studio-roll.js` | studio | Studio page and piano roll |
+| `studio-model.js`, `studio-midi.js` | studio | Pure: drafts, commands, undo, validation; MIDI import, export, zip |
+
+The studio is the page `app/studio.html` of the same PWA. It shares the
+audio, the falling notes view, the tuning and the lesson format with the
+learner app. A teacher needs no account and no server to use it:
+
+- Drafts stay on the device (`localStorage`, key `valiha.studio.v1`).
+- Export is a lesson folder of `valiha-library/FORMAT.md`: a zip with
+  `<id>/lesson.json` and `<id>/song.mid`, or each file alone.
+- "Essayer dans l'appli élève" opens the learner app with
+  `index.html?preview` (key `valiha.preview.v1`). The preview saves no
+  progress.
+
+Classes, assignments, accounts and payment need the server. The server is
+not built (task 3b).
 
 ## Technical rules
 
 - Plain HTML, CSS and JavaScript (ES modules). No framework, no bundler at
   the start. Add one only for a measured need.
 - Web Audio for the sound (Karplus-Strong, then real samples). Web MIDI for
-  MIDI keyboards. Canvas for the falling notes. SVG for the ring view.
-- Offline first: the service worker caches the app and the lessons already
-  opened.
+  MIDI keyboards. Canvas for the falling notes and the studio piano roll. SVG
+  for the ring view.
+- Offline first: the service worker caches both pages, the modules, the
+  tunings and every lesson of the path at install.
 - Progress stays on the device. An account is only for a class or a second
   device.
-- The app reads the library as static files. In development:
-  `../valiha-library`. In production: the static host of the library, plus a
-  copy of the starter lessons inside the app for the first offline run.
+- The app reads the lessons as static files from its own copy in `app/`
+  (base `.`). Reading other lessons from the static host of the library is
+  not built yet.
 - The library is the source of the lessons and tunings. `app/lessons/` and
   `app/tunings/` are a copy. Do not edit them by hand. To change the starter
   lessons: edit `tools/make-lessons.mjs`, run `npm run lessons` (it writes
@@ -66,14 +97,17 @@ the lesson format with the learner app.
   `lessons/` and `tunings/` of the library into `app/`). `npm test` fails
   when the copy is not byte-equal to the library
   (`test/library.test.js`, skipped when `../valiha-library` is absent).
-- Tests: `npm test` (`node --test test/*.test.js`) on pure logic (lesson parsing, MIDI to tuning,
-  timing score).
+- Tests: `npm test` (`node --test test/*.test.js`) on pure logic: tuning,
+  lesson parsing, scoring, progress, settings, latency calibration, studio
+  model, studio MIDI and zip, library copy.
 
 ## Free and paid
 
-Everything that runs on the device is free. Everything that needs the server
-and support is paid: classes, assignments, student progress for a teacher.
-Payment goes through a merchant of record that handles VAT.
+Everything that runs on the device is free: the learner app and the studio
+(drafts, import, export, preview). Everything that needs the server and
+support is paid: classes, assignments, student progress for a teacher.
+Payment goes through a merchant of record that handles VAT. The server, the
+accounts and the payment are not built (task 3b).
 
 ## Lesson format
 

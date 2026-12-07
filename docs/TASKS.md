@@ -3,9 +3,10 @@
 | Task | Content | Time | Status |
 |---|---|---|---|
 | 0. Validation | Mockup online, interviews with 5 teachers or players | 2 weeks | open |
-| 1. Learner app | Touch ring view, falling notes, sound, 10 lessons, offline. Contract: `docs/learner-app.md` | 5 to 6 weeks | first version done 2026-12-02, real valiha player review open |
+| 1. Learner app | Touch ring view, falling notes, sound, 10 lessons, offline. Contract: `docs/learner-app.md` | 5 to 6 weeks | done 2026-12-07: learner app at Orfeo level (gap list in `valiha-docs/rapports/orfeo-ecarts.md`), real valiha player review open |
 | 2. Library and format | `FORMAT.md`, public library, first recordings | 2 weeks | `FORMAT.md` and library done 2026-12-07, first recordings open |
-| 3. Teacher studio | Piano roll, MIDI import, lessons, classes, progress, payment | 5 to 6 weeks | waiting for task 1 |
+| 3a. Studio on the device | Piano roll, MIDI and lesson folder import, sections, drafts on the device, export, learner preview. Contract: `docs/studio.md` | part of the 5 to 6 weeks of task 3 | done 2026-12-07 |
+| 3b. Classes, accounts, payment | Server, classes, assignments, student progress, payment through a merchant of record | rest of the 5 to 6 weeks of task 3 | open, needs a decision on hosting and payment provider |
 | 4. Archive of the elders | Microphone input, recordings of players, grant file | depends on funding | later |
 
 ## Task 0 details

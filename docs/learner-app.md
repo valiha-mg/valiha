@@ -1,9 +1,9 @@
 # Learner app: contract (task 1)
 
-The learner app is the validated mockup
-(`~/dev/valiha-docs/maquette/valiha-maquette.html`, also the current
-`app/index.html`) made real: real input, real scoring, real lessons, saved
-progress, offline.
+The learner app is `app/index.html`. It started from the validated mockup
+(`~/dev/valiha-docs/maquette/valiha-maquette.html`) and made it real: real
+input, real scoring, real lessons, saved progress, offline. The teacher
+studio is a second page of the same PWA: see `docs/studio.md`.
 
 ## Decisions from Donovan (2026-12-02)
 
@@ -56,10 +56,12 @@ odd k gives +ceil(k / 2) * step; even k gives -(k / 2) * step.
 | `tools/make-lessons.mjs` | logic agent | Writes the lesson folders into `../valiha-library/lessons/` from a compact notation (`npm run lessons`) |
 | `tools/sync-library.mjs` | logic agent | Copies `lessons/` and `tunings/` of `../valiha-library` into `app/` (`npm run sync`) |
 | `app/src/tuning.js`, `lesson.js`, `score.js`, `progress.js` | logic agent | Pure logic, API below |
+| `app/src/settings.js`, `tour.js`, `calibrate.js`, `app/settings.css` | logic agent | Settings dialog, guided tour, latency calibration, hand palettes. `medianOffset` and the settings rules are pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
 | `app/sw.js`, `app/manifest.webmanifest`, `app/icon.svg` | UI agent | Offline and install |
+| `app/studio.html`, `app/studio.css`, `app/src/studio*.js` | studio | Teacher studio, contract in `docs/studio.md` |
 
 ## Lesson format
 
@@ -74,7 +76,8 @@ run. Do not edit `app/lessons/` or `app/tunings/` by hand.
 A lesson is a folder `lessons/<id>/` with:
 
 - `song.mid`: standard MIDI file. Notes of all tracks are used. Tempo from
-  the file (default 120 if none).
+  the file (default 120 if none). The first time signature gives the beats
+  per bar (default 4 if none).
 - `lesson.json`:
 
 ```json
@@ -96,7 +99,23 @@ A lesson is a folder `lessons/<id>/` with:
 
 `lessons/index.json`: `{ "path": ["01-cordes", "02-main-droite", ...] }`.
 
+## Storage keys
+
+All data stays in `localStorage` on the device. Every read and write is in
+`try`/`catch`: a blocked or full storage never stops the app.
+
+| Key | Owner | Value |
+|---|---|---|
+| `valiha.progress.v1` | `progress.js` | Progress object (below) |
+| `valiha.settings.v1` | `settings.js` | Settings object (below). Also read by an inline script in the `<head>` of `index.html` and `studio.html`, so that the theme and hand colours apply before the first paint |
+| `valiha.tour.v1` | `tour.js` | `'done'` when the guided tour was shown |
+| `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
+| `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`) |
+
 ## Module API (ES modules, no dependency except `Midi`)
+
+`storage` arguments are optional. `null` or no argument means
+`globalThis.localStorage`.
 
 ### `app/src/tuning.js`
 
@@ -116,6 +135,8 @@ A lesson is a folder `lessons/<id>/` with:
 ```js
 {
   id, title, instruction, bpm,
+  beat,                // seconds per beat at base tempo: 60 / bpm
+  beatsPerBar,         // numerator of the first time signature of song.mid, 4 if none
   duration,            // seconds at base tempo, last note end + 1 s
   notes: [{ id, time, beat, midi, string, hand, duration }], // sorted by time, then string
   sections: [{ name, start, end }],   // seconds at base tempo
@@ -124,12 +145,14 @@ A lesson is a folder `lessons/<id>/` with:
 ```
 
   `time` is in seconds at the base tempo. `id` is the position in `notes`.
+  `bpm` is rounded to 3 decimals (the file stores microseconds per beat).
+  The 10 starter lessons have no time signature, so `beatsPerBar` is 4.
 - `loadPath(base)` fetches `${base}/lessons/index.json`, returns the array
   of ids.
 - `loadTuning(base, id)` fetches `${base}/tunings/${id}.json`, returns
   `buildTuning(json)`.
 - `loadLesson(base, id, tuning)` fetches `lesson.json` and `song.mid`,
-  returns `parseLesson(...)`.
+  returns `parseLesson(...)`. It throws on an HTTP error.
 
 ### `app/src/score.js`
 
@@ -140,34 +163,56 @@ Times are song seconds (base tempo).
 - `createScorer(notes)` returns an object:
   - `hit(string, t)`: finds the closest unjudged note on this string with
     `|note.time - t| <= WINDOWS.good`. Grades it `'perfect'` or `'good'`.
-    Returns `{ note, grade }` or `null` (wrong string or no note near).
+    Returns `{ note, grade, offset }` or `null` (wrong string or no note
+    near). `offset = t - note.time` in seconds: negative is early, positive
+    is late.
+  - `wrong()`: counts one wrong press (a press with no note near) and sets
+    combo to 0. The app calls it when `hit` returns `null` during a run.
   - `expire(t)`: grades as `'miss'` every unjudged note with
     `note.time + WINDOWS.good < t`. Returns the array of missed notes.
   - `nextGroup(t = -Infinity)`: the unjudged notes with the smallest time
     `>= t - WINDOWS.good` (notes within 0.03 s of that time are one group).
-    Returns an array (empty at the end). Used by wait mode and by the guide.
-  - `reset(from = 0, to = Infinity)`: clears the grades of notes with
-    `from <= time < to`, and resets combo. Used by restart and loop.
+    Returns an array (empty at the end). Used by wait mode.
+  - `reset(from = 0, to = Infinity)`: clears the grades and offsets of notes
+    with `from <= time < to`, sets combo and wrong presses to 0.
   - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null`.
-  - `stats()`: `{ perfect, good, miss, judged, total, combo, maxCombo,
-    accuracy, xp }`. `accuracy = (perfect + 0.7 * good) / max(1, judged)`.
-    `xp = 10 * perfect + 5 * good`. A miss sets combo to 0.
+  - `stats()`: `{ perfect, good, miss, wrong, judged, total, combo,
+    maxCombo, accuracy, meanOffset, xp }`.
+    `accuracy = (perfect + 0.7 * good) / max(1, judged + wrong)`.
+    `meanOffset` is the mean `offset` of the hit notes in seconds, `null`
+    with no hit. `xp = 10 * perfect + 5 * good`. A miss or a wrong press
+    sets combo to 0.
 
 ### `app/src/progress.js`
 
-Progress object: `{ xp: 0, lessons: { [id]: { stars, best } }, days: ['YYYY-MM-DD'] }`.
+Progress object:
+
+```js
+{
+  xp: 0,
+  lessons: { [id]: { stars, best, plays, last } }, // best: accuracy 0 to 1, last: 'YYYY-MM-DD'
+  days: ['YYYY-MM-DD'],                           // days with practice
+  time: { 'YYYY-MM-DD': seconds }                 // practice time per day
+}
+```
 
 - `KEY = 'valiha.progress.v1'`.
-- `loadProgress(storage = globalThis.localStorage)`: returns the saved
-  object, or a new empty one. Never throws (try/catch, bad JSON included).
-- `saveProgress(p, storage = globalThis.localStorage)`: never throws.
+- `loadProgress(storage)`: returns the saved object, or a new empty one.
+  Never throws (bad JSON included). A missing or bad `time` gives `{}`. Old
+  lesson entries with no `plays` or `last` stay as they are: read
+  `plays ?? 0`.
+- `saveProgress(p, storage)`: never throws.
+- `storageOK(storage)`: writes and removes `valiha.progress.v1.test`.
+  Returns `true` or `false`, never throws.
 - `starsFor(accuracy)`: `>= 0.95` gives 3, `>= 0.85` gives 2, `>= 0.7`
   gives 1, else 0.
 - `recordRun(p, lessonId, stats, today)`: returns a new object. Adds
-  `stats.xp` to `p.xp`, keeps the best accuracy and the max stars, adds
-  `today` to `days` once.
+  `stats.xp` to `p.xp`, keeps the best accuracy and the max stars, adds 1 to
+  `plays`, sets `last` to `today`, adds `today` to `days` once.
 - `practiceDay(p, today)`: returns a new object with `today` in `days` once
   (called on the first scored note of the day).
+- `addPracticeTime(p, today, seconds)`: returns a new object with
+  `time[today]` increased by `seconds`.
 - `streak(days, today)`: number of consecutive days that end today, or end
   yesterday if today is not in `days`.
 - `week(days, today)`: 7 entries Monday to Sunday of the week of `today`:
@@ -181,6 +226,128 @@ Progress object: `{ xp: 0, lessons: { [id]: { stars, best } }, days: ['YYYY-MM-D
   lesson is unlocked when the lesson before it has `stars >= 1`.
 
 `today` is a local date string `YYYY-MM-DD`.
+
+### `app/src/settings.js`
+
+- `SETTINGS_KEY = 'valiha.settings.v1'`.
+- `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
+  volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
+  effects: true, latencyMs: 0, midiOctave: 0, trainer: false }`.
+
+| Key | Valid values | Use |
+|---|---|---|
+| `theme` | `system`, `light`, `dark` | Colour theme |
+| `labels` | `solfege`, `keys`, `hand`, `none` | Text on the falling notes: note name, computer key, hand (G or D), nothing |
+| `hands` | `default`, `bleu-orange` | Hand colours: green and red, or blue and orange (colour-blind safe, AA contrast) |
+| `volume` | number 0 to 1 | Volume of the valiha |
+| `metronomeVolume` | number 0 to 1 | Volume of the metronome and count-in clicks |
+| `metronome` | boolean | Metronome on or off (transport button, not in the dialog) |
+| `countIn` | integer 0 to 2 | Bars of count-in before play |
+| `effects` | boolean | Hit effects |
+| `latencyMs` | integer -200 to 200 | Latency offset in ms |
+| `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
+| `trainer` | boolean | Tempo trainer: speed up after each good loop |
+
+- `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
+  are valid. Numbers are clamped to their range, integers rounded. A bad
+  value or an unknown key is ignored. Never throws.
+- `saveSettings(s, storage)`: never throws.
+- `applySettings(s, root = document.documentElement)`: `theme: 'system'`
+  removes `data-theme`, else sets `data-theme="light|dark"`.
+  `hands: 'default'` removes `data-hands`, else sets
+  `data-hands="bleu-orange"`. `settings.css` maps `data-hands` to `--left`
+  and `--right`.
+- `openSettings(s, onChange = () => {}, sound = null)`: opens the modal
+  dialog "Réglages". Each change applies at once, is saved, then calls
+  `onChange(next, key)`. `next` is a new object: the app keeps it.
+  `sound` is the app audio object, used by "Calibrer". Keys stay inside the
+  dialog (Space on a radio button does not start the lesson). Groups:
+  "Affichage" (Thème, Texte sur les notes, Couleurs des mains, Effets à
+  l'impact), "Son" (Volume de la valiha, Volume du métronome), "Jeu"
+  (Décompte avant de jouer, Accélérer à chaque boucle réussie, Décalage de
+  latence with "Calibrer"), "Clavier MIDI" (Décaler les notes du clavier).
+  Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
+  réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
+
+### `app/src/tour.js`
+
+- `TOUR_KEY = 'valiha.tour.v1'` (value `'done'`).
+- `tourSeen(storage)`: `true` when `'done'` is saved or the tour already
+  ended in this page. With blocked storage it is `false` at each load.
+- `startTour({ phone = false } = {}, storage)`: returns
+  `Promise<boolean>`: `true` on "Terminer", `false` on "Passer", "Passer la
+  visite" or Escape. It saves `'done'` in all cases and gives the focus back.
+  A second call during the tour returns the same promise.
+- Welcome dialog "Bienvenue" with "Commencer" and "Passer". Then one card
+  per step, "1 sur 5", "Précédent", "Suivant" or "Terminer". Steps: the
+  ring ("Les cordes"), the lanes ("Les notes tombent"), wait mode ("Mode
+  attente"), play ("Jouer"), the path ("Votre parcours", on a phone the
+  "Parcours" button). A hidden target is skipped.
+
+### `app/src/calibrate.js`
+
+- `medianOffset(clickTimes, pressTimes)`: pure. Each press goes to the
+  nearest click. A press more than 300 ms from every click is ignored.
+  Fewer than 6 presses give `null`. Else the median of `press - click`, in
+  ms, rounded to 10.
+- `runCalibration(audio)`: opens the modal dialog "Calibrer la latence".
+  4 lead clicks, then 8 measured clicks at 90 bpm on the audio clock. The
+  learner taps the "Toucher" area or presses Space on each click. Result:
+  "Décalage mesuré : +60 ms" with "Appliquer", "Recommencer", "Annuler".
+  Too few presses: "Pas assez de frappes. Recommencez.". Returns
+  `Promise<number | null>`: the offset in ms on "Appliquer", else `null`.
+
+### `app/src/audio.js`
+
+`createAudio()` returns:
+
+- `on`: `false` mutes the valiha. The metronome still clicks.
+- `volume`: 0 to 1, default 0.8, clamped. Gain of the master node.
+- `metronomeVolume`: 0 to 1, default 0.6.
+- `unlock(midis = [])`: call on a user gesture. Creates
+  `AudioContext({ latencyHint: 'interactive' })`, the master gain and a
+  peaking filter (800 Hz, Q 1, +4 dB) for the body of the tube, then builds
+  one Karplus-Strong buffer per MIDI note.
+- `pluck(midi, velocity = 100)`: gain `0.15 + 0.55 * velocity / 127`.
+  Touch and computer keys use 100.
+- `click(accent = false, when = 0)`: one metronome click, 1400 Hz (accent)
+  or 1000 Hz, 50 ms. `when` is an audio time, 0 is now. It does not go
+  through the valiha volume. Returns the `OscillatorNode` (call
+  `disconnect()` to cancel a planned click), or `null` with no audio context
+  or a metronome volume of 0.
+- `now`: audio clock in seconds, 0 before `unlock`.
+- `latency`: output latency of the audio device in seconds
+  (`outputLatency`, else `baseLatency`, else 0).
+
+### `app/src/input.js`
+
+- `keyMap(tuning)`, `printedKeys(codes)`, `bindPointer(svg, onString)`,
+  `isTextField(el)`: computer keys and touch (Screen, below).
+- `bindKeys(codes, onString, onSpace)`: string keys and Space. Keys are
+  ignored in a text field, with Ctrl, Meta or Alt, and when a modal dialog
+  is open.
+- `createMidi(tuning, onString, onState, { octave = () => 0 } = {})`:
+  Web MIDI. Access is asked only on `connect()`.
+  - A note-on with velocity > 0 maps note `n + 12 * octave()` to
+    `stringForMidi`. `octave` is read at each note, so a settings change
+    applies at once.
+  - `onString(i, velocity)`, velocity 1 to 127.
+  - `onState(state, names)`: `'unsupported' | 'idle' | 'denied' | 'none' |
+    'connected'`. `names` lists the connected devices.
+  - `onState('outside')` is an event, not a state: 5 notes in a row with no
+    string. The device stays connected and the count starts again.
+
+### `app/src/ring.js` and `app/src/lanes.js`
+
+- `createRing(svg, tuning)` returns `{ guide(group, targets), light(i,
+  grade), wrong(i) }`. `grade: 'perfect'` gives a larger glow in the bamboo
+  colour.
+- `createLanes(canvas, tuning, C, reduce)` returns `{ light(i, bad),
+  spark(i, grade, noteId), draw(t, notes, gradeOf, now, opts) }`. `opts` is
+  optional: `{ grid: { beat, perBar }, waiting: Set(noteId), labels,
+  keyOf(i), effects }`. The studio calls `draw` with 4 arguments.
+- `createOverview(canvas, tuning, C)` returns `{ draw(t, lesson, range,
+  gradeOf), timeAt(clientX, duration) }`.
 
 ## The 10 lessons
 
@@ -202,66 +369,227 @@ instruction, `author: "Valiha"`, `source: "Exercice original"` or
 `"Mélodie traditionnelle"`, `licence: "CC BY-SA 4.0"`. The lesson starts at
 beat 2 (two empty beats before the first note).
 
-## Screen (UI agent)
+## Screen
 
-Same layout and visual identity as the mockup. Changes:
+Same visual identity as the mockup.
+
+### Header and status bar
+
+- Title: "Leçon N · title" ("Aperçu · title" in the studio preview).
+- HUD: Précision ("-" before the first judged note or wrong press), Combo,
+  Séance (+XP).
+- Tools: "Parcours" (phone only), MIDI pill, "Plein écran", "Studio
+  enseignant" (link to `studio.html`), "Réglages", "Basculer clair ou
+  sombre" (sets the `theme` setting to `light` or `dark` and saves it).
+- MIDI pill: a click asks for Web MIDI access. States and texts:
+  "Connecter un clavier MIDI"; "Clavier MIDI" with a dot and the device
+  names in the tooltip, toast "Clavier connecté : names."; "Aucun clavier
+  MIDI" with a toast ("Clavier MIDI débranché." when a device was
+  connected); "Accès MIDI refusé" with a toast; "MIDI non disponible"
+  (inactive, the tooltip says to use Chrome or Edge). After 5 notes with no
+  string, one toast per page: "Ces touches ne correspondent à aucune corde.
+  Changez l'octave dans les réglages."
+- Status bar: lesson number and title, current bpm, tuning name, "Hors
+  ligne" when the browser is offline, a (?) button that opens the keyboard
+  help "Jouer au clavier".
+
+### Path sidebar
+
+- Path from `index.json` with stars, current lesson (instruction and run
+  progress bar), locks (tooltip "Obtenez une étoile à la leçon précédente
+  pour l'ouvrir"). A played lesson has the tooltip "Jouée N fois, record
+  N %". A click on an unlocked lesson loads it.
+- Série: "N jour" or "N jours", the week row L M M J V S D (tooltip per day,
+  for example "Mardi 1 déc. : 8 min"), and "Aujourd'hui : N min" ("moins
+  d'1 min" under one minute).
+- Niveau: "Niveau N", level name, XP bar, "X / Y XP · ensuite <next level>".
+
+### Ring and lanes
 
 - Ring view: the 16 strings at the angles of the tuning. Labels inside the
-  tube, solfège name plus octave subscript. Each string has an invisible hit
-  circle of radius 24 for touch. Left hand palm and fingers use angles in
-  202.5 to 360 (string 1 is 360), right hand in 22.5 to 180, so that the
-  rotation transitions never cross 0.
-- Header HUD: Précision, Combo, Séance (+XP). MIDI pill: a button. Click asks
-  for Web MIDI access. States: "Connecter un clavier MIDI", "Clavier MIDI"
-  with the device name in the tooltip, "MIDI non disponible" (disabled,
-  tooltip says the browser does not support Web MIDI). Theme toggle.
-- Sidebar: path from `index.json` with stars, current lesson, locks (tooltip
-  "Obtenez une étoile à la leçon précédente pour l'ouvrir"). Click on an
-  unlocked lesson loads it. Série: "N jours" and the week row L M M J V S D.
-  Niveau: level name, XP bar, "X / Y XP".
-- Lanes view: as in the mockup, columns in pitch order. Judgement text:
-  "Parfait", "Bien", "Raté". Toast at combo 10, 25, 50: "N notes justes
-  d'affilée". Wrong string: the string flashes in the muted colour on the
-  ring and in its column.
-- Transport: restart, play/pause (also Space), loop (on the selected
-  section, or the whole lesson), wait mode (on by default), listen (the app
-  plays the lesson itself, no scoring, the ring and lanes still light), sound
-  on or off, tempo minus and plus (step 4 bpm, 50 % to 150 % of the base
-  bpm, shown in bpm).
-- Piano roll overview: notes, sections as bands, playhead. Section chips
-  above it: "Tout" plus one chip per section. A chip selects the loop range
-  and moves the playhead to its start. A click in the overview moves the
-  playhead.
-- End of the lesson (loop off): a summary panel over the lanes view: stars,
-  accuracy, XP of the run, buttons "Rejouer" and "Leçon suivante" (disabled
-  with a tooltip when the next lesson stays locked).
-- Status bar: lesson number and title, current bpm, "Valiha 16 cordes",
-  a (?) icon button that opens the keyboard help popover.
-- Computer keyboard (by `event.code`, layout independent): left hand strings
-  in pitch order G3 D4 F4 A4 C5 E5 G5 B5 on `KeyA KeyS KeyD KeyF KeyQ KeyW
-  KeyE KeyR`; right hand strings C4 E4 G4 B4 D5 F5 A5 C6 on `KeyJ KeyK KeyL
-  Semicolon KeyU KeyI KeyO KeyP`. The help popover shows the printed key
-  (`navigator.keyboard.getLayoutMap()` when available, else the letter of the
-  code).
-- MIDI input: note-on with velocity > 0 maps to `stringForMidi`. Other notes
-  are ignored.
-- Sound: Karplus-Strong from the mockup, one cached buffer per string,
-  `AudioContext({ latencyHint: 'interactive' })`, created on the first user
-  gesture.
-- Clock: song time advances by `dt * bpm / baseBpm` while playing. Wait mode:
-  when song time reaches the time of the next group, it stops there until all
-  notes of the group are hit. Wait mode off: `expire` runs each frame.
-- Progress: `practiceDay` on the first scored note, `recordRun` at the end of
-  a run, saved with `saveProgress`. The page renders correctly with no
-  storage.
+  tube, solfège name plus octave subscript. Each string is a button with an
+  invisible hit circle of radius 24 for touch and a label such as "Corde 5,
+  fa 4, main gauche". The centre shows the next string ("CORDE SUIVANTE")
+  and the hand. Left hand palm and fingers use angles in 202.5 to 360
+  (string 1 is 360), right hand in 22.5 to 180, so that the rotation
+  transitions never cross 0.
+- Lanes view: columns in pitch order. Beat lines and bar lines, bar numbers
+  from 1 (`lesson.beat`, `lesson.beatsPerBar`). Notes in the hand colour
+  with the text of the `labels` setting. While wait mode holds the clock,
+  the waited notes have an outline and their bridges fill with the hand
+  colour. A hit note fades on the bridge. Judgement text: "Parfait",
+  "Bien", "Raté". Toast at combo 10, 25, 50: "N notes justes d'affilée".
+- Wrong press (a string with no note near during a run): the string flashes
+  in the muted colour on the ring and in its column. It counts in the
+  accuracy and sets combo to 0.
+- Hit effects: glow, ripple (two ripples for "Parfait"), particles (bamboo
+  colour for "Parfait"), the string vibrates; a larger bamboo glow on the
+  ring for "Parfait". The `effects` setting or `prefers-reduced-motion`
+  stops them.
+
+### Transport
+
+- Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
+  the selected range, wait mode (on by default, inactive while listening),
+  "Écouter la leçon" (the app plays the lesson, no scoring, the ring and
+  lanes light at the time the learner hears), "Métronome", "Son de la
+  valiha", tempo. With no lesson loaded, the buttons are inactive with the
+  tooltip "Aucune leçon chargée".
+- Tempo: "Ralentir" and "Accélérer" by 4 bpm, from 50 % to 150 % of the base
+  bpm. Hold the button: one step, then one step every 120 ms after 400 ms.
+  A click on the value opens a number field: Enter sets the value (clamped),
+  Escape or a click outside cancels. Tooltip: "N bpm, P % du tempo de base.
+  Cliquez pour saisir."
+- Metronome: one click per beat, accent on the first beat of the bar. The
+  state is the `metronome` setting. While wait mode holds the clock, there
+  is no click.
+- Count-in: `countIn` bars of clicks before play, only when wait mode and
+  listen are off. The clicks go to the audio clock. The beat numbers show
+  over the lanes (the 1 in the bamboo colour). The play button reads
+  "Arrêter le décompte". Space or Escape stops the count-in.
+- Tempo trainer (`trainer` setting): at the end of a loop with accuracy
+  >= 90 % below the base tempo, the tempo goes up 4 bpm, toast "Tempo : N
+  bpm".
+
+### Overview
+
+- Notes, sections as bands, the selected range darker, playhead, time
+  "m:ss / m:ss".
+- Section chips: "Tout" plus one chip per section. A chip selects the range
+  and moves the playhead to its start.
+- A click moves the playhead. A click outside the selected range returns to
+  "Tout".
+- Free loop: a drag of 4 px or more selects a range snapped to whole beats.
+  The chip "Sélection" shows with a button "Effacer la sélection". A
+  double-click returns to "Tout" and keeps the playhead.
+
+### Runs and run summary
+
+- A run goes from the play position to the end of the range. Each run has a
+  new scorer. A move of the playhead ends the run and keeps its XP.
+- Stars and `recordRun` only for a complete run of the whole lesson (range
+  "Tout", started at or before the first note). Other runs add their XP
+  only.
+- End of the range with loop off: the run summary over the lanes.
+  - Title: "Leçon terminée", "Passage terminé : name" or "Sélection
+    terminée".
+  - "Nouveau record" when a complete run beats an earlier record.
+  - Stars (whole lesson only), then Précision, Parfait, Bien, Raté,
+    "Fausses notes" (only when > 0), "Combo max", XP.
+  - "Record : N %", or "Ancien record : N %" with a new record.
+  - One advice line, the first rule that applies: the weakest section under
+    85 % ("À revoir : name", button "Travailler ce passage": loop on this
+    section, tempo minus 8 bpm, play); wait mode off and a mean offset over
+    40 ms ("Vous jouez en avance de N ms en moyenne." or "en retard");
+    3 stars below the base tempo ("Essayez au tempo de base (N bpm).",
+    button "Tempo de base").
+  - Buttons "Rejouer" and "Leçon suivante" (hidden at the last lesson and in
+    the preview; inactive with a tooltip when the next lesson stays
+    locked). Escape closes the summary and moves the playhead to the start
+    of the range.
+
+### Keyboard
+
+- Strings (by `event.code`, layout independent): left hand strings in pitch
+  order G3 D4 F4 A4 C5 E5 G5 B5 on `KeyA KeyS KeyD KeyF KeyQ KeyW KeyE
+  KeyR`; right hand strings C4 E4 G4 B4 D5 F5 A5 C6 on `KeyJ KeyK KeyL
+  Semicolon KeyU KeyI KeyO KeyP`. The help shows the printed key
+  (`navigator.keyboard.getLayoutMap()` when available, else the letter of
+  the code).
+- Shortcuts (group "Lecture" of the help): Space play or pause; Escape
+  closes the drawer, stops the count-in or the song, closes the summary;
+  left and right arrows go to the previous or next group of notes (played
+  and lit, no scoring); Shift with left and right arrows select the
+  previous or next section; up and down arrows change the tempo by 4 bpm;
+  Home goes to the start of the range; digits 0 to 9 select a section (0 is
+  "Tout"); B loop; M metronome; ? opens the help.
+- Keys do nothing in a text field, with Ctrl, Meta or Alt, or when a modal
+  dialog is open.
+
+### Input, sound, clock
+
+- MIDI input: see `createMidi`. Velocity sets the gain of the pluck.
+- Sound: Karplus-Strong from the mockup, created on the first user gesture.
+- Clock: song time advances by `dt * bpm / baseBpm` while playing. Wait
+  mode: when song time reaches the time of the next group, it stops there
+  until all notes of the group are hit. Wait mode off: `expire` runs each
+  frame.
+- Latency offset: with wait mode off, the app subtracts `latencyMs`
+  (converted to song seconds) from the press time before `hit`. Wait mode
+  holds the clock on the note, so no offset there.
+
+### Progress
+
+- `practiceDay` on the first scored note of the day, `recordRun` at the end
+  of a complete run, saved with `saveProgress`.
+- Practice time counts while the song plays (also while wait mode holds the
+  clock), not while listening. It goes to `addPracticeTime` in whole
+  seconds at pause, at the end of a run and on `pagehide`.
+- When `storageOK()` is false, a toast says for 5 s: "Votre progrès ne
+  peut pas être enregistré sur cet appareil. Le navigateur bloque le
+  stockage." The page still works.
+
+### First view, states and help
+
 - First view: the current lesson (first unlocked lesson without 3 stars) is
   loaded, paused at time 0, notes visible at the top of the lanes, the play
-  button focused. No simulated data.
-- Offline: `sw.js` precaches the app shell, `vendor/Midi.js`, the tunings,
-  every lesson in `index.json` and the icon. Cache name with a version
-  constant. Network first for `index.html`, cache first for the rest.
-  Google Fonts responses go to the cache on first load.
-- `prefers-reduced-motion`: no sparks, no pulse, no toast animation. Notes
-  still move (they are the content).
-- Phone (390 px wide): ring first (full width, touch to play), lanes below
-  (360 px high), then transport, overview, sidebar. No horizontal scroll.
+  button focused. No simulated data. On the first run the guided tour then
+  starts (not in the preview).
+- States over the lanes: "Chargement de la leçon" (only after 200 ms);
+  "Leçon indisponible" with "Réessayer"; "Valiha n'a pas pu démarrer" with
+  "Réessayer" (reloads the page).
+- Full screen: "Plein écran" or "Quitter le plein écran", only where the
+  browser allows it (`document.fullscreenEnabled`, not iOS Safari).
+
+### Reduced motion
+
+`prefers-reduced-motion`: no particles, ripples, vibration, fade or pulse,
+no toast or count-in animation. Notes still move (they are the content).
+
+### Phone layout (960 px wide or less)
+
+- One screen, no page scroll, no horizontal scroll (`100dvh`).
+- Portrait, top to bottom: header (48 px), lanes (at least 140 px), ring
+  (square, `min(100vw - 16px, 42dvh)`), overview, transport.
+- Hidden on a phone: Séance, the theme button, the header links "Studio
+  enseignant" and "Plein écran", the text of the MIDI pill (icon and dot
+  stay), the hand legend, the status bar, the sound button. Under 390 px
+  the "bpm" unit is hidden (the tooltip keeps it).
+- Path drawer: the "Parcours" button opens the path, the streak and the
+  level, plus "Studio enseignant" and "Plein écran". The focus goes to the
+  current lesson. Escape, the backdrop or a choice of lesson closes it.
+- Phone landscape (500 px high or less): ring on the left, lanes on the
+  right, transport and overview on one row at the bottom.
+
+## Studio preview
+
+The studio button "Essayer dans l'appli élève" writes `valiha.preview.v1`
+and opens `index.html?preview` in a new tab.
+
+- Value: `{ meta, midi }`. `meta` is the `lesson.json` object of the draft
+  (`id` "apercu" and `title` "Sans titre" when empty, invalid sections
+  removed). `midi` is the base64 string of the `song.mid` bytes.
+- The app reads the key, decodes `midi` and calls `parseLesson(meta,
+  bytes, tuning)`. The lesson plays and is scored like a normal lesson.
+- The bar "Aperçu du studio" with the link "Retour au studio" shows in the
+  header. The path shows only this lesson.
+- No progress is saved: no `practiceDay`, `recordRun`, `addPracticeTime`,
+  no record and no "Leçon suivante" in the summary. No guided tour, no
+  storage toast.
+- No key or a bad value: "Aucun aperçu à afficher. Ouvrez l'aperçu depuis
+  le studio." with the link "Retour au studio".
+
+## Offline
+
+- `sw.js` precaches the app shell (`index.html`, `style.css`,
+  `settings.css`, manifest, icon, `vendor/Midi.js`, every module of
+  `src/`), the studio files (`studio.html`, `studio.css`, `src/studio*.js`),
+  `tunings/valiha-16.json`, `lessons/index.json` and every lesson in
+  `index.json`.
+- Cache name `valiha-<VERSION>`. The Pages workflow sets `VERSION` to the
+  short commit id at each deploy; the new worker deletes the old caches.
+- Network first for pages (navigations and `index.html`), with the cached
+  page as fallback. Cache first for the rest. Google Fonts responses go to
+  the cache on first load.
+- `cache.addAll` fails when one file of the list is missing: add each new
+  file of `app/` to `SHELL`.

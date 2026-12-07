@@ -14,11 +14,12 @@ format version 1). The studio needs no account and no server.
 | `app/src/studio.js` | Page logic: drafts, autosave, form, sections tab, transport, preview, import, export, menus, drop zone. |
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`). |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, validation, `draftToLesson`, storage. |
-| `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`. |
+| `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
 | `test/studio-model.test.js`, `test/studio-midi.test.js` | `npm test`. |
 
 Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`),
-`audio.js` (`createAudio`, `unlock`, `pluck`, and `click` when it exists),
+`audio.js` (`createAudio`, `unlock`, `pluck`, `click`; the metronome button
+hides when `click` is missing),
 `lanes.js` (`createLanes`, 4-argument `draw`), `input.js` (`isTextField`),
 `settings.js` (`loadSettings`, `applySettings`, loaded by dynamic `import()`;
 when it fails, the system theme stays), `vendor/Midi.js`.
@@ -40,7 +41,12 @@ tuning), not MIDI numbers.
 ```
 
 Minimum note length: 1/16 beat. The id follows the title (`slugify`) until
-the teacher changes it.
+the teacher changes it. `beatsPerBar` is 2, 3, 4 or 6 ("Temps par mesure").
+It is not in `lesson.json`: it goes into the time signature of `song.mid`.
+
+A new draft (`newDraft`) has an empty id, title and instruction, `bpm` 72,
+`beatsPerBar` 4, no section and no note. The studio fills the author from
+the most recent draft.
 
 ## Commands and history
 
@@ -75,7 +81,7 @@ two notes that overlap on one string. Each warning has `ids` and `beat`.
 | Key | Value |
 |---|---|
 | `valiha.studio.v1` | `{ drafts: [draft], open: uid or null }`. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
-| `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft, `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève", which then opens `index.html?preview` in a new tab. The learner app reads it. |
+| `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | Read only: theme and hand palette of the learner app. |
 
 ## Export
@@ -93,7 +99,10 @@ two notes that overlap on one string. Each warning has `ids` and `beat`.
 
 ## Import
 
-- MIDI file (dialog or drop on the page): tracks (drum channel unchecked),
+- MIDI file (dialog or drop on the page): `readMidi` reads the tempo
+  (rounded, 30 to 240), the beats per bar (`numerator * 4 / denominator`
+  when it gives 2, 3, 4 or 6, else 4), the tracks and the notes. Dialog:
+  tracks (drum channel unchecked),
   transposition -24 to +24 semitones (preselected `bestShift`), grid
   alignment, notes with no string (drop or replace by the nearest string),
   tempo change and merge warnings. Creates a new draft.
@@ -101,7 +110,10 @@ two notes that overlap on one string. Each warning has `ids` and `beat`.
   `lessonToDraft` builds a draft. The test suite checks that the 10 starter
   lessons go from folder to draft to folder with the same notes, sections and
   tempo.
-- Lesson of the path: copies a starter lesson into a new draft.
+- Lesson of the path ("Partir d'une leçon du parcours"): copies a starter
+  lesson into a new draft. The draft keeps the id of the lesson, so that a
+  fixed lesson exports to the same folder. The lesson of the path does not
+  change.
 
 ## Roll
 
@@ -125,6 +137,6 @@ Ctrl+Shift+Z, Escape, Space, Home.
 
 No page scroll. Header 56 px, drafts 260 px, toolbar 44 px, form panel
 188 px, learner preview 320 px (open by default from 1280 px; below 1180 px
-it covers the right part of the roll). Below 900 px: a message says that the
+it covers the right part of the roll, `min(300px, 45%)` wide). Below 900 px: a message says that the
 studio needs a computer or a landscape tablet; the drafts open read only and
 the export works.
