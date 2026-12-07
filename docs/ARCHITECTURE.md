@@ -59,6 +59,13 @@ the lesson format with the learner app.
 - The app reads the library as static files. In development:
   `../valiha-library`. In production: the static host of the library, plus a
   copy of the starter lessons inside the app for the first offline run.
+- The library is the source of the lessons and tunings. `app/lessons/` and
+  `app/tunings/` are a copy. Do not edit them by hand. To change the starter
+  lessons: edit `tools/make-lessons.mjs`, run `npm run lessons` (it writes
+  into `../valiha-library/lessons/`), then `npm run sync` (it copies
+  `lessons/` and `tunings/` of the library into `app/`). `npm test` fails
+  when the copy is not byte-equal to the library
+  (`test/library.test.js`, skipped when `../valiha-library` is absent).
 - Tests: `npm test` (`node --test test/*.test.js`) on pure logic (lesson parsing, MIDI to tuning,
   timing score).
 
@@ -68,8 +75,9 @@ Everything that runs on the device is free. Everything that needs the server
 and support is paid: classes, assignments, student progress for a teacher.
 Payment goes through a merchant of record that handles VAT.
 
-## Lesson format (draft)
+## Lesson format
 
-The spec lives in `valiha-library/FORMAT.md` (task 2). A lesson is a folder
-with three files: a MIDI file (the song), a tuning file (the target valiha),
-a metadata file (title, author, source, licence, sections).
+The spec is `valiha-library/FORMAT.md` (format version 1). A lesson is a
+folder `lessons/<id>/` with `song.mid` (the notes) and `lesson.json` (title,
+instruction, tuning id, tempo, sections, author, source, licence). Tunings
+are `tunings/<id>.json`. The path is `lessons/index.json`.

@@ -1,5 +1,6 @@
-// Writes app/lessons/<id>/lesson.json + song.mid and app/lessons/index.json.
-// Run: node tools/make-lessons.mjs
+// Writes lessons/<id>/lesson.json + song.mid and lessons/index.json into the
+// library (../valiha-library, next to this repository). The library is the source.
+// Run: npm run lessons, then npm run sync to copy the library into app/.
 //
 // Notation of a part: tokens separated by spaces, '|' is ignored (bar line).
 // A token is 'C4' (one note), 'C4+E4' (notes together), with an optional
@@ -12,7 +13,9 @@ import { createRequire } from 'node:module';
 
 // app/vendor/package.json marks the UMD file as CommonJS.
 const { Midi } = createRequire(import.meta.url)('../app/vendor/Midi.js');
-const OUT = new URL('../app/lessons/', import.meta.url);
+const LIBRARY = new URL('../../valiha-library/', import.meta.url);
+if (!fs.existsSync(LIBRARY)) throw new Error(`Library not found: ${LIBRARY.pathname}. Clone valiha-library next to valiha.`);
+const OUT = new URL('lessons/', LIBRARY);
 const PPQ = 480;
 const START_BEAT = 2;
 const OWN = { author: 'Valiha', source: 'Exercice original', licence: 'CC BY-SA 4.0' };
@@ -147,4 +150,4 @@ for (const lesson of LESSONS) {
   fs.writeFileSync(new URL('song.mid', dir), bytes);
 }
 fs.writeFileSync(new URL('index.json', OUT), json({ path: LESSONS.map((l) => l.id) }));
-console.log(`${LESSONS.length} lessons written to app/lessons/`);
+console.log(`${LESSONS.length} lessons written to ${OUT.pathname}`);

@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"test":"node --test test/*.test.js"}}
+{"type":"module","private":true,"scripts":{"test":"node --test test/*.test.js","lessons":"node tools/make-lessons.mjs","sync":"node tools/sync-library.mjs"}}
