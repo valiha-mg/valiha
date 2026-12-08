@@ -31,6 +31,8 @@ const SMOOTH = 3; // A heard string explains, at its harmonic m, up to SMOOTH ti
                   // A higher string that is not expected keeps there at most SMOOTH times its own largest part at m - 2 to m + 2.
 const SMOOTH_EXPECTED = 0.3; // The same, when the higher string is expected: it needs less evidence.
 const RELATIVE = 0.35; // A reported string has at least this part of the largest salience of the onset.
+const WEAK = 80; // A string heard under the level of its kind, with a salience this many times the noise floor, is
+                 // given as a weak event: for a display (the membrane), never for the score.
 const RELATIVE_EXPECTED = 0.2; // The same for an expected string: in a chord, one string is often much softer.
 const EXPECTED = 0.002; // Lowest level of an expected string (about -54 dB).
 const UNEXPECTED = 0.02; // Lowest level of a string that is not expected (about -34 dB).
@@ -149,9 +151,11 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
       for (let m = 2; m < raw.length - 2; m++) explained.push([m * f, raw[m], Math.max(raw[m - 2], raw[m - 1], raw[m + 1], raw[m + 2])]);
     }
     const most = Math.max(0, ...heard.map((s) => s.salience));
-    return heard
-      .filter((s) => s.report && s.salience >= (expected.has(s.string) ? RELATIVE_EXPECTED : RELATIVE) * most)
-      .map((s) => ({ string: s.string, time, strength: Math.min(1, s.level / LOUD), salience: s.salience }));
+    const event = (s, weak) => ({ string: s.string, time, strength: Math.min(1, s.level / LOUD), salience: s.salience, ...(weak && { weak }) });
+    return [
+      ...heard.filter((s) => s.report && s.salience >= (expected.has(s.string) ? RELATIVE_EXPECTED : RELATIVE) * most).map((s) => event(s, false)),
+      ...heard.filter((s) => !s.report && s.salience >= WEAK * floor && s.salience >= RELATIVE * most).map((s) => event(s, true)),
+    ];
   }
 
   // Amplitudes of the last n samples (Hann window) into out, from bin 0 to out.length - 1.
@@ -198,9 +202,11 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
     while (pending.length && pending[0].after <= frame) {
       const o = pending.shift();
       // A string found at two onsets less than HOLD apart is one pluck: keep it where it rises most.
+      // Weak events take no part in this: they never remove a reported string.
       const found = analyse(spectra[o.before % keep], spectra[o.after % keep], floor, o.time).filter((e) => {
+        if (e.weak) return true;
         for (const h of held) {
-          const twin = o.time - h.time < HOLD && h.events.find((d) => d.string === e.string);
+          const twin = o.time - h.time < HOLD && h.events.find((d) => !d.weak && d.string === e.string);
           if (twin && twin.salience >= e.salience) return false;
           if (twin) h.events.splice(h.events.indexOf(twin), 1);
         }
@@ -214,8 +220,9 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
   }
 
   return {
-    // block: a Float32Array of any size. Returns the events [{ string, time, strength }],
-    // time in seconds from the first sample, strength 0 to 1.
+    // block: a Float32Array of any size. Returns the events [{ string, time, strength, weak }],
+    // time in seconds from the first sample, strength 0 to 1. weak: true for a string heard under the level of
+    // its kind (WEAK), to show only; absent for a reported string.
     push(block) {
       const events = [];
       for (let j = 0; j < block.length; j++) {

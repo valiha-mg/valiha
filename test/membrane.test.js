@@ -8,13 +8,13 @@ test('noteColor: each name of SOLFEGE takes the token of its letter name', () =>
   assert.deepEqual(SOLFEGE.map(noteColor), want.map((t) => `var(--note-${t})`));
 });
 
-test('bell: pointed peak at the string, symmetric, 0 at two string spacings', () => {
+test('bell: pointed peak at the string, symmetric, 0 at the neighbour string', () => {
   for (const n of [8, 16, 24]) {
     const step = 360 / n;
     assert.equal(bell(0, n), 1);
     assert.equal(bell(360, n), 1);
     for (const d of [step / 2, step, 1.5 * step]) assert.ok(Math.abs(bell(d, n) - bell(-d, n)) < 1e-12);
-    assert.ok(bell(step, n) > 0.08 && bell(step, n) < 0.2); // Neighbour bumps merge.
+    assert.equal(bell(step, n), 0); // A peak on the string, not on its neighbours.
     assert.ok(bell(step / 4, n) < 0.7); // A pointed tip: it falls fast near the string.
     assert.ok(bell(2 * step, n) < 0.05);
     assert.ok(bell(reach(n), n) < 1e-9);
@@ -37,8 +37,8 @@ test('goertzel: the amplitude of a sine at f, little for a sine one semitone awa
 
 test('lift: a soft string still rises, a log scale up to 1', () => {
   assert.equal(lift(0), 0);
-  assert.ok(lift(0.003) >= 0.35 && lift(0.003) < 0.4);
-  assert.ok(lift(0.03) > 0.45 && lift(0.03) < 0.6);
-  assert.ok(lift(0.1) > 0.6 && lift(0.1) < 0.7);
+  assert.equal(lift(0.003), 0.5);
+  assert.ok(lift(0.03) > 0.55 && lift(0.03) < 0.7);
+  assert.ok(lift(0.1) > 0.7 && lift(0.1) < 0.8);
   assert.equal(lift(1), 1);
 });

@@ -16,9 +16,9 @@ const TOKEN = { do: 'do', sol: 'sol', ré: 're', la: 'la', mi: 'mi', si: 'si', f
 // The colour of a note name of SOLFEGE (tuning.js). A sharp takes the colour of its letter name.
 export const noteColor = (name) => `var(--note-${TOKEN[name.replace('♯', '')]})`;
 
-// Half width of a bump in degrees: the bump is 0 from this distance, and it still merges with the bump of a
-// neighbour string.
-export const reach = (n) => 1.6 * 360 / n;
+// Half width of a bump in degrees: the bump is 0 from this distance, before the neighbour string. A peak on
+// the string.
+export const reach = (n) => 0.9 * 360 / n;
 // Bump profile at d degrees from the string (any sign, any turn), for a valiha of n strings: 1 at the string,
 // 0 from reach(n). A pointed tip: (1 - x)^2.2, a spike more than a dome.
 export function bell(d, n) {
@@ -26,12 +26,13 @@ export function bell(d, n) {
   return x >= w ? 0 : (1 - x / w) ** 2.2;
 }
 
-// Height of a bump for a strength s (0 to 1, linear). A log scale, and any heard string rises at least 0.35:
-// a low-cost microphone gives strengths of 0.03 to 0.6 (hear.js), which a linear scale shows as almost flat.
-export const lift = (s) => (s > 0 ? 0.35 + 0.65 * Math.min(1, Math.max(0, 1 + Math.log10(s) / 2)) : 0);
+// Height of a bump for a strength s (0 to 1, linear). A log scale, and any heard string rises at least 0.5:
+// a low-cost microphone gives strengths of 0.01 to 0.6 (hear.js), which a linear scale shows as almost flat.
+export const lift = (s) => (s > 0 ? 0.5 + 0.5 * Math.min(1, Math.max(0, 1 + Math.log10(s) / 2)) : 0);
 
-// Attack: up in ATTACK seconds to 1.1 (elastic overshoot), then back to 1.
-export const attack = (t) => (t < ATTACK ? 1.1 * (1 - (1 - Math.max(0, t) / ATTACK) ** 3) : 1 + 0.1 * Math.exp(-(t - ATTACK) / 0.06));
+// Attack: up in ATTACK seconds to 1.4 (a strong elastic overshoot, so that the start is easy to see), then
+// back to 1 in about 0.3 s.
+export const attack = (t) => (t < ATTACK ? 1.4 * (1 - (1 - Math.max(0, t) / ATTACK) ** 3) : 1 + 0.4 * Math.exp(-(t - ATTACK) / 0.1));
 // Level of a tap t seconds after its start, 0 to about 1.
 export const tapLevel = (t) => attack(t) * Math.exp(-t / TAU);
 

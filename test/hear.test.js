@@ -15,7 +15,7 @@ function hear(sr, signal, { pitches = STD, expect = [] } = {}) {
   h.expect(expect);
   const events = [];
   for (let k = 0; k < signal.length; k += 128) events.push(...h.push(signal.subarray(k, k + 128)));
-  return events;
+  return events.filter((e) => !e.weak); // Weak events are for the display only.
 }
 
 // The events are exactly the notes, in this order, each at its time.
@@ -215,7 +215,7 @@ test('real recording, wait mode: 16 of 16 in order, with the app tuning 20 cents
     const wrong = [];
     h.expect([0]);
     for (let k = 0; k < REAL.x.length; k += 128) {
-      for (const e of h.push(REAL.x.subarray(k, k + 128))) {
+      for (const e of h.push(REAL.x.subarray(k, k + 128)).filter((x) => !x.weak)) {
         if (e.string !== next) wrong.push(`${e.string}@${e.time.toFixed(2)}`);
         else h.expect(++next < 16 ? [next] : []);
       }

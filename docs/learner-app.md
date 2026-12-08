@@ -546,6 +546,10 @@ h.reset()
   the valiha or its tuning changes.
 - `time`: seconds from the first sample pushed, the instant of the attack
   (error at most half a hop, 6 ms). `strength`: `min(1, level / LOUD)`.
+- Weak events (`weak: true`): a string heard under the level of its kind,
+  with a salience of WEAK (80) times the noise floor or more. The app shows
+  them on the membrane only; the score never takes them. None in 13 s of
+  noise of the test recording.
 - Latency: an event comes about 140 ms after the attack (half window, RISE,
   HOLD, hop grid). `time` stays the attack.
 - `expect(strings)`: these strings need less level (EXPECTED instead of
@@ -698,12 +702,14 @@ while the sound dies.
   `--note-fa` in each theme block of `style.css`.
 - `bell(d, n)` (pure): bump profile at `d` degrees from the string, for `n`
   strings. `(1 - x)^2.2` (a pointed tip), 1 at the string, 0 from
-  `reach(n) = 1.6 * 360 / n` degrees. Neighbour bumps merge.
+  `reach(n) = 0.9 * 360 / n` degrees, before the neighbour string: a peak
+  on the string.
 - `lift(s)` (pure): height of a bump for a strength `s` (0 to 1). Log
-  scale, at least 0.35 for any string: a low-cost microphone gives
-  strengths of 0.03 to 0.6, which a linear scale shows as almost flat.
-- `attack(t)`, `tapLevel(t)` (pure): the attack rises to 1.1 in 40 ms, then
-  settles to 1 (elastic overshoot). A tap then falls as `exp(-t / 0.45)`:
+  scale, at least 0.5 for any string: a low-cost microphone gives
+  strengths of 0.01 to 0.6, which a linear scale shows as almost flat.
+- `attack(t)`, `tapLevel(t)` (pure): the attack rises to 1.4 in 40 ms, then
+  settles to 1 in about 0.3 s (a strong elastic overshoot: the start is
+  easy to see). A tap then falls as `exp(-t / 0.45)`:
   under 5 % after 1.5 s, close to the sound of the app.
 - `goertzel(samples, f, sampleRate)` (pure): amplitude of the frequency
   `f`, Goertzel at the exact frequency, rectangular window.

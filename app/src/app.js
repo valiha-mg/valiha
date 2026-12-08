@@ -1039,15 +1039,17 @@ function onSamples(block, first) {
     hearing = createHearing({ sampleRate: sr, pitches: tuning.strings.map((s) => s.pitch) });
     hearBase = first; // Times of hear.js count from this sample.
   }
-  for (const e of hearing.push(block)) heard(e.string, e.strength, hearBase + Math.round(e.time * sr));
+  for (const e of hearing.push(block)) heard(e.string, e.strength, hearBase + Math.round(e.time * sr), e.weak);
 }
 
 // String `string` heard on the microphone, strength 0 to 1, its attack at sample `index` of the stream.
-function heard(string, strength, index) {
+// weak: heard under the level of a note (hear.js): the membrane shows it, the score does not take it.
+function heard(string, strength, index, weak = false) {
   if (tuneOn() || (listen && playing)) return; // Listen mode: the app plays the lesson, the microphone pauses.
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
   bump(string, strength, true);
+  if (weak) return;
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
   press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));
