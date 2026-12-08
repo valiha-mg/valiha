@@ -25,7 +25,7 @@ html { font-size: 62.5%; }
   --ink-do: #a3302a; --ink-sol: #b85a17; --ink-re: #a27709; --ink-la: #4c7a3c; --ink-mi: #2e6190; --ink-si: #34386f; --ink-fa: #6c3a6a;
   /* Ring (ring.js, membrane.js, hands.js) in pigment tones of the room. Day: pale hollow, dark inks. */
   --bamboo: #8a5a12; --tube: #c8a25e; --tube-deep: #8a6431; --hollow: #f1e6cc;
-  --left: #335c3c; --right: #9c3220; --on-accent: #fbf6ea; --hand-skin: #f1e6cc; --hand-line: #8a6431;
+  --left: #335c3c; --right: #9c3220; --on-accent: #fbf6ea; --hand-skin: #f1e6cc; --hand-line: #8a6431; --lane: #5a3f22;
   --note-do: var(--ink-do); --note-sol: var(--ink-sol); --note-re: var(--ink-re); --note-la: var(--ink-la);
   --note-mi: var(--ink-mi); --note-si: var(--ink-si); --note-fa: var(--ink-fa);
   /* Hit effects of the lanes (lanes.js): a warm lamp glow, a string as a thin blade. */
@@ -66,7 +66,7 @@ html { font-size: 62.5%; }
     --fg: #f3e9d6; --muted: #cdb99a; --hover: rgba(255, 230, 190, .12);
     --floor: #3f2c1e; --disc: #e7cf9f;
     --bamboo: #e2b866; --tube: #8a6a36; --tube-deep: #4f3a1c; --hollow: #1f1711;
-    --left: #86b791; --right: #e8907a; --on-accent: #1f1711; --hand-skin: #4a3827; --hand-line: #a8875a;
+    --left: #86b791; --right: #e8907a; --on-accent: #1f1711; --hand-skin: #4a3827; --hand-line: #a8875a; --lane: #f0d9b0;
     --note-do: #e2735f; --note-sol: #e89c58; --note-re: #dcbd52; --note-la: #8fc07a; --note-mi: #82aadb; --note-si: #a3a2e0; --note-fa: #c98fc6;
     --glow: #f0b860; --blade: #8a6a36;
     --drawer: #3a2d22; --lamp: 1; --day: 0; --drop: .65; --scrim: rgba(0, 0, 0, .55);
@@ -82,7 +82,7 @@ html { font-size: 62.5%; }
   --fg: #f3e9d6; --muted: #cdb99a; --hover: rgba(255, 230, 190, .12);
   --floor: #3f2c1e; --disc: #e7cf9f;
   --bamboo: #e2b866; --tube: #8a6a36; --tube-deep: #4f3a1c; --hollow: #1f1711;
-  --left: #86b791; --right: #e8907a; --on-accent: #1f1711; --hand-skin: #4a3827; --hand-line: #a8875a;
+  --left: #86b791; --right: #e8907a; --on-accent: #1f1711; --hand-skin: #4a3827; --hand-line: #a8875a; --lane: #f0d9b0;
   --note-do: #e2735f; --note-sol: #e89c58; --note-re: #dcbd52; --note-la: #8fc07a; --note-mi: #82aadb; --note-si: #a3a2e0; --note-fa: #c98fc6;
   --glow: #f0b860; --blade: #8a6a36;
   --drawer: #3a2d22; --lamp: 1; --day: 0; --drop: .65; --scrim: rgba(0, 0, 0, .55);
@@ -322,11 +322,26 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .drawer-only, .backdrop { display: none; }
 
 /* ---------- Valiha (centre): the ring of ring.js, its membrane and its hands ---------- */
-.tube { position: relative; z-index: 6; flex: none; width: 58rem; display: grid; place-items: center; margin-bottom: 1.2rem; }
+.tube { position: relative; z-index: 6; flex: none; width: 58rem; display: flex; flex-direction: column; align-items: center; gap: .4rem; margin-bottom: 1.2rem; }
 .tube svg#ring {
   display: block; width: 57rem; height: 57rem; overflow: visible; font-family: var(--font-text);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
+/* Arrival of the notes (setting `arrival`): a typed paper label with three choices, under the valiha. */
+.arrival { display: inline-flex; flex: none; gap: .3rem; padding: .3rem; rotate: -.5deg; background: var(--paper), var(--label);
+  box-shadow: inset 0 0 0 1px var(--label-edge), 0 .2rem .5rem rgba(40, 24, 8, calc(var(--drop) * .7)); }
+.arrival button { height: 2.8rem; padding: 0 1.2rem; border: 0; border-radius: 0; background: none; color: var(--label-ink); cursor: pointer;
+  white-space: nowrap; font: 700 max(10px, 1.2rem)/1 var(--font-mono); letter-spacing: .06em; }
+.arrival button:hover { background: var(--wash); }
+.arrival button[aria-checked="true"] { background: var(--paper), var(--kraft-on); color: var(--kraft-on-ink); }
+.app[data-mode="tune"] .arrival { visibility: hidden; } /* The tuner screen shows no notes. */
+/* Radial lanes (radial.js): a canvas over the ring, placed by radial.js. The count-in at the centre of the ring
+   (--cx, --cy, --u from radial.js). Only in the arrival modes "out" and "in", never on the tuner screen. */
+.radial { position: absolute; pointer-events: none; display: none; }
+.tube .ringcount { display: none; inset: auto; left: var(--cx, 50%); top: var(--cy, 50%); translate: -50% -50%; font-size: calc(var(--u, 1px) * 110); }
+:root[data-arrival] .radial, :root[data-arrival] .tube .ringcount { display: block; }
+.app[data-mode="tune"] .radial, .app[data-mode="tune"] .tube .ringcount { display: none; }
+
 /* Hand pictures (hands.js) in the bottom corners of the ring. The fingers to play take the hand colour. The finger
    that plays takes the colour of its note for 0.2 s, then fades in 0.45 s. Effects off: no flash. */
 .handpic { pointer-events: none; }
@@ -417,7 +432,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 }
 .sheet { position: absolute; z-index: 6; left: 2.6rem; right: 2.6rem; top: 0; bottom: 12.1rem; --ant-seed: 11; display: flex; flex-direction: column; padding: 2.8rem 2.8rem 2.2rem; }
 .sheethead { flex: none; }
-.kicker, .next .k { margin: 0; min-height: 1.2rem; color: var(--paper-dim); font: 700 max(10px, 1.2rem)/1 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; }
+.kicker, .next .k, .ledger .k { margin: 0; min-height: 1.2rem; color: var(--paper-dim); font: 700 max(10px, 1.2rem)/1 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; }
 .sheethead h2 { margin: .7rem 0 0; font: 600 2.8rem/1.1 var(--font-text); }
 .cons { margin: .5rem 0 0; color: var(--paper-dim); font-style: italic; font-size: 1.5rem; line-height: 1.35; }
 .sheet .lanes { position: relative; flex: 1; min-height: 3rem; margin-top: 1.6rem; }
@@ -432,6 +447,34 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 #nextname i:not(:first-child) { margin-left: .3rem; }
 #nextname sub { font-size: .6em; line-height: 0; vertical-align: -.25em; }
 .next .h { margin-top: .5rem; font-style: italic; font-size: 1.6rem; }
+/* Arrival modes "out" and "in": no columns on the sheet. The next string in large type, then the accuracy of each
+   section and the record of the lesson, in the middle of the sheet. The box of the lanes, with no canvas, is a strip
+   between the next string and the ledger: the judgement and the toast stay there. */
+.ledger { display: none; }
+:root[data-arrival] .sheet .lanes { order: 1; flex: none; height: 4rem; min-height: 0; margin: 0; pointer-events: none; }
+:root[data-arrival] .lanes canvas, :root[data-arrival] .lanes .countin { display: none; }
+:root[data-arrival] .judge { top: 0; bottom: 0; display: grid; place-items: center; }
+:root[data-arrival] .next { margin-top: auto; padding-top: 2rem; }
+:root[data-arrival] .next p:first-child { flex-direction: column; align-items: flex-start; gap: .8rem; }
+:root[data-arrival] #nextname { font-size: 5.4rem; }
+:root[data-arrival] #nextname i { width: 1.6rem; height: 1.6rem; }
+:root[data-arrival] .next .h { margin-top: .8rem; font-size: 2rem; }
+:root[data-arrival] .ledger { order: 2; display: flex; flex: 0 1 auto; flex-direction: column; gap: .6rem; min-height: 0; margin: 0 0 auto; }
+.sheet:has(#state:not([hidden])) .ledger { visibility: hidden; } /* Loading or no lesson: no figures. */
+.ledger p { margin: 0; }
+/* One row per section: name, bar, value. The columns line up from row to row (subgrid). A long name ends with an
+   ellipsis and has the full name in a tooltip. The list scrolls only when the sheet is too short for it. */
+.pass { display: grid; grid-template-columns: minmax(10rem, max-content) minmax(6rem, 1fr) max-content; column-gap: 1.4rem; min-height: 0; margin: 0; overflow-y: auto; }
+.pass > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: .8rem 0; box-shadow: inset 0 -1px 0 var(--rule); }
+.pass dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.8rem; }
+.pass dd { display: contents; }
+.pass i { height: .5rem; border-radius: 1px; background: linear-gradient(90deg, var(--paper-ink) var(--p), var(--rule) var(--p)); }
+.pass b, .best b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pass b { font-size: 2.2rem; }
+.best { display: flex; align-items: baseline; justify-content: space-between; gap: 1.2rem; margin-top: 1.2rem; }
+.best .k { white-space: nowrap; }
+.best b { font-size: 3.4rem; line-height: 1; }
+.best b.none { font-size: 2rem; font-style: italic; font-weight: 400; } /* "À découvrir": no record yet. */
 /* Tuner screen: the tuner panel (settings.css) takes the place of the content of the sheet, the overview is inactive.
    On a computer the sheet grows to the top of the room and over the ledge; on a short window the panel is smaller. */
 .app[data-mode="tune"] .sheet > :not(.tuner) { display: none; }
@@ -573,10 +616,32 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .next .k { font-size: 1rem; letter-spacing: .06em; }
   #nextname { font-size: 2rem; }
   .next .h { margin: 0; font-size: 1.45rem; }
+  /* Arrival modes "out" and "in": the next string on one row, then a short ledger. */
+  :root[data-arrival] .next { margin-top: auto; padding-top: .5rem; }
+  :root[data-arrival] .next p:first-child { flex-direction: row; align-items: baseline; gap: .3rem 1.2rem; }
+  :root[data-arrival] #nextname { font-size: 2.4rem; }
+  :root[data-arrival] #nextname i { width: 1.1rem; height: 1.1rem; }
+  :root[data-arrival] .next .h { margin: 0; font-size: 1.45rem; }
+  /* The ledger: the label, the sections on a line that wraps (name, a short bar, value), then the record. It scrolls
+     only when the sheet is too short for it (many sections). */
+  :root[data-arrival] .ledger { flex-flow: row wrap; align-items: baseline; gap: .2rem 1.2rem; margin-top: .6rem; overflow-y: auto; }
+  :root[data-arrival] .sheet .lanes { height: 0; }
+  :root[data-arrival] .judge { top: .4rem; bottom: auto; display: block; text-align: right; } /* On the row of the ledger label. */
+  .ledger .k { font-size: 1rem; letter-spacing: .04em; }
+  .ledger > .k, .pass, .best { flex: 1 1 100%; }
+  .pass { display: flex; flex-wrap: wrap; gap: 0 1.6rem; }
+  .pass > div { display: flex; align-items: center; gap: .6rem; min-width: 0; max-width: 100%; padding: .2rem 0; box-shadow: none; }
+  .pass dt { min-width: 0; font-size: 1.5rem; }
+  .pass i { flex: none; width: 3rem; }
+  .pass b { font-size: 1.6rem; }
+  .best { gap: .8rem; margin: 0; }
+  .best b { font-size: 2rem; }
+  .best b.none { font-size: 1.5rem; }
+  .arrival button { height: 2.6rem; padding: 0 .9rem; font-size: 1.1rem; letter-spacing: .03em; }
   .ledge { position: relative; left: auto; right: auto; bottom: auto; flex: none; height: 1.4rem; margin: -.2rem -.4rem 0; }
   .ledge .lash { display: none; }
   .tube { order: 2; width: 100%; margin: 0; }
-  .tube svg#ring { width: min(88vw, 33dvh); height: min(88vw, 33dvh); }
+  .tube svg#ring { width: min(88vw, 33dvh - 3rem); height: min(88vw, 33dvh - 3rem); } /* The control under it takes 3 rem. */
   /* Note names larger in the small ring. */
   #ring .str text { font-size: 18px; }
   #ring .str tspan { font-size: 12px; }
@@ -620,9 +685,17 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* Short phone: the instruction gives its place to the strings. */
 @media (max-width: 960px) and (max-height: 760px) {
   .cons { display: none; }
-  .tube svg#ring { width: min(84vw, 29dvh); height: min(84vw, 29dvh); }
+  .tube svg#ring { width: min(84vw, 29dvh - 3rem); height: min(84vw, 29dvh - 3rem); } /* The control under it takes 3 rem. */
 }
 @media (max-width: 389px) { .bpm .unit { display: none; } }
+/* Phone portrait, arrival modes "out" and "in": the sheet takes the height of its content, the ring takes the rest.
+   With 2 sections the ring is larger than in the mode "Tombent" (326 px for 248 at 390 x 844, 224 for 173 at
+   390 x 700). */
+@media (max-width: 960px) and (orientation: portrait), (max-width: 960px) and (min-height: 501px) {
+  :root[data-arrival] .app:not([data-mode]) .desk { flex: 0 1 auto; }
+  :root[data-arrival] .app:not([data-mode]) .tube { flex: 1 0 calc(24dvh + 3rem); min-height: 0; }
+  :root[data-arrival] .app:not([data-mode]) .tube svg#ring { flex: 1 1 0; min-height: 0; width: 100%; height: auto; }
+}
 /* Phone landscape: ring on the left, sheet on the right, transport and overview on one row at the bottom. */
 @media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
   :root { --band: 4.8rem; }
@@ -631,7 +704,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .top .ibtn { width: 4rem; height: 4rem; }
   .room { flex-direction: row; align-items: stretch; gap: 1.2rem; padding: .4rem 1.2rem 0; }
   .tube { order: -1; flex: none; width: auto; max-width: 46vw; aspect-ratio: 1; }
-  .tube svg#ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tube svg#ring { position: absolute; inset: 0; width: 100%; height: calc(100% - 3.2rem); }
+  .arrival { margin-top: auto; }
   .ledge { display: none; }
   .cons { display: none; }
   .floor { grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 1.2rem; padding: .6rem 1.2rem calc(.6rem + env(safe-area-inset-bottom, 0px)); }

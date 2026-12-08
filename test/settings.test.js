@@ -15,7 +15,7 @@ test('key and defaults', () => {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-    membraneGain: 1,
+    membraneGain: 1, arrival: 'fall',
   });
 });
 
@@ -47,6 +47,8 @@ test('bad values are ignored, numbers are clamped', () => {
   assert.equal(loadSettings(saved({ fingering: 'trois' })).fingering, 'trois');
   assert.equal(loadSettings(saved({ fingering: 'quatre' })).fingering, 'courante');
   assert.deepEqual([9, 0.1, 2.5, 'x'].map((g) => loadSettings(saved({ membraneGain: g })).membraneGain), [4, 0.5, 2.5, 1]);
+  assert.deepEqual(['out', 'in', 'fall', 'up', 2, null].map((a) => loadSettings(saved({ arrival: a })).arrival),
+    ['out', 'in', 'fall', 'fall', 'fall', 'fall']);
 });
 
 test('save then load gives the same settings; save never throws', () => {
@@ -57,11 +59,11 @@ test('save then load gives the same settings; save never throws', () => {
   assert.doesNotThrow(() => saveSettings(s, broken));
 });
 
-test('applySettings sets or removes data-theme and data-hands', () => {
+test('applySettings sets or removes data-theme, data-hands and data-arrival', () => {
   const attrs = {};
   const root = { dataset: attrs, removeAttribute: (name) => { delete attrs[name.slice(5)]; } };
-  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange' }, root);
-  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange' });
+  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', arrival: 'in' }, root);
+  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in' });
   applySettings(DEFAULTS, root);
   assert.deepEqual(attrs, {});
 });

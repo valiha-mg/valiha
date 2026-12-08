@@ -10,7 +10,7 @@ export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-  membraneGain: 1,
+  membraneGain: 1, arrival: 'fall',
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -35,6 +35,7 @@ const RULES = {
   micLatencyMs: num(-200, 300, true),
   fingering: oneOf(...FINGERINGS),
   membraneGain: num(0.5, 4),
+  arrival: oneOf('fall', 'out', 'in'),
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
@@ -67,6 +68,8 @@ export function applySettings(s, root = document.documentElement) {
   else root.dataset.theme = s.theme;
   if (s.hands === 'default') root.removeAttribute('data-hands');
   else root.dataset.hands = s.hands;
+  if (s.arrival === 'fall') root.removeAttribute('data-arrival');
+  else root.dataset.arrival = s.arrival;
 }
 
 /* ---------- Dialog ---------- */

@@ -10,6 +10,7 @@ import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
 import { createMembrane, lift } from './membrane.js';
 import { createLanes, createOverview } from './lanes.js';
+import { createRadial } from './radial.js';
 import { createAudio } from './audio.js';
 import { buildInstrument } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.js';
@@ -51,7 +52,7 @@ const dayLabel = (date) => {
 /* ---------- State ---------- */
 // reference: the tuning valiha-16 of the lessons. tuning: the valiha of the learner (buildInstrument), one object
 // for the whole page, so that the MIDI input keeps it. codes: computer key -> string index, filled by setKeys.
-let reference = null, tuning = null, ring, lanes, overview, keys;
+let reference = null, tuning = null, ring, lanes, radial, overview, keys;
 // membrane: the layer around the ring that a sounding string pushes out (membrane.js). None with reduced motion.
 // bump: string i sounds, strength 0 to 1, follow for a string heard on the microphone. Nothing with effects off.
 // The setting membraneGain multiplies the strength. The note name inside the ring pulses with the same height.
@@ -82,10 +83,14 @@ let settings = loadSettings(store);
 const C = {};
 const TOKENS = ['surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'glow', 'blade',
   ...['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`)];
+// The radial lanes are on the ring: their colours are the tokens of the room, light or dark.
+const R = {};
+const RING_TOKENS = ['lane', 'fg', ...TOKENS.filter((k) => k.startsWith('note-'))];
 const dark = matchMedia('(prefers-color-scheme: dark)');
 function readTokens() {
-  const cs = getComputedStyle(document.querySelector('.sheet'));
+  const cs = getComputedStyle(document.querySelector('.sheet')), rs = getComputedStyle(document.querySelector('.tube'));
   for (const k of TOKENS) C[k] = cs.getPropertyValue('--' + k).trim();
+  for (const k of RING_TOKENS) R[k] = rs.getPropertyValue('--' + k).trim();
   const d = document.documentElement.dataset.theme, label = (d ? d === 'dark' : dark.matches)
     ? 'Éteindre la lampe (mode clair)' : 'Allumer la lampe (mode sombre)';
   $('theme').setAttribute('aria-label', label);
@@ -102,6 +107,7 @@ function useSettings() {
   app.classList.toggle('no-fx', !settings.effects);
   app.classList.toggle('no-hands', !settings.handGuide);
   app.classList.toggle('no-handpics', !settings.handPictures);
+  showArrival();
 }
 function setSetting(key, value) {
   settings = { ...settings, [key]: value };
@@ -178,6 +184,7 @@ function applyInstrument(announce) {
   ring = createRing($('ring'), tuning, { name: $('nextname'), hand: $('nexthand') });
   membrane = reduce ? null : createMembrane($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
+  radial = createRadial($('radial'), $('ring'), tuning, R, reduce);
   overview = createOverview($('map'), tuning, C);
   setKeys();
   showInstrument();
@@ -489,7 +496,7 @@ function onHit({ note, grade }) {
     renderStreak();
   }
   judge(grade);
-  lanes.spark(note.string, grade, note.id);
+  if (settings.arrival === 'fall') lanes.spark(note.string, grade, note.id);
   renderHud();
 }
 
@@ -542,6 +549,8 @@ function setLoop(value) {
 }
 
 /* ---------- Count-in: clicks on the audio clock, beat numbers over the lanes ---------- */
+// Two places for the numbers: over the lanes, and at the centre of the ring for the radial lanes (style.css shows one).
+const counts = document.querySelectorAll('.countin');
 function startCountIn() {
   const now = performance.now() / 1000, interval = 60 / bpm;
   countin = { at: audio.now + 0.05, real: now + 0.05, interval, n: settings.countIn * lesson.beatsPerBar, k: 0, shown: -1 };
@@ -550,7 +559,7 @@ function startCountIn() {
 }
 function stopCountIn() {
   countin = null;
-  $('countin').textContent = '';
+  for (const el of counts) el.textContent = '';
   setIcon($('play'), 'play', 'Jouer');
   spin();
 }
@@ -562,10 +571,12 @@ function tickCountIn(now) {
   if (b >= c.n) { stopCountIn(); setPlaying(true); return; }
   if (b < 0 || b === c.shown) return;
   c.shown = b;
-  const el = $('countin'), beat = b % lesson.beatsPerBar;
-  el.textContent = beat + 1;
-  el.classList.toggle('one', beat === 0);
-  restartAnim(el, 'tick');
+  const beat = b % lesson.beatsPerBar;
+  for (const el of counts) {
+    el.textContent = beat + 1;
+    el.classList.toggle('one', beat === 0);
+    restartAnim(el, 'tick');
+  }
 }
 
 /* ---------- End of a run and summary ---------- */
@@ -591,21 +602,10 @@ function endRange() {
   showSummary(s, full, before);
 }
 
-// Accuracy of the notes of one section in the current run, or null when no note was judged.
-function sectionAccuracy(sec) {
-  const c = { perfect: 0, good: 0, miss: 0 };
-  for (const n of lesson.notes) {
-    const g = n.time >= sec.start && n.time < sec.end ? scorer.grade(n.id) : null;
-    if (g) c[g]++;
-  }
-  const judged = c.perfect + c.good + c.miss;
-  return judged ? (c.perfect + 0.7 * c.good) / judged : null;
-}
-
 // One advice line: the first rule that applies. Returns [text, button label, action] or null.
 function advice(s) {
   if (sel === -1) {
-    const weak = lesson.sections.map((sec, k) => ({ k, acc: sectionAccuracy(sec) }))
+    const weak = lesson.sections.map((sec, k) => ({ k, acc: scorer.accuracyIn(sec.start, sec.end) }))
       .filter((x) => x.acc !== null && x.acc < 0.85).sort((a, b) => a.acc - b.acc)[0];
     if (weak) {
       return [`À revoir : ${lesson.sections[weak.k].name}`, 'Travailler ce passage', () => {
@@ -795,13 +795,17 @@ function frame(ts) {
     // Listen mode draws at the time the learner hears.
     const at = listen ? Math.max(0, t - (audio.latency * bpm) / lesson.bpm) : t;
     updateGuide(at);
-    lanes.draw(at, shown, gradeOf, now, {
-      grid: { beat: lesson.beat, perBar: lesson.beatsPerBar },
-      waiting: new Set(heldGroup().map((n) => n.id)),
-      labels: settings.labels,
-      keyOf,
-      effects: settings.effects,
-    });
+    const waiting = new Set(heldGroup().map((n) => n.id));
+    // One view of the notes at a time: the lanes on the sheet, or the radial lanes on the ring.
+    if (settings.arrival === 'fall') {
+      lanes.draw(at, shown, gradeOf, now, {
+        grid: { beat: lesson.beat, perBar: lesson.beatsPerBar },
+        waiting,
+        labels: settings.labels,
+        keyOf,
+        effects: settings.effects,
+      });
+    } else radial.draw(at, shown, gradeOf, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
     overview.draw(t, lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     $('clock').textContent = `${mmss(t)} / ${mmss(lesson.duration)}`;
   }
@@ -814,6 +818,26 @@ function frame(ts) {
 function renderHud() {
   const s = scorer.stats();
   $('acc').textContent = (s.judged || s.wrong) && !runClosed ? pct(s.accuracy) : '-';
+  renderLedger();
+}
+
+// The sheet of the radial lanes: the accuracy of each section in the current run ("-" while no note of the section
+// is judged), and the record of the lesson.
+function renderLedger() {
+  if (!lesson) return;
+  $('passes').replaceChildren(...lesson.sections.map((sec) => {
+    const acc = listen ? null : scorer.accuracyIn(sec.start, sec.end), row = document.createElement('div');
+    row.innerHTML = '<dt></dt><dd><i></i><b></b></dd>';
+    const [dt, bar, b] = row.querySelectorAll('dt, i, b');
+    dt.textContent = dt.title = sec.name;
+    bar.style.setProperty('--p', `${Math.round(100 * (acc ?? 0))}%`);
+    b.textContent = acc === null ? '-' : pct(acc);
+    return row;
+  }));
+  const best = progress.lessons[lesson.id]?.best;
+  $('best').hidden = preview;
+  $('bestval').textContent = best == null ? 'À découvrir' : pct(best);
+  $('bestval').classList.toggle('none', best == null);
 }
 
 function renderStreak() {
@@ -1253,6 +1277,32 @@ addEventListener('keydown', (e) => {
 });
 
 /* ---------- Controls ---------- */
+// Arrival of the notes, under the ring: a group of 3 radio buttons. A click or the arrows choose a mode; the choice is a
+// setting. It changes only the view: the lesson, the time and the run go on.
+function showArrival() {
+  for (const b of $('arrival').children) {
+    const on = b.dataset.arrival === settings.arrival;
+    b.setAttribute('aria-checked', on);
+    b.tabIndex = on ? 0 : -1;
+  }
+  // The lanes box holds the columns only in the mode "Tombent"; else only the judgement and the toast.
+  document.querySelector('.lanes').setAttribute('aria-label', settings.arrival === 'fall'
+    ? 'Cordes déroulées, les notes tombent vers les chevalets' : 'Jugement de la dernière note');
+}
+$('arrival').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-arrival]');
+  if (b) setSetting('arrival', b.dataset.arrival);
+});
+$('arrival').addEventListener('keydown', (e) => {
+  const list = [...$('arrival').children], i = list.indexOf(document.activeElement);
+  const j = { ArrowLeft: i - 1, ArrowUp: i - 1, ArrowRight: i + 1, ArrowDown: i + 1, Home: 0, End: list.length - 1 }[e.key];
+  if (i < 0 || j === undefined) return;
+  e.preventDefault();
+  e.stopPropagation(); // The arrows must not move the lesson.
+  const b = list[(j + list.length) % list.length];
+  setSetting('arrival', b.dataset.arrival);
+  b.focus();
+});
 on('play', togglePlay);
 on('restart', () => seek(range.start));
 on('loop', () => setLoop(!loop));

@@ -5,7 +5,7 @@
 import { STRUM_GAP, CHORD } from './score.js';
 import { noteToken } from './membrane.js';
 
-const FALL = 2.6; // Song seconds from the top of the lanes to the bridge.
+export const FALL = 2.6; // Song seconds from the top of the lanes to the bridge (also the radial lanes, radial.js).
 const NOTE_H = 22;
 const LIFE = 0.6; // Seconds of the longest hit effect (the string vibration).
 const FADE = 0.15; // Seconds a hit note stays on the bridge.

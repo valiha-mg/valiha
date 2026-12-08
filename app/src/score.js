@@ -74,6 +74,15 @@ export function createScorer(notes) {
       return grades.get(noteId) ?? null;
     },
 
+    // Accuracy of the judged notes with from <= time < to (a section), or null when none is judged.
+    // No wrong press here: a wrong press has no time in a section.
+    accuracyIn(from, to) {
+      const c = { perfect: 0, good: 0, miss: 0 };
+      for (const n of notes) if (n.time >= from && n.time < to && grades.has(n.id)) c[grades.get(n.id)]++;
+      const judged = c.perfect + c.good + c.miss;
+      return judged ? (c.perfect + 0.7 * c.good) / judged : null;
+    },
+
     stats() {
       const count = { perfect: 0, good: 0, miss: 0 };
       for (const g of grades.values()) count[g]++;

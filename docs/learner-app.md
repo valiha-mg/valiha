@@ -88,7 +88,8 @@ Antemoro paper, typed labels). The redesign has 3 steps:
 2. A shelf of discs in place of the path cards, a record player that turns,
    no XP, stars and locks on the discs (done).
 3. Three ways for the notes to come: they fall on the sheet, from outside
-   the ring, from the centre of the ring (to do).
+   the ring, from the centre of the ring (done, section "Arrival of the
+   notes").
 
 Decisions of step 1:
 
@@ -128,6 +129,15 @@ Decisions of step 2:
   or 5:4 window (section "Scale on a computer"). No text under 10 px at
   1024 x 768.
 
+Decisions of step 3:
+
+- A control under the valiha chooses where the notes come from: "Tombent"
+  (the lanes on the sheet, as before), "De l'extérieur", "De l'intérieur"
+  (radial lanes on the ring). The choice is the setting `arrival`.
+- In the radial modes the sheet has no columns: the next string in large
+  type, the accuracy of each section in the current run, the record of the
+  lesson, as in the mockup.
+
 ## Files and owners
 
 | File | Owner | Role |
@@ -146,7 +156,7 @@ Decisions of step 2:
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
-| `app/src/ring.js`, `hands.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
+| `app/src/ring.js`, `hands.js`, `lanes.js`, `radial.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
 | `app/sw.js`, `app/manifest.webmanifest`, `app/icon.svg` | UI agent | Offline and install |
 | `app/studio.html`, `app/studio.css`, `app/src/studio*.js` | studio | Teacher studio, contract in `docs/studio.md` |
 
@@ -313,6 +323,11 @@ Times are song seconds (base tempo).
   - `reset(from = 0, to = Infinity)`: clears the grades and offsets of notes
     with `from <= time < to`, sets the wrong presses to 0.
   - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null`.
+  - `accuracyIn(from, to)`: the accuracy of the judged notes with
+    `from <= time < to` (a section), `(perfect + 0.7 * good) / judged`, or
+    `null` when no note of the range is judged. No wrong press in it (a
+    wrong press has no section). Used by the advice of the run summary and
+    the sheet of the radial lanes.
   - `stats()`: `{ perfect, good, miss, wrong, judged, total, accuracy,
     meanOffset }`.
     `accuracy = (perfect + 0.7 * good) / max(1, judged + wrong)`.
@@ -365,7 +380,7 @@ Progress object:
 - `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
-  micLatencyMs: 0, fingering: 'courante', membraneGain: 1 }`.
+  micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall' }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -385,6 +400,7 @@ Progress object:
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off) |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
+| `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control under the valiha (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
@@ -395,7 +411,10 @@ Progress object:
   removes `data-theme`, else sets `data-theme="light|dark"`.
   `hands: 'default'` removes `data-hands`, else sets
   `data-hands="bleu-orange"`. `settings.css` maps `data-hands` to `--left`
-  and `--right`.
+  and `--right`. `arrival: 'fall'` removes `data-arrival`, else sets
+  `data-arrival="out|in"`; `style.css` lays out the sheet and the ring of the
+  radial lanes from it. The inline script of `index.html` sets it before
+  the first paint.
 - `openSettings(s, onChange = () => {}, sound = null)`: opens the modal
   dialog "Réglages". Each change applies at once, is saved, then calls
   `onChange(next, key)`. `next` is a new object: the app keeps it.
@@ -465,7 +484,11 @@ annulaire (A), 5 auriculaire (Au).
   ring ("Les cordes"), the sheet of the lectern ("Les notes tombent sur la
   feuille du pupitre"), wait mode ("Mode attente"), play ("Jouer"), the
   cabinet with the path ("Votre parcours", on a phone the "Parcours"
-  button). A hidden target is skipped.
+  button). A hidden target is skipped. Step 2 follows the arrival of the
+  notes (root `data-arrival`): in the radial modes it shows the ring, "Les
+  notes arrivent sur le cercle", "Chaque note avance vers sa corde. Jouez
+  la corde quand sa note la touche. La feuille du pupitre nomme la
+  prochaine corde, la main et le doigt."
 
 ### `app/src/calibrate.js`
 
@@ -779,6 +802,38 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   keyOf(i), effects }`. The studio calls `draw` with 4 arguments.
 - `createOverview(canvas, tuning, C)` returns `{ draw(t, lesson, range,
   gradeOf), timeAt(clientX, duration) }`.
+- `FALL = 2.6`: the song seconds from the top of the lanes to the bridge.
+  The radial lanes use the same lead time.
+
+### `app/src/radial.js`
+
+The radial lanes of the arrival modes "De l'extérieur" and "De
+l'intérieur".
+
+- `createRadial(canvas, svg, tuning, C, reduce)` returns `{ draw(t, notes,
+  gradeOf, now, opts) }`. `canvas` is `#radial`, `svg` is the ring.
+  `C`: the tokens of the ring (`lane`, `fg`, `note-do` to `note-fa`), read
+  on `.tube`, so light or dark with the theme. `reduce`: reduced motion.
+- `opts`: `{ mode: 'out' | 'in', waiting: Set(noteId), beat, effects }`.
+- One size watcher per canvas. The canvas is centred on the ring, 700
+  viewBox units wide (the lanes go out to 340), at the scale of the svg
+  (`preserveAspectRatio` meet), with no pointer events. The watcher also
+  writes the centre of the ring and the size of one unit on `.tube`
+  (`--cx`, `--cy`, `--u`) for the count-in at the centre.
+- Geometry in viewBox units: string points at radius 216 (radius 8). Lane
+  `out`: from 224 (the edge of the point) to 340. Lane `in`: from 94 (the
+  edge of the centre disc) to 208. A lane is a line of about 0.8 px in
+  `--lane`, with a radial fade to the far end.
+- A note: a line 14 units long and 6 wide, round ends, in the colour of its
+  note. Its head is at the edge of the string point at `dt = 0` and
+  `FALL` song seconds away at the far end, a linear move as in the lanes.
+  A waited note has an outline in `--fg`. A hit note stays on the point and
+  fades in 0.15 s (not with reduced motion or effects off: it goes at
+  once). A note that is not hit waits on the point and fades in 0.35 song
+  seconds; a missed note is at 25 %. In the mode `in` a note is lighter
+  (down to 45 %) while it crosses the note names (radius 156).
+- The lanes of a hand with no unjudged note in the next 2 beats are at
+  30 %; the change eases in about 0.2 s (at once with reduced motion).
 
 ### `app/src/hands.js`
 
@@ -1094,7 +1149,7 @@ Same visual identity as the mockup.
   "Bien", "Raté".
 - Wrong press (a string with no note near during a run): the string flashes
   in the muted colour on the ring and in its column. It counts in the
-  accuracy.
+  accuracy. With the radial lanes only the ring flashes.
 - Hit effects, in the column of the note: the string (a thin blade,
   `--blade`) vibrates, a warm lamp glow (`--glow`), a ripple in the colour
   of the note (two ripples for "Parfait"), ink grains in the colour of the
@@ -1102,6 +1157,38 @@ Same visual identity as the mockup.
   bamboo glow on the ring for "Parfait". Durations as in `lanes.js` (glow
   0.35 s, ripples and grains 0.45 s, string 0.6 s). The `effects` setting or
   `prefers-reduced-motion` stops them.
+
+### Arrival of the notes
+
+- Under the valiha, a typed paper label with 3 choices (`#arrival`,
+  `role="radiogroup"`, "Arrivée des notes"): "Tombent", "De l'extérieur",
+  "De l'intérieur". Each choice is a `role="radio"` button with
+  `aria-checked` and a `title`: "Les notes tombent dans les colonnes de la
+  feuille, jusqu'aux chevalets.", "Les notes arrivent de l'extérieur du
+  cercle, jusqu'à leur corde.", "Les notes arrivent du centre du cercle,
+  jusqu'à leur corde.". Roving `tabindex`; Left, Up, Right, Down (in a
+  loop), Home and End choose at once; the arrows do not move the lesson.
+  The choice is the setting `arrival`, saved at once. It changes only the
+  view: the lesson, the time and the run go on. Hidden on the tuner screen.
+- "Tombent" (`fall`): the lanes view on the sheet, with its hit effects.
+- "De l'extérieur" (`out`) and "De l'intérieur" (`in`): the radial lanes of
+  `radial.js` on the ring. The canvas of the lanes is not drawn. A hit
+  shows on the ring as with the other modes: the string sounds, the
+  membrane rises, the finger flashes on its hand picture, a wrong press
+  flashes the string. The notes have no text (`labels` acts on the lanes
+  only).
+- The sheet in the radial modes: "Leçon N", the title, the instruction,
+  then in the middle of the free height the next string (name 54 px on a
+  computer, then the hand and the finger), "Précision par passage" with
+  one row per section of the lesson (name, a bar, the accuracy of the
+  current run with `scorer.accuracyIn`, "-" while no note of the section is
+  judged, and in listen mode), then "Record de la leçon" with the record or
+  "À découvrir" (hidden in the preview). A long section name ends with an
+  ellipsis, with the full name in a tooltip. The run summary, the states
+  and the tuner panel keep their place on the sheet; under a state panel
+  the figures are hidden.
+- Judgement and toast stay on the sheet, at its bottom. The count-in shows
+  at the centre of the ring (`.ringcount`, the size follows the ring).
 
 ### Transport
 
@@ -1123,7 +1210,8 @@ Same visual identity as the mockup.
   is no click.
 - Count-in: `countIn` bars of clicks before play, only when wait mode and
   listen are off. The clicks go to the audio clock. The beat numbers show
-  over the lanes (the 1 in the bamboo colour). The play button reads
+  over the lanes, or at the centre of the ring with the radial lanes (the 1
+  in the bamboo colour). The play button reads
   "Arrêter le décompte". Space or Escape stops the count-in.
 - Tempo trainer (`trainer` setting): at the end of a loop with accuracy
   >= 90 % below the base tempo, the tempo goes up 4 bpm, toast "Tempo : N
@@ -1286,7 +1374,11 @@ its tuning (tuner screen) are the only setting. Tune first.
   "Touches", the same tab component as the settings, so that it never
   scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
-  l'appli ne joue pas les cordes qu'elle entend."
+  l'appli ne joue pas les cordes qu'elle entend." The same tab ends with the
+  arrival of the notes: "Sous le cercle, choisissez d'où arrivent les
+  notes. « Tombent » : elles tombent sur la feuille du pupitre. « De
+  l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle
+  jusqu'à leur corde. Jouez la corde quand sa note la touche."
 
 ### Tuner screen "Accorder"
 
@@ -1379,7 +1471,9 @@ ends the mode, and the ring goes back to its normal role.
 no toast or count-in animation. In the room: the flame of the lamp, its
 glow and the dust stop (no dust at all), the platter of the record player
 does not turn, the bookmark does not move, a disc turns to face the learner
-with no transition. Notes still move (they are the content).
+with no transition. Notes still move (they are the content), also on the
+radial lanes; there a hit note goes at once and the dimmed lanes change at
+once.
 
 ### Phone layout (960 px wide or less)
 
@@ -1389,21 +1483,32 @@ with no transition. Notes still move (they are the content).
 - Portrait, top to bottom: header on two rows ("Valiha", the valiha,
   "Précision"; then "Parcours", "Entrée", "Accorder", "Réglages", the lamp,
   "Aide", 44 px targets), the sheet with the lanes on its bamboo ledge, the
-  ring (`min(88vw, 33dvh)`), the floor ("Tout", "Sélection" and the time
-  on one row; the section chips and the overview strip; the transport).
+  ring (`min(88vw, 33dvh - 3rem)`), the control "Arrivée des notes" under it
+  (the ring gives it its 3 rem, so the lanes keep their height), the
+  floor ("Tout", "Sélection" and the time on one row; the section chips and
+  the overview strip; the transport).
+- Radial modes in portrait: the sheet takes the height of its content and
+  the ring the rest of the room (at least `24dvh` plus the control). The
+  next string is on one row (name 24 px); "Précision par passage", then the
+  sections on a line that wraps (name, a 30 px bar, value), then "Record de
+  la leçon". With 2 sections the ring is larger than in "Tombent": 326 px
+  for 248 at 390 x 844, 224 for 173 at 390 x 700. With 4 sections at
+  360 x 700 it is 169 px. The ledger scrolls inside only when the sheet is
+  too short for it.
 - Hidden on a phone: the header buttons "Studio enseignant", "Plein écran",
   MIDI and "Jouer au micro" (the button "Entrée" has both), the hand
   captions (the hand pictures stay), the sound button, the lectern legs,
   the dust. Under 390 px the "bpm" unit is hidden (the tooltip keeps it).
   Under 760 px high the instruction is hidden and the ring is
-  `min(84vw, 29dvh)`.
+  `min(84vw, 29dvh - 3rem)` (lanes about 107 px high at 390 x 700).
 - Path drawer: the "Parcours" button opens the cabinet (notebook, lamp,
   record player, the shelf of discs, levels 22 rem high) plus "Studio
   enseignant" and "Plein écran". The drawer scrolls inside when it is
   taller than the window (one scroll bar, no page scroll). The focus goes to the current lesson. Escape, the backdrop or a
   choice of lesson closes it.
 - Phone landscape (500 px high or less): header on one row, the ring on the
-  left (as high as the room), the sheet on the right with no instruction,
+  left (as high as the room, the control under it), the sheet on the right
+  with no instruction,
   the floor at the bottom: transport on the left, chips, strip and time on
   the right.
 - Tuner screen on a phone: no floor. Portrait: header, the sheet with the

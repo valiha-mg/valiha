@@ -171,3 +171,17 @@ test('expect: without wait mode, the open notes up to the time ahead, recent ope
   assert.deepEqual(s.expect(2, false, 0.4), []); // Missed notes are not open.
   assert.deepEqual(s.expect(2.7, false, 0.4), [4]);
 });
+
+test('accuracyIn: accuracy of the judged notes of a range, null with none judged', () => {
+  const s = createScorer([note(0, 1, 0), note(1, 2, 1), note(2, 3, 2), note(3, 4, 3)]);
+  assert.equal(s.accuracyIn(0, 5), null);
+  s.hit(0, 1); // perfect
+  s.hit(1, 2.1); // good
+  s.wrong(); // not in a range
+  assert.equal(s.accuracyIn(0, 2), 1);
+  assert.equal(s.accuracyIn(0, 2.5), (1 + 0.7) / 2);
+  assert.equal(s.accuracyIn(2.5, 5), null);
+  s.expire(5); // notes 2 and 3 are missed
+  assert.equal(s.accuracyIn(2.5, 5), 0);
+  assert.equal(s.accuracyIn(0, 5), 1.7 / 4);
+});

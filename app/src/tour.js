@@ -5,7 +5,11 @@ const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path 
 
 const STOPS = [
   { sel: '.tube', side: 'right', title: 'Les cordes', text: 'Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.' },
-  { sel: '.sheet', side: 'left', title: 'Les notes tombent sur la feuille du pupitre', text: 'Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.' },
+  {
+    sel: '.sheet', side: 'left', title: 'Les notes tombent sur la feuille du pupitre', text: 'Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.',
+    // The arrival modes "out" and "in" (root data-arrival): the notes come on the ring.
+    radial: { sel: '.tube', side: 'left', title: 'Les notes arrivent sur le cercle', text: 'Chaque note avance vers sa corde. Jouez la corde quand sa note la touche. La feuille du pupitre nomme la prochaine corde, la main et le doigt.' },
+  },
   { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
   { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },
   { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Chaque disque est une leçon. Choisissez-en un pour le jouer. Votre progrès reste sur cet appareil.' },
@@ -167,7 +171,9 @@ export function startTour({ phone = false } = {}, storage) {
     const back = document.activeElement;
     try {
       if (!(await welcome())) return false;
+      const radial = Boolean(document.documentElement.dataset.arrival);
       const stops = STOPS
+        .map((s) => (radial && s.radial ? { ...s, ...s.radial } : s))
         .map((s) => ({ ...s, el: (phone && visible(s.phoneSel)) || visible(s.sel) }))
         .filter((s) => s.el);
       return await steps(stops);

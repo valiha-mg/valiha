@@ -12,6 +12,7 @@ try {
   const s = JSON.parse(localStorage.getItem('valiha.settings.v1')) || {}, r = document.documentElement;
   if (s.theme === 'light' || s.theme === 'dark') r.dataset.theme = s.theme;
   if (s.hands && s.hands !== 'default') r.dataset.hands = s.hands;
+  if (s.arrival === 'out' || s.arrival === 'in') r.dataset.arrival = s.arrival;
 } catch { /* No storage: the defaults apply. */ }
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -150,6 +151,14 @@ try {
 
     <section class="tube" aria-label="Section du tube : une corde par point">
       <svg id="ring" viewBox="0 0 600 600" role="group" aria-label="Cordes de la valiha autour du tube. Touchez une corde pour la jouer. Posez plusieurs doigts pour un accord. Glissez sur les cordes pour gratter."></svg>
+      <!-- Arrival modes "out" and "in": the radial lanes (radial.js) and the count-in at the centre of the ring. -->
+      <canvas class="radial" id="radial" aria-hidden="true"></canvas>
+      <div class="countin ringcount" aria-live="polite"></div>
+      <div class="arrival" id="arrival" role="radiogroup" aria-label="Arrivée des notes">
+        <button type="button" role="radio" aria-checked="true" data-arrival="fall" title="Les notes tombent dans les colonnes de la feuille, jusqu'aux chevalets.">Tombent</button>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="out" title="Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.">De l'extérieur</button>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="in" title="Les notes arrivent du centre du cercle, jusqu'à leur corde.">De l'intérieur</button>
+      </div>
     </section>
 
     <div class="desk">
@@ -165,12 +174,18 @@ try {
         <section class="lanes" aria-label="Cordes déroulées, les notes tombent vers les chevalets">
           <canvas id="lanes"></canvas>
           <div class="judge" id="judge"></div>
-          <div class="countin" id="countin" aria-live="polite"></div>
+          <div class="countin" aria-live="polite"></div>
           <div class="toast" id="toast" role="status" hidden><b id="toasttxt"></b></div>
         </section>
         <div class="next">
           <p><span class="k">Prochaine corde</span><b id="nextname"></b></p>
           <p class="h" id="nexthand"></p>
+        </div>
+        <!-- Arrival modes "out" and "in" only: the accuracy of each section in the current run, and the record. -->
+        <div class="ledger">
+          <p class="k">Précision par passage</p>
+          <dl class="pass" id="passes"></dl>
+          <p class="best" id="best"><span class="k">Record de la leçon</span><b id="bestval"></b></p>
         </div>
         <div class="panel" id="state" role="status" hidden>
           <h2 id="statetitle"></h2>
@@ -282,6 +297,7 @@ try {
     <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
     <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
     <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend.</p>
+    <p>Sous le cercle, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « De l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle jusqu'à leur corde. Jouez la corde quand sa note la touche.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
     <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt. Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>

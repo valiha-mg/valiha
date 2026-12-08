@@ -24,10 +24,12 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | bottom zone | zone basse | The strings from si 4 (`midi >= 71`). The method `courante` gives index, majeur, annulaire, auriculaire in pitch order, then auriculaire. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
+| arrival of the notes | arrivée des notes | Where the notes come from, setting `arrival`, the control under the valiha: `fall` "Tombent" (the lanes view on the sheet), `out` "De l'extérieur", `in` "De l'intérieur" (the radial lanes). |
+| radial lanes | couloirs | One thin lane per string on the ring, from the string point to the outside (`out`) or from the centre to the string point (`in`). A note moves along it and touches the string point when it is time to play it (`radial.js`). |
 | lanes view | cordes déroulées | The tube opened flat, one column per string, notes fall to the bridges. On the sheet of the lectern. |
 | room | pièce | The main screen of the learner app drawn as a room: a wall, the cabinet with the path, the valiha, the lectern, the floor with the transport. |
 | lectern | pupitre | The bamboo stand on the right of the room. It holds the sheet. |
-| sheet | feuille | The sheet of Antemoro paper on the lectern: lesson number, title, instruction, lanes, next string. The tuner screen takes its place. The paper stays light in both themes. |
+| sheet | feuille | The sheet of Antemoro paper on the lectern: lesson number, title, instruction, lanes, next string. With the radial lanes: next string, "Précision par passage", "Record de la leçon". The tuner screen takes its place. The paper stays light in both themes. |
 | lamp | lampe | The oil lamp on the cabinet. The header button "Allumer la lampe (mode sombre)" or "Éteindre la lampe (mode clair)" sets the theme: at night the room falls into shadow around its flame. |
 | cabinet | meuble | The bamboo cabinet on the left of the room. It holds the path as a shelf of discs; on top the notebook (streak, time of today, week), the lamp and the record player. On a phone it is the path drawer. |
 | disc | disque | One lesson of the path, a 78 rpm disc in its sleeve on the shelf of the cabinet. Hover or focus turns it to show its label: number, title, "Record N %" or "À découvrir". A click opens the lesson. |
