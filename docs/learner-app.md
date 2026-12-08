@@ -95,7 +95,7 @@ a real valiha is often hard, so the app tunes to the valiha.
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
-| `app/src/ring.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
+| `app/src/ring.js`, `hands.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
 | `app/sw.js`, `app/manifest.webmanifest`, `app/icon.svg` | UI agent | Offline and install |
 | `app/studio.html`, `app/studio.css`, `app/src/studio*.js` | studio | Teacher studio, contract in `docs/studio.md` |
 
@@ -312,7 +312,7 @@ Progress object:
 - `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
-  micLatencyMs: 0, fingering: 'courante' }`.
+  micLatencyMs: 0, fingering: 'courante', membraneGain: 1 }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -325,12 +325,14 @@ Progress object:
 | `countIn` | integer 0 to 2 | Bars of count-in before play |
 | `effects` | boolean | Hit effects |
 | `handGuide` | boolean | Palms and finger markers on the ring ("Position des mains sur le cercle"), default true. Off: the class `no-hands` hides them; the centre text still names the finger |
+| `handPictures` | boolean | Hand pictures in the bottom corners of the ring ("Illustration des mains"), default true. Off: the class `no-handpics` hides them |
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off) |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
+| `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
   are valid. Numbers are clamped to their range, integers rounded. A bad
@@ -345,15 +347,25 @@ Progress object:
   dialog "Réglages". Each change applies at once, is saved, then calls
   `onChange(next, key)`. `next` is a new object: the app keeps it.
   `sound` is the app audio object, used by "Calibrer". Keys stay inside the
-  dialog (Space on a radio button does not start the lesson). Groups:
-  "Affichage" (Thème, Texte sur les notes, Couleurs des mains, Doigté with
-  the help "Courante : pouces en haut, un doigt par corde en bas. Trois
-  doigts : pouce, index, majeur.", Effets à l'impact), "Son" (Volume de la valiha, Volume du métronome), "Jeu"
-  (Décompte avant de jouer, Accélérer à chaque boucle réussie, Décalage de
-  latence with "Calibrer"), "Micro" (Sensibilité, Décalage du micro with the
-  help "Avancez si vos notes au micro sont notées en retard."), "Clavier
-  MIDI" (Décaler les notes du clavier). On a computer, "Affichage" spans two
-  rows of the left column and "Micro" is under it.
+  dialog (Space on a radio button does not start the lesson). No scroll in
+  the dialog: the controls are in 4 tabs under the title (`role="tablist"`,
+  roving `tabindex`, Left and Right in a loop, Home, End). All panels take
+  the same grid cell (an inactive panel is `hidden` with `visibility:
+  hidden`), so the dialog has the height of the tallest tab and does not
+  jump. Width `min(560px, 100vw - 24px)`, one column, height at most
+  `100dvh - 24px`. The last tab is saved in `valiha.settings.tab.v1`.
+  - "Affichage": Thème, Texte sur les notes, Position des mains sur le
+    cercle, Effets à l'impact, Sensibilité de la membrane with the help
+    "Plus haut : la membrane monte pour des cordes plus douces.".
+  - "Valiha": group "Mains" (Couleurs des mains, Doigté with the help
+    "Courante : pouces en haut, un doigt par corde en bas. Trois doigts :
+    pouce, index, majeur."), group "Accordage" (see `tuneWith`).
+  - "Son et jeu": group "Son" (Volume de la valiha, Volume du métronome),
+    group "Jeu" (Décompte avant de jouer, Accélérer à chaque boucle
+    réussie, Décalage de latence with "Calibrer").
+  - "Micro et MIDI": group "Micro" (Sensibilité, Décalage du micro with the
+    help "Avancez si vos notes au micro sont notées en retard."), group
+    "Clavier MIDI" (Décaler les notes du clavier).
   Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
   réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
 - Fourth argument `tuneWith = null`: `{ tuning, open() }`. With it, the
@@ -536,7 +548,7 @@ the microphone stream.
 
 ```js
 import { createHearing } from './hear.js';
-const h = createHearing({ sampleRate, pitches, window = 4096, hop = 512 });
+const h = createHearing({ sampleRate, pitches, window = 4096, hop = 512, weak = WEAK });
 h.push(samples)   // Float32Array of any size -> [{ string, time, strength }]
 h.expect(strings) // indices of the strings that the app waits for, [] for none
 h.reset()
@@ -548,7 +560,10 @@ h.reset()
 - `time`: seconds from the first sample pushed, the instant of the attack
   (error at most half a hop, 6 ms). `strength`: `min(1, level / LOUD)`.
 - Weak events (`weak: true`): a string heard under the level of its kind,
-  with a salience of WEAK (50) times the noise floor or more. The app shows
+  with a salience of `weak` (default `WEAK`, 50, exported) times the noise
+  floor or more. The app passes `WEAK / membraneGain` and makes a new
+  hearing when `membraneGain` changes. Under NOISE (20) times the noise floor
+  no string is heard, so a `weak` under 20 acts as 20. The app shows
   them on the membrane only; the score never takes them. 2 in 13 s of
   handling noise of the test recording; synthetic plucks 4 dB over the
   noise: 5 of 6.
@@ -682,12 +697,66 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   `mark(i)`: string `i` is the current string of the tuner screen (class
   `cur`, a still ring; `-1` for none).
   `grade: 'perfect'` gives a larger glow in the bamboo colour.
+  `light` and `wrong` also flash the finger of the string on its hand
+  picture, and `guide` shows the fingers to play on the hand pictures
+  (`hands.js`). With no `method`, `guide` keeps the last method (the tuner
+  screen calls `guide([], { left: [], right: [] })`).
 - `createLanes(canvas, tuning, C, reduce)` returns `{ light(i, bad),
   spark(i, grade, noteId), draw(t, notes, gradeOf, now, opts) }`. `opts` is
   optional: `{ grid: { beat, perBar }, waiting: Set(noteId), labels,
   keyOf(i), effects }`. The studio calls `draw` with 4 arguments.
 - `createOverview(canvas, tuning, C)` returns `{ draw(t, lesson, range,
   gradeOf), timeAt(clientX, duration) }`.
+
+### `app/src/hands.js`
+
+Two hand pictures in the bottom corners of the ring: the left hand on the
+left, the right hand on the right. They replace the old text legend.
+
+- `guideFingers(targets, tuning, method = 'courante')` (pure): `targets`
+  as in `ring.guide`. Returns `{ map, left, right }`: `map` is
+  `fingersFor` of the targets of both hands (string index to finger, the
+  same fingers as the ring markers), `left` and `right` are the fingers to
+  play of each hand, in the order of the targets. A hand with no target
+  has no finger to play (its ring markers stay, its picture shows none).
+  A hand with more than 3 targets shows all their fingers (the ring shows
+  3 markers).
+- `playedFinger(i, map, tuning, method = 'courante')` (pure): the finger
+  that plays string `i`: `map.get(i)` when the string is a target, else
+  `fingersFor([i], tuning, method)`.
+- `drawHands(svg)`: appends the two pictures at the end of the ring svg
+  (on top of the membrane, the palms and the strings), class `handpic left`
+  and `handpic right`, no pointer events. Each picture is a left hand seen
+  from the back, fingers up, thumb on the side of the ring; the right hand
+  is its mirror. Palm, 4 fingers of 3 segments and a thumb of 2 segments,
+  joints and nails as thin lines, real proportions. The thumb grows out of
+  the side of the palm under the index, at 50 degrees, wide at its base,
+  with the round base of the thumb (thenar) down to the wrist. Each finger is a
+  `g.finger` with `data-finger` 1 (pouce) to 5 (auriculaire). The drawing
+  is `aria-hidden`; the caption under it ("Main gauche", "Main droite",
+  `text.handcap` in the hand colour) is the only text for a screen reader.
+  Returns:
+  - `show(hand, fingers)`: class `on` on these fingers, off on the others.
+  - `play(hand, finger, colour)`: class `hit` and `--note: colour` on the
+    finger, removed after 0.2 s.
+- Place: viewBox units of the ring, left hand `translate(-6,440)
+  scale(1.05)`, 120 units high, caption at y 594. All its points are 285
+  units or more from the centre (finger markers end at 263, palm arcs at
+  271, touch circles at 240), so a picture never covers the ring, the
+  strings or the markers, at any size. A tall membrane bump (up to 291 for
+  a short time) can pass under a fingertip. The pictures scale with the
+  ring: about 114 px high at 1440 x 900, 93 px at 1280 x 720, 71 px at
+  390 x 844, 62 px at 360 x 740. No layout change of the ring or the lanes.
+- Styles (`style.css`, `.handpic`): skin `--hand-skin` (the hollow colour
+  in light; a warm brown in dark, so that the hands do not look black),
+  lines `--hand-line` (a bamboo brown, light and dark). `on`: fill 45 %
+  hand colour with the skin colour, stroke in the hand colour. `hit`: fill in the colour of
+  the note (`noteColor`, the colour of the membrane), then a 0.45 s fade.
+  `prefers-reduced-motion`: no fade, the colour shows 0.2 s then goes.
+  Setting `effects` off (`no-fx`): no flash, the fingers to play stay.
+  Setting `handGuide` off (`no-hands`) hides only the ring markers and
+  palms, not the pictures. On a phone (960 px wide or less) the captions
+  are hidden, the pictures stay.
 
 ### `app/src/membrane.js`
 
@@ -738,7 +807,8 @@ while the sound dies.
     smoothed (20 ms up, 150 ms down). With no block for 250 ms, the level
     falls to 0. A bump goes when its level is under 0.04.
 
-Wiring in `app.js` (`bump(i, strength, follow)`):
+Wiring in `app.js` (`bump(i, strength, follow)`). `bump` gives the membrane
+`min(1, strength * membraneGain)` (setting "Sensibilité de la membrane"):
 
 - `press` with no microphone time (touch, computer key, MIDI, wrong note):
   `velocity / 127`.
@@ -865,6 +935,10 @@ Same visual identity as the mockup.
   Left hand palm and fingers use angles in 202.5 to 360
   (string 1 is 360), right hand in 22.5 to 180, so that the rotation
   transitions never cross 0.
+- Hand pictures (`hands.js`) in the bottom corners of the ring, with the
+  captions "Main gauche" and "Main droite". The fingers to play are in the
+  hand colour. When a string sounds (touch, key, MIDI, microphone, listen
+  mode, step, wrong press), its finger flashes in the colour of its note.
 - Lanes view: one column per string, in pitch order. The names under the
   bridges show on one column in two when the widest name does not fit. The
   bridges get narrower when the columns do. Beat lines and bar lines, bar numbers
@@ -1013,8 +1087,8 @@ its tuning (tuner screen) are the only setting. Tune first.
 
 - Stream: `openMic({ onSamples })`. Each block: gain `micGain`, input
   level for the dot, clock, then `hear.push`. A new hearing
-  (`createHearing({ sampleRate, pitches })`) starts at the next block after
-  a change of valiha or tuning; its times count from the first sample of
+  (`createHearing({ sampleRate, pitches, weak })`) starts at the next block after
+  a change of valiha, tuning or `membraneGain`; its times count from the first sample of
   that block (`hearBase`).
 - Clock: at each block, `now - (first + 1024) / sampleRate * 1000` is the
   `performance.now()` of audio time 0 seen through this block. The app
@@ -1053,8 +1127,10 @@ its tuning (tuner screen) are the only setting. Tune first.
 - Tuner screen: it opens its own microphone, so the play on the microphone
   stops when it opens and starts again when it closes ("Terminer", Escape
   or the header button are user gestures). "Essayer au micro" starts it.
-- Settings: group "Micro" ("Sensibilité", "Décalage du micro").
-- Help "Jouer les cordes" (`#keyhelp`): "Avec « Jouer au micro », l'appli
+- Settings: tab "Micro et MIDI", group "Micro" ("Sensibilité", "Décalage du micro").
+- Help "Jouer les cordes" (`#keyhelp`, 3 tabs: "Jouer", "Repères",
+  "Touches", the same tab component as the settings, so that it never
+  scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
   l'appli ne joue pas les cordes qu'elle entend."
 
@@ -1154,7 +1230,7 @@ no toast or count-in animation. Notes still move (they are the content).
   (square, `min(100vw - 16px, 42dvh)`), overview, transport.
 - Hidden on a phone: Séance, the theme button, the header links "Studio
   enseignant" and "Plein écran", the MIDI pill and "Jouer au micro" (the
-  button "Entrée" has both), the hand legend, the status bar, the sound
+  button "Entrée" has both), the hand captions (the hand pictures stay), the status bar, the sound
   button. The header keeps 4 buttons: "Parcours", "Entrée", "Accorder",
   "Réglages". Under 390 px
   the "bpm" unit is hidden (the tooltip keeps it).

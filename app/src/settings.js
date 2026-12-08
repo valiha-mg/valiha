@@ -8,8 +8,9 @@ import { FINGERINGS } from './fingers.js';
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
-  metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true,
+  metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
+  membraneGain: 1,
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -26,14 +27,16 @@ const RULES = {
   countIn: num(0, 2, true),
   effects: bool,
   handGuide: bool,
+  handPictures: bool,
   latencyMs: num(-200, 200, true),
   midiOctave: num(-2, 2, true),
   trainer: bool,
   micGain: num(0.5, 4),
   micLatencyMs: num(-200, 300, true),
   fingering: oneOf(...FINGERINGS),
+  membraneGain: num(0.5, 4),
 };
-const PERCENT = ['volume', 'metronomeVolume', 'micGain']; // Shown in % in the dialog.
+const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
 // The localStorage getter throws when storage is blocked, so read it inside try.
 export function loadSettings(storage) {
@@ -72,20 +75,37 @@ const radios = (name, list) => list.map(([value, text, extra = '']) =>
   `<label><input type="radio" name="${name}" value="${value}">${extra}${text}</label>`).join('');
 const dots = (pal) => `<span class="set-dots" data-pal="${pal}" aria-hidden="true"><i></i><i></i></span>`;
 
+// Tabs of the dialog: [id, label]. Each tab fits the dialog with no scroll, also on a phone of 360 x 740.
+const TABS = [['display', 'Affichage'], ['valiha', 'Valiha'], ['sound', 'Son et jeu'], ['input', 'Micro et MIDI']];
+const TAB_KEY = 'valiha.settings.tab.v1'; // The last tab, on the device.
+const panel = (id, html) => `<div class="set-panel" role="tabpanel" id="set-panel-${id}" aria-labelledby="set-tab-${id}" hidden>${html}</div>`;
+
 const HTML = `<header><h2 id="set-title">Réglages</h2>
-  <button type="button" class="ibtn" data-act="close" aria-label="Fermer" title="Fermer">${CLOSE_ICON}</button></header>
+  <button type="button" class="ibtn" data-act="close" aria-label="Fermer" title="Fermer">${CLOSE_ICON}</button>
+  <div class="set-tabs" role="tablist" aria-labelledby="set-title">${TABS.map(([id, text]) =>
+    `<button type="button" role="tab" id="set-tab-${id}" aria-controls="set-panel-${id}" aria-selected="false" tabindex="-1" data-tab="${id}">${text}</button>`).join('')}</div></header>
 <form class="set-body">
-  <section class="set-group"><h3 class="label">Affichage</h3>
+  ${panel('display', `<section class="set-group">
     <fieldset><legend>Thème</legend><div class="set-choices">${radios('theme', [['system', 'Système'], ['light', 'Clair'], ['dark', 'Sombre']])}</div></fieldset>
     <fieldset><legend>Texte sur les notes</legend><div class="set-choices">${radios('labels', [['solfege', 'Nom de la note'], ['keys', 'Touche du clavier'], ['hand', 'Main (G ou D)'], ['none', 'Aucun']])}</div></fieldset>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">Position des mains sur le cercle</label></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="handPictures">Illustration des mains</label></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">Effets à l'impact</label>
+      <p class="set-help" data-motion hidden>Inactifs si votre système réduit les animations.</p></div>
+    <div class="set-field"><label for="set-membrane">Sensibilité de la membrane</label>
+      <div class="set-row"><input id="set-membrane" type="range" name="membraneGain" min="50" max="400" step="10" aria-describedby="set-membrane-help"><output for="set-membrane"></output></div>
+      <p class="set-help" id="set-membrane-help">Plus haut : la membrane monte pour des cordes plus douces.</p></div>
+  </section>`)}
+  ${panel('valiha', `<section class="set-group"><h3 class="label">Mains</h3>
     <fieldset><legend>Couleurs des mains</legend><div class="set-choices">${radios('hands', [['default', 'Vert et rouge', dots('default')], ['bleu-orange', 'Bleu et orange', dots('bleu-orange')]])}</div></fieldset>
     <fieldset aria-describedby="set-fingering-help"><legend>Doigté</legend><div class="set-choices">${radios('fingering', [['courante', 'Méthode courante'], ['trois', 'Trois doigts']])}</div>
       <p class="set-help" id="set-fingering-help">Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.</p></fieldset>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">Position des mains sur le cercle</label></div>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">Effets à l'impact</label>
-      <p class="set-help" data-motion hidden>Inactifs si votre système réduit les animations.</p></div>
   </section>
-  <section class="set-group"><h3 class="label">Son</h3>
+  <section class="set-group" data-tune hidden><h3 class="label">Accordage</h3>
+    <div class="set-field"><p class="set-state"></p>
+      <button type="button" class="btn" data-act="tune">Accorder</button></div>
+  </section>`)}
+  ${panel('sound', `<section class="set-group"><h3 class="label">Son</h3>
     <div class="set-field"><label for="set-volume">Volume de la valiha</label>
       <div class="set-row"><input id="set-volume" type="range" name="volume" min="0" max="100" step="5"><output for="set-volume"></output></div></div>
     <div class="set-field"><label for="set-metro">Volume du métronome</label>
@@ -98,8 +118,8 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <div class="set-field"><label for="set-latency">Décalage de latence</label>
       <div class="set-row"><input id="set-latency" type="number" name="latencyMs" min="-200" max="200" step="10"><span class="set-unit">ms</span>
       <button type="button" class="btn" data-act="calibrate">Calibrer</button></div></div>
-  </section>
-  <section class="set-group"><h3 class="label">Micro</h3>
+  </section>`)}
+  ${panel('input', `<section class="set-group"><h3 class="label">Micro</h3>
     <div class="set-field"><label for="set-micgain">Sensibilité</label>
       <div class="set-row"><input id="set-micgain" type="range" name="micGain" min="50" max="400" step="10"><output for="set-micgain"></output></div></div>
     <div class="set-field"><label for="set-miclatency">Décalage du micro</label>
@@ -109,11 +129,7 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
   <section class="set-group"><h3 class="label">Clavier MIDI</h3>
     <div class="set-field"><label for="set-octave">Décaler les notes du clavier</label>
       <select id="set-octave" name="midiOctave"><option value="-2">-2 octaves</option><option value="-1">-1 octave</option><option value="0">0</option><option value="1">+1 octave</option><option value="2">+2 octaves</option></select></div>
-  </section>
-  <section class="set-group" data-tune hidden><h3 class="label">Accordage</h3>
-    <div class="set-field"><p class="set-state"></p>
-      <button type="button" class="btn" data-act="tune">Accorder</button></div>
-  </section>
+  </section>`)}
 </form>
 <footer>
   <button type="button" class="btn" data-act="tour">Revoir la visite guidée</button>
@@ -129,6 +145,22 @@ function commit(next, keys) {
   saveSettings(current);
   applySettings(current);
   for (const k of keys) onChangeFn(current, k);
+}
+
+// Shows the tab id (the first tab for an unknown id) and saves it on the device. Roving tabindex.
+function showTab(id) {
+  if (!TABS.some(([t]) => t === id)) id = TABS[0][0];
+  for (const tab of dialog.querySelectorAll('[role="tab"]')) {
+    const on = tab.dataset.tab === id;
+    tab.setAttribute('aria-selected', on);
+    tab.tabIndex = on ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !on;
+  }
+  try {
+    localStorage.setItem(TAB_KEY, id);
+  } catch {
+    // No storage: the dialog opens on the first tab.
+  }
 }
 
 // Writes the settings into the controls.
@@ -213,6 +245,19 @@ function build() {
   dialog.addEventListener('click', (e) => {
     const name = e.target.closest('[data-act]')?.dataset.act;
     if (name) act(name);
+    const tab = e.target.closest('[data-tab]')?.dataset.tab;
+    if (tab) showTab(tab);
+  });
+  // Left and Right go to the previous and next tab (in a loop), Home and End to the first and last tab.
+  const tablist = dialog.querySelector('[role="tablist"]');
+  tablist.addEventListener('keydown', (e) => {
+    const tabs = [...tablist.children], i = tabs.indexOf(document.activeElement);
+    const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (i < 0 || j === undefined) return;
+    e.preventDefault();
+    const tab = tabs[(j + tabs.length) % tabs.length];
+    showTab(tab.dataset.tab);
+    tab.focus();
   });
   // Keys stay in the dialog: Space on a radio button must not start the lesson behind it.
   for (const type of ['keydown', 'keyup']) dialog.addEventListener(type, (e) => e.stopPropagation());
@@ -236,6 +281,13 @@ export function openSettings(s, onChange = () => {}, sound = null, tuneWith = nu
     const t = tune.tuning, n = changedStrings(t);
     dialog.querySelector('.set-state').textContent = `${t.name}, ${t.strings.length} cordes : ${n ? `${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'accordage standard'}`;
   }
+  let tab = null;
+  try {
+    tab = localStorage.getItem(TAB_KEY);
+  } catch {
+    // No storage: the first tab.
+  }
+  showTab(tab);
   fill();
   setUndo(false);
   dialog.querySelector('[data-motion]').hidden = !matchMedia('(prefers-reduced-motion: reduce)').matches;

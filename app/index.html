@@ -110,7 +110,6 @@ try {
   <div class="backdrop" id="backdrop"></div>
 
   <section class="tube" aria-label="Section du tube : une corde par point">
-    <div class="legend"><span><i class="lh"></i>Main gauche</span><span><i class="rh"></i>Main droite</span></div>
     <svg id="ring" viewBox="0 0 600 600" role="group" aria-label="Cordes de la valiha autour du tube. Touchez une corde pour la jouer. Posez plusieurs doigts pour un accord. Glissez sur les cordes pour gratter."></svg>
   </section>
 
@@ -214,30 +213,44 @@ try {
   </footer>
 </div>
 
-<div id="keyhelp" class="popover" popover>
-  <h2>Jouer les cordes</h2>
-  <p>Chaque touche joue une corde. Plusieurs touches ensemble jouent un accord. Les autres touches pilotent la lecture.</p>
-  <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
-  <p>Sur le cercle, chaque lettre indique le doigt de la corde : P pouce, I index, M majeur, A annulaire, Au auriculaire. Choisissez la méthode dans Réglages, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains, décochez « Position des mains sur le cercle ».</p>
-  <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
-  <p>Autour du cercle, chaque corde qui sonne pousse une vague à la couleur de sa note : do rouge, sol orange, ré jaune, la vert, mi bleu, si indigo, fa violet. Deux notes à la quinte ont des couleurs voisines, deux notes à la tierce des couleurs opposées.</p>
-  <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend.</p>
-  <p id="keysnone" hidden></p>
-  <div class="keys">
-    <div><p class="label">Main gauche</p><ul id="keysleft"></ul></div>
-    <div><p class="label">Main droite</p><ul id="keysright"></ul></div>
-    <div class="play"><p class="label">Lecture</p><ul>
-      <li><kbd>Espace</kbd><span>Lancer ou arrêter</span></li>
-      <li><kbd>Échap</kbd><span>Arrêter, fermer</span></li>
-      <li><kbd>←</kbd><kbd>→</kbd><span>Note précédente, suivante</span></li>
-      <li><kbd>Maj</kbd><kbd>←</kbd><kbd>→</kbd><span>Passage précédent, suivant</span></li>
-      <li><kbd>↑</kbd><kbd>↓</kbd><span>Tempo plus, moins</span></li>
-      <li><kbd>Début</kbd><span>Revenir au début</span></li>
-      <li><kbd>0 à 9</kbd><span>Choisir un passage</span></li>
-      <li><kbd id="kbdb">B</kbd><span>Boucle</span></li>
-      <li><kbd id="kbdm">M</kbd><span>Métronome</span></li>
-      <li><kbd>?</kbd><span>Cette aide</span></li>
-    </ul></div>
+<div id="keyhelp" class="popover" popover aria-labelledby="keyhelptitle">
+  <h2 id="keyhelptitle">Jouer les cordes</h2>
+  <div class="set-tabs help-tabs" role="tablist" aria-labelledby="keyhelptitle">
+    <button type="button" role="tab" id="help-tab-play" aria-controls="help-panel-play" aria-selected="true" tabindex="0">Jouer</button>
+    <button type="button" role="tab" id="help-tab-marks" aria-controls="help-panel-marks" aria-selected="false" tabindex="-1">Repères</button>
+    <button type="button" role="tab" id="help-tab-keys" aria-controls="help-panel-keys" aria-selected="false" tabindex="-1">Touches</button>
+  </div>
+  <div class="help-panels">
+  <div class="set-panel" role="tabpanel" id="help-panel-play" aria-labelledby="help-tab-play">
+    <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
+    <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
+    <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend.</p>
+  </div>
+  <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
+    <p>Sur le cercle, chaque lettre indique le doigt de la corde : P pouce, I index, M majeur, A annulaire, Au auriculaire. Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>
+    <p>Les mains à gauche et à droite du cercle montrent les doigts à utiliser, puis le doigt qui joue, à la couleur de la note. Pour les masquer, décochez « Illustration des mains » (onglet Affichage).</p>
+    <p>Autour du cercle, chaque corde qui sonne pousse une vague à la couleur de sa note : do rouge, sol orange, ré jaune, la vert, mi bleu, si indigo, fa violet. Deux notes à la quinte ont des couleurs voisines, deux notes à la tierce des couleurs opposées. Réglez sa « Sensibilité de la membrane » dans Réglages, onglet Affichage.</p>
+  </div>
+  <div class="set-panel" role="tabpanel" id="help-panel-keys" aria-labelledby="help-tab-keys" hidden>
+    <p>Chaque touche joue une corde. Plusieurs touches ensemble jouent un accord. Les autres touches pilotent la lecture.</p>
+    <p id="keysnone" hidden></p>
+    <div class="keys">
+      <div><p class="label">Main gauche</p><ul id="keysleft"></ul></div>
+      <div><p class="label">Main droite</p><ul id="keysright"></ul></div>
+      <div class="play"><p class="label">Lecture</p><ul>
+        <li><kbd>Espace</kbd><span>Lancer ou arrêter</span></li>
+        <li><kbd>Échap</kbd><span>Arrêter, fermer</span></li>
+        <li><kbd>←</kbd><kbd>→</kbd><span>Note précédente, suivante</span></li>
+        <li><kbd>Maj</kbd><kbd>←</kbd><kbd>→</kbd><span>Passage précédent, suivant</span></li>
+        <li><kbd>↑</kbd><kbd>↓</kbd><span>Tempo plus, moins</span></li>
+        <li><kbd>Début</kbd><span>Revenir au début</span></li>
+        <li><kbd>0 à 9</kbd><span>Choisir un passage</span></li>
+        <li><kbd id="kbdb">B</kbd><span>Boucle</span></li>
+        <li><kbd id="kbdm">M</kbd><span>Métronome</span></li>
+        <li><kbd>?</kbd><span>Cette aide</span></li>
+      </ul></div>
+    </div>
+  </div>
   </div>
 </div>
 

@@ -3,7 +3,7 @@
   --bg: #e6e9dc; --surface: #f6f7f0; --surface-2: #dce0d0; --line: #c3c8b3;
   --fg: #1c1a15; --muted: #55544a;
   --bamboo: #8f650e; --tube: #d8ba72; --tube-deep: #a8843a; --hollow: #efe4c6;
-  --left: #0e7a64; --right: #b03a1f; --on-accent: #fbfaf4;
+  --left: #0e7a64; --right: #b03a1f; --on-accent: #fbfaf4; --hand-line: #a8843a; --hand-skin: #efe4c6;
   --note-do: oklch(0.60 0.21 27); --note-sol: oklch(0.70 0.18 55); --note-re: oklch(0.80 0.16 95); --note-la: oklch(0.64 0.17 150);
   --note-mi: oklch(0.60 0.15 245); --note-si: oklch(0.50 0.18 280); --note-fa: oklch(0.58 0.20 320);
   --modeline: #d1d6c2;
@@ -16,7 +16,7 @@
     --bg: #14100d; --surface: #1d1612; --surface-2: #281f19; --line: #3b2e25;
     --fg: #f1e7d8; --muted: #b2a28e;
     --bamboo: #dcb45e; --tube: #7c5d28; --tube-deep: #4e3a17; --hollow: #100c0a;
-    --left: #4fc1a1; --right: #ec7152; --on-accent: #14100d;
+    --left: #4fc1a1; --right: #ec7152; --on-accent: #14100d; --hand-line: #a08458; --hand-skin: #3b2e22;
     --note-do: oklch(0.70 0.19 27); --note-sol: oklch(0.77 0.16 55); --note-re: oklch(0.86 0.15 95); --note-la: oklch(0.74 0.16 150);
     --note-mi: oklch(0.70 0.14 245); --note-si: oklch(0.64 0.16 280); --note-fa: oklch(0.68 0.18 320);
     --modeline: #271e18; color-scheme: dark;
@@ -26,7 +26,7 @@
   --bg: #14100d; --surface: #1d1612; --surface-2: #281f19; --line: #3b2e25;
   --fg: #f1e7d8; --muted: #b2a28e;
   --bamboo: #dcb45e; --tube: #7c5d28; --tube-deep: #4e3a17; --hollow: #100c0a;
-  --left: #4fc1a1; --right: #ec7152; --on-accent: #14100d;
+  --left: #4fc1a1; --right: #ec7152; --on-accent: #14100d; --hand-line: #a08458; --hand-skin: #3b2e22;
   --note-do: oklch(0.70 0.19 27); --note-sol: oklch(0.77 0.16 55); --note-re: oklch(0.86 0.15 95); --note-la: oklch(0.74 0.16 150);
   --note-mi: oklch(0.70 0.14 245); --note-si: oklch(0.64 0.16 280); --note-fa: oklch(0.68 0.18 320);
   --modeline: #271e18; color-scheme: dark;
@@ -125,11 +125,19 @@ a.ibtn { text-decoration: none; }
 /* Tube section */
 .tube { grid-area: tube; position: relative; min-height: 0; display: grid; place-items: center; padding: 12px; }
 .tube svg#ring { width: 100%; height: 100%; max-height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-.legend { position: absolute; top: 14px; left: 16px; display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
-.legend span { display: flex; align-items: center; gap: 6px; }
-.legend i { width: 10px; height: 10px; border-radius: 50%; }
-.legend .lh { background: var(--left); }
-.legend .rh { background: var(--right); }
+/* Hand pictures (hands.js) in the bottom corners of the ring. The fingers to play take the hand colour. The finger
+   that plays takes the colour of its note for 0.2 s, then fades in 0.45 s. Effects off: no flash. */
+.handpic { pointer-events: none; }
+/* Setting "Illustration des mains" off. */
+.no-handpics .handpic { display: none; }
+.handpic.left { --hand: var(--left); }
+.handpic.right { --hand: var(--right); }
+.handpic .skin { fill: var(--hand-skin); stroke: var(--hand-line); stroke-width: 1.4px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.handpic .lines { fill: none; stroke: var(--hand-line); stroke-width: .9px; stroke-linecap: round; opacity: .75; vector-effect: non-scaling-stroke; }
+.handpic .finger .skin { transition: fill .45s ease-out, stroke .45s ease-out; }
+.handpic .finger.on .skin { fill: color-mix(in srgb, var(--hand) 45%, var(--hand-skin)); stroke: var(--hand); stroke-width: 2px; }
+.app:not(.no-fx) .handpic .finger.hit .skin { fill: var(--note); transition: none; }
+.handcap { fill: var(--hand); font: 600 16px var(--font-text); }
 .str { cursor: pointer; }
 .str .ring { fill: none; stroke: var(--bamboo); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .str.next .ring { animation: pulse 1s ease-in-out infinite; }
@@ -151,7 +159,8 @@ a.ibtn { text-decoration: none; }
 .membrane .base { fill: none; stroke: var(--tube-deep); stroke-width: 1.5; opacity: .4; }
 .membrane path:not(.base) { fill-opacity: .45; stroke-width: 1.5; stroke-linejoin: round; }
 .no-fx .membrane, .app[data-mode="tune"] .membrane { display: none; }
-/* Setting "Position des mains" off: no palms and no finger markers. The centre text still names the finger. */
+/* Setting "Position des mains" off: no palms and no finger markers. The centre text still names the finger.
+   The hand pictures (.handpic) stay. */
 .no-hands #ring .hand { display: none; }
 .rot { transform-box: view-box; transform-origin: 300px 300px; transition: transform .32s cubic-bezier(.3,.7,.3,1); }
 
@@ -238,6 +247,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 }
 .popover h2 { font: 700 15px var(--font-display); margin: 0 0 6px; }
 .popover > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+/* Help popover: 3 tabs (no scroll in a popup). All panels take the same cell, so the popover does not jump. */
+.help-tabs { margin: 4px 0 14px; }
+.help-panels { display: grid; }
+.help-panels .set-panel { gap: 0; }
+.help-panels .set-panel > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .keys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .keys li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -270,7 +284,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .brand p { margin: 0; color: var(--fg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud { margin-left: 0; gap: 10px; flex-wrap: nowrap; flex: none; }
   .stat b { font-size: 15px; }
-  .stat-xp, #theme, #studio, .top .fsbtn, #midi, #micbtn, .previewbar .tag, .legend, .modeline, #sound { display: none; }
+  .stat-xp, #theme, #studio, .top .fsbtn, #midi, #micbtn, .previewbar .tag, .handcap, .modeline, #sound { display: none; }
   #inputbtn { display: grid; }
   .app[data-preview] .stat { display: none; }
   .previewbar .btn { height: 32px; padding: 0 10px; font-size: 13px; white-space: nowrap; }

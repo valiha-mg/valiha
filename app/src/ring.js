@@ -1,5 +1,7 @@
 // Ring view: the cross-section of the tube in SVG, one point per string, the hands and the guide.
 import { fingersFor, FINGER_NAMES, FINGER_LETTERS } from './fingers.js';
+import { guideFingers, playedFinger, drawHands } from './hands.js';
+import { noteColor } from './membrane.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const CX = 300, CY = 300;
@@ -85,13 +87,18 @@ export function createRing(svg, tuning) {
     el(g, 'circle', { cx: x, cy: y, r: 24, fill: 'transparent' });
     return g;
   });
+  const pics = drawHands(svg);
 
+  // fingers: string index -> finger of the current guide. method: the last fingering method of the guide.
+  let fingers = new Map(), method = 'courante';
+  // A string sounds: its point flashes, and its finger on the hand picture flashes in the colour of its note.
   const flash = (i, cls, perfect = false) => {
-    const g = strEls[i];
+    const g = strEls[i], s = strings[i];
     g.classList.remove('lit', 'bad', 'perfect');
     void g.getBoundingClientRect(); // Restart the CSS animation.
     g.classList.add(cls);
     if (perfect) g.classList.add('perfect');
+    pics.play(s.hand, playedFinger(i, fingers, tuning, method), noteColor(s.name));
   };
 
   let lastKey = '';
@@ -99,12 +106,14 @@ export function createRing(svg, tuning) {
   // group: string indices of the next notes. targets: { left: [i], right: [i] },
   // the next strings of each hand (one marker on each of the first 3, the first marker filled).
   // strum: true when the group is a strum (the starts differ), false for a chord or one note.
-  // method: the fingering method (fingers.js). Each hand gets its fingers from its targets.
-  function guide(group, targets, strum = false, method = 'courante') {
-    const key = `${group}|${targets.left}|${targets.right}|${strum}|${method}`;
+  // method: the fingering method (fingers.js), else the last one. Each hand gets its fingers from its targets.
+  function guide(group, targets, strum = false, m = method) {
+    const key = `${group}|${targets.left}|${targets.right}|${strum}|${m}`;
     if (key === lastKey) return;
     lastKey = key;
-    const fingers = fingersFor([...targets.left, ...targets.right], tuning, method);
+    method = m;
+    const play = guideFingers(targets, tuning, method);
+    fingers = play.map;
 
     for (const i of next) strEls[i].classList.remove('next');
     next = group;
@@ -126,8 +135,9 @@ export function createRing(svg, tuning) {
     nextHand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'} · ${hands}`
       : `${hands} · ${FINGER_NAMES[fingers.get(group[0]) - 1]}`;
 
-    // A hand with no next string keeps its markers where they are.
+    // A hand with no next string keeps its markers where they are. Its picture shows no finger to play.
     for (const h of ['left', 'right']) {
+      pics.show(h, play[h]);
       const list = targets[h].slice(0, 3);
       if (list.length) place(h, list.map((i) => [strings[i], fingers.get(i)]));
     }

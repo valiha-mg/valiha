@@ -28,15 +28,23 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .settings h2, .tour-welcome h2, .calib h2, .tour-card h2 { font: 700 17px/1.25 var(--font-display); margin: 0; }
 .settings input:focus-visible, .settings select:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 2px; }
 
-/* Settings dialog: header, one scroll zone, footer */
-.settings { width: min(760px, calc(100vw - 24px)); max-height: min(640px, 90dvh); overflow: hidden; }
+/* Settings dialog: header with the tabs, body, footer. No scroll in a modal: the content goes in tabs that fit
+   at 360 x 740. overflow: auto on the body is only a fallback for a very short screen. */
+.settings { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: hidden; }
 .settings[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.settings > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.settings > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
 .set-body { overflow: auto; padding: 16px 20px; display: grid; gap: 20px; align-content: start; }
-@media (min-width: 720px) {
-  .set-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
-  .set-group:first-child { grid-row: span 2; }
+/* Tabs: the look of the segmented controls of the tuner (.tun-way). */
+.set-tabs { flex: 1 1 100%; display: flex; gap: 3px; margin-right: 8px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
+.set-tabs [role="tab"] {
+  flex: 1 1 0; min-height: 30px; padding: 2px 8px; border: 0; border-radius: 7px; background: none;
+  color: var(--muted); font: 600 13px/1.2 var(--font-text); cursor: pointer;
 }
+.set-tabs [role="tab"]:hover { color: var(--fg); }
+.set-tabs [aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 18%, transparent); }
+/* All panels take the same cell: the dialog has the height of the tallest tab and does not jump. */
+.set-panel { grid-area: 1 / 1; display: grid; gap: 20px; align-content: start; min-width: 0; }
+.set-panel[hidden] { display: grid !important; visibility: hidden; } /* Over [hidden] of style.css: it keeps its place. */
 .set-group { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .set-group .label { margin: 0; }
 .settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -95,7 +103,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 
 /* Dialog "Nouveau valiha" and "Renommer le valiha": short, no scroll */
 .instdlg { width: min(400px, calc(100vw - 24px)); }
-.instdlg .set-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.instdlg .set-body { gap: 16px; }
 .inst-new { display: grid; gap: 16px; }
 .instdlg > footer { justify-content: flex-end; }
 

@@ -17,7 +17,7 @@ import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.
 import { loadInstruments, saveInstruments, makeInstrument, copyName } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 import { openMic, micProblem, micPerf, attackSongTime } from './mic.js';
-import { createHearing } from './hear.js';
+import { createHearing, WEAK } from './hear.js';
 
 const BASE = '.';
 const TUNING = 'valiha-16';
@@ -58,8 +58,9 @@ const dayLabel = (date) => {
 let reference = null, tuning = null, ring, lanes, overview, keys;
 // membrane: the layer around the ring that a sounding string pushes out (membrane.js). None with reduced motion.
 // bump: string i sounds, strength 0 to 1, follow for a string heard on the microphone. Nothing with effects off.
+// The setting membraneGain multiplies the strength.
 let membrane = null;
-const bump = (i, strength, follow = false) => { if (settings.effects) membrane?.pluck(i, strength, follow); };
+const bump = (i, strength, follow = false) => { if (settings.effects) membrane?.pluck(i, Math.min(1, strength * settings.membraneGain), follow); };
 const TAP = 100 / 127; // Strength of an app note with the default velocity (listen mode, step).
 const codes = new Map(), keyLabel = new Map(); // keyLabel: string index -> printed computer key
 let instruments = loadInstruments(store); // { current, list, way }: the valihas of the learner.
@@ -91,6 +92,7 @@ function useSettings() {
   $('metro').setAttribute('aria-pressed', settings.metronome);
   app.classList.toggle('no-fx', !settings.effects);
   app.classList.toggle('no-hands', !settings.handGuide);
+  app.classList.toggle('no-handpics', !settings.handPictures);
 }
 function setSetting(key, value) {
   settings = { ...settings, [key]: value };
@@ -331,6 +333,27 @@ const on = (id, fn) => $(id).addEventListener('click', (e) => { if (!disabled(e.
 function restartAnim(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 const modalOpen = () => document.querySelector('dialog[open]') !== null;
 const helpOpen = () => { try { return $('keyhelp').matches(':popover-open'); } catch { return false; } };
+// Tabs of the help popover: a click, or Left, Right, Home and End on a tab (as in the settings dialog).
+const helpTabs = $('keyhelp').querySelector('[role="tablist"]');
+function helpTab(tab) {
+  for (const t of helpTabs.children) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on);
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !on;
+  }
+}
+helpTabs.addEventListener('click', (e) => { const t = e.target.closest('[role="tab"]'); if (t) helpTab(t); });
+helpTabs.addEventListener('keydown', (e) => {
+  const tabs = [...helpTabs.children], i = tabs.indexOf(document.activeElement);
+  const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+  if (i < 0 || j === undefined) return;
+  e.preventDefault();
+  e.stopPropagation(); // The arrows must not move the lesson behind the help.
+  const tab = tabs[(j + tabs.length) % tabs.length];
+  helpTab(tab);
+  tab.focus();
+});
 
 // One toast at a time. Problems stay 5 s. award: the combo icon.
 function toast(text, ms = 2800, award = false) {
@@ -1036,8 +1059,10 @@ function onSamples(block, first) {
     for (const d of levelDots) d.style.opacity = (0.15 + 0.85 * micLevel).toFixed(2);
   }
   membrane?.samples(block, sr); // Before the strings heard, so that a new bump measures this block.
-  if (!hearing) {
-    hearing = createHearing({ sampleRate: sr, pitches: tuning.strings.map((s) => s.pitch) });
+  // A new hearing when the setting membraneGain changes: it sets the level of the weak events.
+  if (hearing?.gain !== settings.membraneGain) {
+    hearing = createHearing({ sampleRate: sr, pitches: tuning.strings.map((s) => s.pitch), weak: WEAK / settings.membraneGain });
+    hearing.gain = settings.membraneGain;
     hearBase = first; // Times of hear.js count from this sample.
   }
   for (const e of hearing.push(block)) heard(e.string, e.strength, hearBase + Math.round(e.time * sr), e.weak);

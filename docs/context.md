@@ -69,3 +69,6 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | guided tour | visite guidée | Five cards on the first run that show the main controls. |
 | latency offset | décalage de latence | Time in ms between a press and the sound, removed from each press when wait mode is off. |
 | latency calibration | calibration de la latence | The learner taps on clicks; the median delay gives the latency offset. Button "Calibrer". |
+| membrane | membrane | The layer around the ring that each sounding string pushes out, in the colour of its note (`membrane.js`). Setting "Sensibilité de la membrane". |
+| note colour | couleur de la note | One of 7 rainbow colours for each note name, placed along the circle of fifths (do red, sol orange, ré yellow, la green, mi blue, si indigo, fa violet). |
+| hand pictures | illustration des mains | The two drawn hands in the bottom corners of the ring: the fingers to play, then the finger that plays (`hands.js`). |

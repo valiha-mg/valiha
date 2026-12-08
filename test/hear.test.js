@@ -185,6 +185,20 @@ test('reset forgets the onset in progress; the time goes on', () => {
   assert.ok(same(events, [{ string: 9, time: 1 }]), show(events));
 });
 
+// String 8 at -25 dB in free play is under the levels of a note (a weak event). The option weak raises the level
+// of the weak events (the setting "Sensibilité de la membrane" lowers it).
+test('a soft pluck gives a weak event, and none with the option weak at 1000', () => {
+  const sr = 48000, signal = mix({ sr, seconds: 1, notes: [{ pitch: STD[8], time: 0.5, db: -25 }] });
+  const events = (opts) => {
+    const h = createHearing({ sampleRate: sr, pitches: STD, ...opts }), out = [];
+    for (let k = 0; k < signal.length; k += 128) out.push(...h.push(signal.subarray(k, k + 128)));
+    return out;
+  };
+  const soft = events({});
+  assert.ok(soft.length === 1 && soft[0].string === 8 && soft[0].weak === true, show(soft));
+  assert.deepEqual(events({ weak: 1000 }), []);
+});
+
 test('speed: less than 2 ms of computation for each hop of 512 samples', (t) => {
   const sr = 48000, notes = [...Array(20).keys()].map((k) => ({ pitch: STD[k % 16], time: 0.2 + 0.25 * k }));
   const signal = mix({ sr, seconds: 5.5, notes });
