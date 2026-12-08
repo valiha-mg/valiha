@@ -3,7 +3,7 @@
 // 2. At each onset, the rise of the amplitude between a frame just before the attack and a frame just after it.
 // 3. From the lowest string up: the salience of a string is the weighted rise at its harmonics 1 to 4.
 //    A heard string explains a part of its harmonics, so that a higher string on them (octave, twelfth)
-//    must rise more than that part.
+//    must rise more than that part, at more than one of its harmonics.
 // 4. A heard string is reported over the level of its kind (expected or not) and near the best string of the onset.
 // 5. A string found at two near onsets (a fast strum) is kept at the onset where it rises most.
 // Levels are amplitudes of a sine: 1 is full scale.
@@ -23,6 +23,7 @@ const RISE = 0.017; // Seconds. The rise compares the frames centred this far be
 const SPREAD = 0.2; // A heard string has this part of its salience out of the harmonics of any one higher string.
                     // Else its rise can come from that higher string alone (an octave, a fifth, a twelfth).
 const SMOOTH = 3; // A heard string explains, at its harmonic m, up to SMOOTH times the largest of its harmonics m - 2 to m + 2.
+                  // A higher string that is not expected keeps there at most SMOOTH times its own largest part at m - 2 to m + 2.
 const SMOOTH_EXPECTED = 0.3; // The same, when the higher string is expected: it needs less evidence.
 const RELATIVE = 0.35; // A reported string has at least this part of the largest salience of the onset.
 const EXPECTED = 0.002; // Lowest level of an expected string (about -54 dB).
@@ -110,11 +111,21 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
     for (const i of order) {
       const f = freqs[i], smooth = expected.has(i) ? SMOOTH_EXPECTED : SMOOTH;
       const raw = [0], own = [0]; // raw[m]: rise at harmonic m. own[m]: the part that no lower heard string explains.
+      const shared = []; // Harmonics on a harmonic of a lower heard string.
       for (let m = 1; m * f <= top; m++) {
         raw.push(peak(m * f));
-        own.push(Math.max(0, raw[m] - explained.reduce((s, [fe, e, n]) => (near(fe, m * f) ? s + Math.min(e, smooth * n) : s), 0)));
+        const e = explained.reduce((s, [fe, r, n]) => (near(fe, m * f) ? s + Math.min(r, smooth * n) : s), 0);
+        own.push(Math.max(0, raw[m] - e));
+        if (e > 0) shared.push(m);
       }
       raw.push(0, 0);
+      own.push(0, 0);
+      // A lower string with one very strong harmonic leaves a part of it unexplained. A string that is not expected
+      // keeps, at a shared harmonic, at most SMOOTH times the largest own part of its harmonics m - 2 to m + 2.
+      if (!expected.has(i)) {
+        const cap = shared.map((m) => SMOOTH * Math.max(own[m - 2] ?? 0, own[m - 1], own[m + 1], own[m + 2]));
+        shared.forEach((m, j) => { own[m] = Math.min(own[m], cap[j]); });
+      }
       const level = Math.hypot(...raw); // Amplitude of the whole rise at the harmonics of the string.
       const salience = WEIGHTS.reduce((s, w, j) => s + w * own[j + 1], 0);
       const outside = (mask) => WEIGHTS.reduce((s, w, j) => (mask & (1 << j) ? s : s + w * own[j + 1]), 0);

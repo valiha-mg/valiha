@@ -57,12 +57,30 @@ Done:
 3. Learner tuning: own pitch of each string with cents, guided microphone
    tuner, lessons keep their strings. Contract: `docs/learner-app.md`.
 
+## Feedback of Donovan, 2026-12-09
+
+Done:
+
+1. Tuner screen "Accorder" instead of the dialog: header button, two ways
+   ("L'appli suit mon valiha", "J'accorde mon valiha"), needle, string
+   chips, the app sound stays on with the microphone, a wrong string is
+   rejected.
+2. Several valihas of the learner, 8 to 24 strings, quick switch. Lessons
+   fit to the strings of the valiha (`fitNotes`).
+3. Play on the microphone (`hear.js`): wait mode and play in time, free
+   try on the ring, settings "Sensibilité" and "Décalage du micro",
+   diagnostic WAV with `?debug`. Lesson 1 played through a fake microphone
+   in Chrome: 16 of 16, no wrong note.
+
 Open:
 
-1. Microphone input while playing a lesson (string recognition). Proposal
-   in `valiha-docs/rapports/micro-idees-2026-12-08.md`.
-2. Test the microphone tuner on a real valiha: level threshold (RMS 0.003)
-   and stability (200 ms at 10 cents).
+1. Test on a real valiha (one instrument is enough): the tuner, then lesson
+   1 and lesson 8 on the microphone. Send a WAV made with `?debug` when a
+   string is missed or added: it becomes a test of `hear.js`.
+2. Chords of an octave or a twelfth that the lesson does not expect: the
+   high string is not reported (by design, to avoid false notes).
+3. Play in time on the microphone: the timing is not measured on a real
+   device. Tune "Décalage du micro" if the notes come late.
 
 Bugs found, not fixed (outside the scope of the feedback):
 

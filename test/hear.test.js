@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHearing } from '../app/src/hear.js';
-import { mix, SOUNDS } from './synth.js';
+import { mix, SOUNDS, ksFracNote } from './synth.js';
 
 // Pitches of the standard tuning valiha-16, in string order.
 const STD = [55, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84];
@@ -22,10 +22,10 @@ const same = (events, notes) => events.length === notes.length
   && notes.every((n, j) => events[j].string === n.string && Math.abs(events[j].time - n.time) <= TIME);
 const show = (events) => events.map((e) => `${e.string}@${e.time.toFixed(3)}`).join(' ') || 'none';
 
-// Runs check(sr, name, sound) for each sample rate and each sound. check returns [passed, total, failures].
-function each(t, check) {
+// Runs check(sr, sound) for each sample rate and each sound. check returns [passed, total, failures].
+function each(t, check, sounds = SOUNDS) {
   for (const sr of RATES) {
-    for (const [name, sound] of Object.entries(SOUNDS)) {
+    for (const [name, sound] of Object.entries(sounds)) {
       const [ok, total, bad] = check(sr, sound);
       t.diagnostic(`${sr} Hz, ${name}: ${ok}/${total}`);
       assert.equal(ok, total, `${sr} Hz, ${name}: ${bad.join(' | ')}`);
@@ -42,6 +42,53 @@ test('each string alone: the right string and no other', (t) => {
     }
     return [16 - bad.length, 16, bad];
   });
+});
+
+// The third sound has strong high harmonics. With seed 59 at 48 kHz, mi 4 has a very strong harmonic 3 (si 5).
+test('each string alone with the third sound: the right string and no other', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    for (let i = 0; i < 16; i++) {
+      const e = hear(sr, mix({ sr, seconds: 1, notes: [{ pitch: STD[i], time: 0.5 }], sound, seed: 56 + i }));
+      if (!same(e, [{ string: i, time: 0.5 }])) bad.push(`string ${i}: ${show(e)}`);
+    }
+    return [16 - bad.length, 16, bad];
+  }, { ksFrac: ksFracNote });
+});
+
+// The twelfths of the standard tuning: sol 3 + ré 5, do 4 + sol 5, ré 4 + la 5, mi 4 + si 5, fa 4 + do 6.
+// Harmonic 3 of the low string is the fundamental of the high string.
+const TWELFTHS = [[0, 9], [1, 12], [2, 13], [3, 14], [4, 15]];
+const ALL = { ...SOUNDS, ksFrac: ksFracNote };
+
+test('the low string of a twelfth alone: no high string', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    for (const seed of [56, 156, 256]) {
+      for (const [a] of TWELFTHS) {
+        const e = hear(sr, mix({ sr, seconds: 1, notes: [{ pitch: STD[a], time: 0.5 }], sound, seed: seed + a }));
+        if (!same(e, [{ string: a, time: 0.5 }])) bad.push(`string ${a}, seed ${seed + a}: ${show(e)}`);
+      }
+    }
+    return [15 - bad.length, 15, bad];
+  }, ALL);
+});
+
+test('a twelfth played together and expected: both strings in 80 % of the cases or more', (t) => {
+  for (const sr of RATES) {
+    for (const [name, sound] of Object.entries(ALL)) {
+      const bad = [];
+      for (const seed of [1600, 2600, 3600]) {
+        for (const [a, b] of TWELFTHS) {
+          const notes = [a, b].map((s) => ({ pitch: STD[s], time: 0.5 }));
+          const got = new Set(hear(sr, mix({ sr, seconds: 1, notes, sound, seed: seed + a }), { expect: [a, b] }).map((e) => e.string));
+          if (!got.has(a) || !got.has(b) || got.size !== 2) bad.push(`${a}+${b}, seed ${seed + a}: ${[...got]}`);
+        }
+      }
+      t.diagnostic(`${sr} Hz, ${name}: ${15 - bad.length}/15`);
+      assert.ok(15 - bad.length >= 12, `${sr} Hz, ${name}: ${bad.join(' | ')}`);
+    }
+  }
 });
 
 test('octaves one after the other: sol 3, sol 4, sol 5 and do 4, do 5, do 6', (t) => {

@@ -396,10 +396,10 @@ Pure. Pitch detection for the microphone of the tuner screen.
   tuner gives the 4096 samples of `mic.read`). Cumulative mean normalized
   difference, threshold 0.15, parabolic interpolation, range 150 to
   1400 Hz. Returns `{ freq, clarity }` (clarity 0 to 1), or `null` for
-  silence (RMS under 0.01) or no clear period.
+  silence (RMS under 0.003) or no clear period.
 - `nearestOctave(p, ref)`: the pitch `p`, `p - 12` or `p + 12` that is
   nearest to `ref`. The microphone often hears an octave too high or too low.
-- `createStable(ms = 250, tol = 0.1)` returns `{ push(pitch, time) }`.
+- `createStable(ms = 200, tol = 0.1)` returns `{ push(pitch, time) }`.
   `push` returns the mean pitch when all pitches stay within `tol`
   semitones of the first one for `ms` milliseconds, else `null`.
   `push(null)` starts again.
@@ -530,16 +530,20 @@ h.reset()
   window (1024 samples) over a moving median plus a margin; at each onset,
   the rise of the amplitude at harmonics 1 to 4 of each string between a
   frame 17 ms before and a frame 17 ms after the attack; from the lowest
-  string up, a heard string explains a part of its harmonics (octave guard);
+  string up, a heard string explains a part of all its harmonics in the band
+  (octave guard); at a harmonic of a lower heard string, a string that is not
+  expected keeps at most `SMOOTH` times its own part at its harmonics m - 2
+  to m + 2 (twelfth guard: one very strong harmonic 3 of mi 4 is not a si 5);
   a string found at two onsets less than 60 ms apart is kept once.
 - Main constants (each one is commented in the file): `TOLERANCE` 30 cents,
   `FLUX_MARGIN` 0.15, `MIN_GAP` 0.04 s, `HOLD` 0.06 s, `RISE` 0.017 s,
   `SPREAD` 0.2, `SMOOTH` 3, `SMOOTH_EXPECTED` 0.3, `RELATIVE` 0.35,
   `EXPECTED` 0.002 (-54 dB), `UNEXPECTED` 0.02 (-34 dB), `NOISE` 20,
   `LOUD` 0.1 (-20 dB).
-- Limits (tests of lot E1, two synthetic sounds only):
-  - An octave chord that is not expected (sol 3 + sol 4) loses the high
-    string almost always (2/80). Expected, it is found (72/80).
+- Limits (tests of lots E1 and G, three synthetic sounds only):
+  - A chord of an octave or a twelfth that is not expected (sol 3 + sol 4,
+    mi 4 + si 5) loses the high string (octave 0/80, twelfth 0/90).
+    Expected, it is found (octave 72/80, twelfth 90/90).
   - The levels suppose a normal pluck near -23 dB RMS. A quiet microphone
     needs a higher "Sensibilité".
   - `reset()` does not remove an attack that comes after the call: the app
@@ -950,7 +954,7 @@ ends the mode, and the ring goes back to its normal role.
   starts at once.
 - Two ways, in a segmented control at the top, saved as `way`:
   - "L'appli suit mon valiha" (`follow`, default): a pitch that stays
-    within 10 cents for 250 ms (`createStable`) becomes the pitch of the
+    within 10 cents for 200 ms (`createStable`) becomes the pitch of the
     current string. The status shows "Corde 3 réglée : ré 4 −18 cents".
     After 700 ms the next string is current. A pitch within half a tone of
     the string just recorded is that string, still ringing: it is ignored.

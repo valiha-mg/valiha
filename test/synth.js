@@ -1,4 +1,4 @@
-// Test sounds for the hearing engine: two different plucked strings, white noise, and a mixer.
+// Test sounds for the hearing engine: three different plucked strings, white noise, and a mixer.
 import { pluckSamples, playbackRate } from '../app/src/audio.js';
 
 const hz = (p) => 440 * 2 ** ((p - 69) / 12);
@@ -30,6 +30,20 @@ export function partialNote(pitch, sr, length, rnd) {
     for (let k = 0; k < length; k++, g *= decay) out[k] += g * Math.sin(w * k + phase) * Math.min(1, k / (0.002 * sr)); // 2 ms attack.
   }
   return out;
+}
+
+// A third string sound: Karplus-Strong with a fractional delay line (linear interpolation), so that the pitch is exact.
+// Its excitation is low-pass noise: its high harmonics are strong, and one harmonic can be much stronger than its neighbours.
+export function ksFracNote(pitch, sr, length, rnd) {
+  const N = sr / hz(pitch) - 0.5, n0 = Math.floor(N), frac = N - n0, d = new Float32Array(Math.max(length, n0 + 2));
+  let prev = 0;
+  for (let i = 0; i <= n0 + 1; i++) { prev = 0.6 * prev + 0.4 * (rnd() * 2 - 1); d[i] = prev; }
+  for (let i = n0 + 2; i < length; i++) {
+    const a = d[i - n0] * (1 - frac) + d[i - n0 - 1] * frac;
+    const b = d[i - n0 - 1] * (1 - frac) + d[i - n0 - 2] * frac;
+    d[i] = 0.498 * (a + b);
+  }
+  return d.subarray(0, length);
 }
 
 export const SOUNDS = { ks: ksNote, partials: partialNote };
