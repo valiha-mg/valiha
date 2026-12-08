@@ -13,7 +13,7 @@ export const TICK = 1 / 480; // Beat resolution of song.mid. Free placement roun
 export const GRIDS = [1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 3, 1 / 6, 1 / 12];
 export const TOOLS = ['select', 'pencil', 'strum'];
 export const STRUM_MS = [20, 40, 60, 90];
-export const STRUM_GAP = 0.25; // Notes that start less than this many beats after the first note of a group are one chord.
+export const STRUM_GAP = 0.25; // A note that starts less than this many beats after the previous note of a group joins the group.
 
 // Removes float noise (0.1 + 0.2), so that beats compare and export cleanly.
 export const clean = (x) => Math.round(x * 1e6) / 1e6;
@@ -165,7 +165,7 @@ export function strum(ids, direction, spread, tuning) {
     const groups = [];
     for (const n of d.notes.filter((x) => set.has(x.id)).sort((a, b) => a.beat - b.beat)) {
       const g = groups.at(-1);
-      if (g && n.beat - g[0].beat < STRUM_GAP) g.push(n); else groups.push([n]);
+      if (g && n.beat - g.at(-1).beat < STRUM_GAP) g.push(n); else groups.push([n]);
     }
     for (const g of groups) {
       if (g.length < 2) continue;

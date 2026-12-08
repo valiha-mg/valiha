@@ -74,7 +74,7 @@ placement gives no float noise.
 ### Strum
 
 `strum` sorts the chosen notes by start. A note joins the current group when
-it starts less than 0.25 beat (`STRUM_GAP`) after the first note of the
+it starts less than 0.25 beat (`STRUM_GAP`) after the previous note of the
 group. In each group of 2 notes or more, the notes go in pitch order
 (`pitchOrder`): from the lowest string for `'up'` ("vers l'aigu"), from the
 highest string for `'down'` ("vers le grave"). The k-th note starts at

@@ -126,23 +126,31 @@ test('quantize: start and length to the grid, one grid step at least, one undo s
   assert.equal(h.draft, d);
 });
 
-test('strum: groups at 0.25 beat, pitch order up or down, the end stays', () => {
-  // Strings in pitch order: 1 C4 < 3 E4 < 5 G4. Notes 1 to 3 are one group; note 4 starts 0.3 beat after it.
+test('strum: a note within 0.25 beat of the previous one joins the group, pitch order up or down, the end stays', () => {
+  // Strings in pitch order: 1 C4 < 3 E4 < 5 G4. Notes 1 to 3 are one group; note 4 starts 0.4 beat after note 3.
   const d = { ...draft(), notes: [
     { id: 1, string: 5, beat: 2, length: 1 },
     { id: 2, string: 1, beat: 2, length: 1 },
     { id: 3, string: 3, beat: 2.1, length: 1 },
-    { id: 4, string: 2, beat: 2.3, length: 1 },
+    { id: 4, string: 2, beat: 2.5, length: 1 },
   ] };
   const ids = [1, 2, 3, 4], at = (x) => x.notes.map((n) => [n.id, n.beat, n.length]);
   const up = strum(ids, 'up', 0.1, tuning).apply(d);
-  assert.deepEqual(at(up), [[1, 2.2, 0.8], [2, 2, 1], [3, 2.1, 1], [4, 2.3, 1]]);
+  assert.deepEqual(at(up), [[1, 2.2, 0.8], [2, 2, 1], [3, 2.1, 1], [4, 2.5, 1]]);
   const down = strum(ids, 'down', 0.1, tuning).apply(d);
-  assert.deepEqual(at(down), [[1, 2, 1], [2, 2.2, 0.8], [3, 2.1, 1], [4, 2.3, 1]]);
+  assert.deepEqual(at(down), [[1, 2, 1], [2, 2.2, 0.8], [3, 2.1, 1], [4, 2.5, 1]]);
   assert.equal(strum(ids, 'up', 0.1, tuning).label, 'gratter 4 notes');
   // Strum again: the group starts at its smallest beat.
   assert.deepEqual(strum(ids, 'up', 0.1, tuning).apply(down), up);
   assert.equal(strum(ids, 'up', 0.1, tuning).apply(up), up);
+});
+
+test('strum: a long strum (7 strings, 0.29 beat) stays one group when strummed again', () => {
+  const notes = [0, 1, 2, 3, 4, 5, 6].map((s, k) => ({ id: k + 1, string: s, beat: 4 + k * 0.048, length: 0.5 }));
+  const d = { ...draft(), notes }, ids = notes.map((n) => n.id);
+  const down = strum(ids, 'down', 0.048, tuning).apply(d);
+  assert.equal(Math.min(...down.notes.map((n) => n.beat)), 4);
+  assert.equal(down.notes.find((n) => n.string === 6).beat, 4); // The highest string starts the strum down.
 });
 
 test('strum keeps 1/16 beat at least and leaves single notes as they are', () => {
