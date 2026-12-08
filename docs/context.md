@@ -17,6 +17,11 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | tune | j'accorde mon valiha | Way of the tuner screen: a classic tuner, the learner tunes the valiha to the pitch of the string in the app. Nothing is saved. `way: 'tune'`. |
 | reference note | note de référence (réf.) | The note of a string in the standard strings. The lessons are written for `valiha-16` and map to the strings by their string number. The tuner shows "réf." when the pitch of a string is not the standard one. |
 | hand | main | `left` or `right`. Neighbour notes alternate between the hands. |
+| neighbour strings | cordes voisines | Two strings of the same hand that follow in pitch order. Example in `valiha-16`: ré 4 and fa 4, left hand. |
+| fingering | doigté | The finger of each string in the ring guide (`fingers.js`): pouce (P), index (I), majeur (M), annulaire (A), auriculaire (Au). |
+| fingering method | méthode de doigté | The rule that gives the fingering. Setting `fingering`, "Doigté": `courante` ("Méthode courante", default) or `trois` ("Trois doigts": pouce, index, majeur; the index on the last 2 strings of each hand). |
+| top zone | zone haute | The strings below si 4 (`midi < 71`). Low strings, at the top of the ring. The method `courante` plays them with the thumb. |
+| bottom zone | zone basse | The strings from si 4 (`midi >= 71`). The method `courante` gives index, majeur, annulaire, auriculaire in pitch order, then auriculaire. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
 | lanes view | cordes déroulées | The tube opened flat, one column per string, notes fall to the bridges. |

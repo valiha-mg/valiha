@@ -4,6 +4,8 @@
   --fg: #1c1a15; --muted: #55544a;
   --bamboo: #8f650e; --tube: #d8ba72; --tube-deep: #a8843a; --hollow: #efe4c6;
   --left: #0e7a64; --right: #b03a1f; --on-accent: #fbfaf4;
+  --note-do: oklch(0.60 0.21 27); --note-sol: oklch(0.70 0.18 55); --note-re: oklch(0.80 0.16 95); --note-la: oklch(0.64 0.17 150);
+  --note-mi: oklch(0.60 0.15 245); --note-si: oklch(0.50 0.18 280); --note-fa: oklch(0.58 0.20 320);
   --modeline: #d1d6c2;
   --font-display: "Unbounded", "Trebuchet MS", sans-serif;
   --font-text: "Figtree", system-ui, sans-serif;
@@ -15,6 +17,8 @@
     --fg: #f1e7d8; --muted: #b2a28e;
     --bamboo: #dcb45e; --tube: #7c5d28; --tube-deep: #4e3a17; --hollow: #100c0a;
     --left: #4fc1a1; --right: #ec7152; --on-accent: #14100d;
+    --note-do: oklch(0.70 0.19 27); --note-sol: oklch(0.77 0.16 55); --note-re: oklch(0.86 0.15 95); --note-la: oklch(0.74 0.16 150);
+    --note-mi: oklch(0.70 0.14 245); --note-si: oklch(0.64 0.16 280); --note-fa: oklch(0.68 0.18 320);
     --modeline: #271e18; color-scheme: dark;
   }
 }
@@ -23,6 +27,8 @@
   --fg: #f1e7d8; --muted: #b2a28e;
   --bamboo: #dcb45e; --tube: #7c5d28; --tube-deep: #4e3a17; --hollow: #100c0a;
   --left: #4fc1a1; --right: #ec7152; --on-accent: #14100d;
+  --note-do: oklch(0.70 0.19 27); --note-sol: oklch(0.77 0.16 55); --note-re: oklch(0.86 0.15 95); --note-la: oklch(0.74 0.16 150);
+  --note-mi: oklch(0.70 0.14 245); --note-si: oklch(0.64 0.16 280); --note-fa: oklch(0.68 0.18 320);
   --modeline: #271e18; color-scheme: dark;
 }
 
@@ -140,6 +146,11 @@ a.ibtn { text-decoration: none; }
 @keyframes bad { 0%, 40% { fill: var(--muted); } }
 /* Tuner screen: the current string has a still ring. */
 .str.cur .ring { opacity: 1; transform: scale(1.7); }
+/* Membrane (membrane.js): the layer that a sounding string pushes out, in the colour of its note. */
+.membrane { pointer-events: none; }
+.membrane .base { fill: none; stroke: var(--tube-deep); stroke-width: 1.5; opacity: .4; }
+.membrane path:not(.base) { fill-opacity: .45; stroke-width: 1.5; stroke-linejoin: round; }
+.no-fx .membrane, .app[data-mode="tune"] .membrane { display: none; }
 .rot { transform-box: view-box; transform-origin: 300px 300px; transition: transform .32s cubic-bezier(.3,.7,.3,1); }
 
 /* Lanes. On the tuner screen the tuner panel (settings.css) takes their place and the overview is inactive. */

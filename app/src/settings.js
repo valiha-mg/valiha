@@ -3,12 +3,13 @@ import { startTour } from './tour.js';
 import { runCalibration } from './calibrate.js';
 import { createAudio } from './audio.js';
 import { changedStrings } from './tuning.js';
+import { FINGERINGS } from './fingers.js';
 
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true,
-  latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0,
+  latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -29,6 +30,7 @@ const RULES = {
   trainer: bool,
   micGain: num(0.5, 4),
   micLatencyMs: num(-200, 300, true),
+  fingering: oneOf(...FINGERINGS),
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain']; // Shown in % in the dialog.
 
@@ -76,6 +78,8 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <fieldset><legend>Thème</legend><div class="set-choices">${radios('theme', [['system', 'Système'], ['light', 'Clair'], ['dark', 'Sombre']])}</div></fieldset>
     <fieldset><legend>Texte sur les notes</legend><div class="set-choices">${radios('labels', [['solfege', 'Nom de la note'], ['keys', 'Touche du clavier'], ['hand', 'Main (G ou D)'], ['none', 'Aucun']])}</div></fieldset>
     <fieldset><legend>Couleurs des mains</legend><div class="set-choices">${radios('hands', [['default', 'Vert et rouge', dots('default')], ['bleu-orange', 'Bleu et orange', dots('bleu-orange')]])}</div></fieldset>
+    <fieldset aria-describedby="set-fingering-help"><legend>Doigté</legend><div class="set-choices">${radios('fingering', [['courante', 'Méthode courante'], ['trois', 'Trois doigts']])}</div>
+      <p class="set-help" id="set-fingering-help">Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.</p></fieldset>
     <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">Effets à l'impact</label>
       <p class="set-help" data-motion hidden>Inactifs si votre système réduit les animations.</p></div>
   </section>

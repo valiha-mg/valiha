@@ -1,4 +1,6 @@
 // Ring view: the cross-section of the tube in SVG, one point per string, the hands and the guide.
+import { fingersFor, FINGER_NAMES, FINGER_LETTERS } from './fingers.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const CX = 300, CY = 300;
 const HAND = { left: 'Main gauche', right: 'Main droite' };
@@ -19,7 +21,7 @@ function el(parent, tag, attrs) {
 export function createRing(svg, tuning) {
   svg.replaceChildren();
   const strings = tuning.strings;
-  // Strings of each hand in pitch order, for the thumb position.
+  // Strings of each hand in pitch order, for the start position.
   const byHand = {
     left: strings.filter((s) => s.hand === 'left').sort((a, b) => a.midi - b.midi),
     right: strings.filter((s) => s.hand === 'right').sort((a, b) => a.midi - b.midi),
@@ -43,23 +45,22 @@ export function createRing(svg, tuning) {
   const nextName = el(svg, 'text', { x: CX, y: 318, 'text-anchor': 'middle', 'font-family': 'var(--font-display)', 'font-weight': 700 });
   const nextHand = el(svg, 'text', { x: CX, y: 344, 'text-anchor': 'middle', 'font-size': 13, fill: 'var(--muted)', 'font-family': 'var(--font-text)' });
 
-  // Hands: an arc for the palm, index and thumb on the strings.
+  // Hands: an arc for the palm, and up to 3 finger markers on the strings, each with the letter of its finger.
   const hands = {};
   for (const h of ['left', 'right']) {
     const col = handColor(h);
     const palm = el(svg, 'g', { class: 'rot' });
     const [x0, y0] = pt(256, -30), [x1, y1] = pt(256, 30);
     el(palm, 'path', { d: `M${x0},${y0} A256,256 0 0 1 ${x1},${y1}`, fill: 'none', stroke: col, 'stroke-width': 30, 'stroke-linecap': 'round', opacity: 0.16 });
-    const finger = (label, rad) => {
-      const index = label === 'I';
+    const marker = () => {
       const g = el(svg, 'g', { class: 'rot' });
-      el(g, 'circle', { cx: CX, cy: CY - 250, r: rad, fill: index ? col : 'var(--surface)', stroke: col, 'stroke-width': 3 });
+      const c = el(g, 'circle', { cx: CX, cy: CY - 250, stroke: col, 'stroke-width': 3 });
       const t = el(g, 'g', { class: 'rot' });
       t.style.transformOrigin = `${CX}px ${CY - 250}px`;
-      el(t, 'text', { x: CX, y: CY - 245.5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: index ? 'var(--on-accent)' : col, 'font-family': 'var(--font-text)' }).textContent = label;
-      return { g, t };
+      const label = el(t, 'text', { x: CX, 'text-anchor': 'middle', 'font-weight': 700, 'font-family': 'var(--font-text)' });
+      return { g, t, c, label };
     };
-    hands[h] = { palm, index: finger('I', 13), thumb: finger('P', 11) };
+    hands[h] = { col, palm, markers: [marker(), marker(), marker()] };
   }
   const rot = (f, a) => { f.g.style.transform = `rotate(${a}deg)`; f.t.style.transform = `rotate(${-a}deg)`; };
 
@@ -96,12 +97,14 @@ export function createRing(svg, tuning) {
   let lastKey = '';
   let next = [];
   // group: string indices of the next notes. targets: { left: [i], right: [i] },
-  // the next strings of each hand (index finger on the first, thumb on the second if any).
+  // the next strings of each hand (one marker on each of the first 3, the first marker filled).
   // strum: true when the group is a strum (the starts differ), false for a chord or one note.
-  function guide(group, targets, strum = false) {
-    const key = `${group}|${targets.left}|${targets.right}|${strum}`;
+  // method: the fingering method (fingers.js). Each hand gets its fingers from its targets.
+  function guide(group, targets, strum = false, method = 'courante') {
+    const key = `${group}|${targets.left}|${targets.right}|${strum}|${method}`;
     if (key === lastKey) return;
     lastKey = key;
+    const fingers = fingersFor([...targets.left, ...targets.right], tuning, method);
 
     for (const i of next) strEls[i].classList.remove('next');
     next = group;
@@ -121,26 +124,38 @@ export function createRing(svg, tuning) {
     nextLabel.textContent = gs.length ? 'CORDE SUIVANTE' : '';
     const hands = sameHand ? HAND[gs[0].hand] : 'Deux mains';
     nextHand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'} · ${hands}`
-      : `${hands} · index`;
+      : `${hands} · ${FINGER_NAMES[fingers.get(group[0]) - 1]}`;
 
+    // A hand with no next string keeps its markers where they are.
     for (const h of ['left', 'right']) {
-      const [first, second] = targets[h];
-      if (first !== undefined) place(h, strings[first], second === undefined ? null : strings[second]);
+      const list = targets[h].slice(0, 3);
+      if (list.length) place(h, list.map((i) => [strings[i], fingers.get(i)]));
     }
   }
 
-  // Index finger on string s, thumb on string t, or else on the neighbour string of the same hand
-  // (one step lower in pitch, or higher at the low end).
-  function place(h, s, t) {
-    const list = byHand[h], k = list.indexOf(s);
-    const thumb = t ?? list[k - 1] ?? list[k + 1] ?? s;
-    const a = handAngle(s), b = handAngle(thumb);
-    rot(hands[h].index, a);
-    rot(hands[h].thumb, b);
-    hands[h].palm.style.transform = `rotate(${(a + b) / 2}deg)`;
+  // Markers of hand h: one per [string, finger], the first filled with the hand colour. The palm goes between them.
+  function place(h, list) {
+    const { col, palm, markers } = hands[h];
+    const angles = list.map(([s]) => handAngle(s));
+    markers.forEach((m, k) => {
+      m.g.style.display = k < list.length ? '' : 'none';
+      if (k >= list.length) return;
+      const letter = FINGER_LETTERS[list[k][1] - 1], size = letter.length > 1 ? 10 : 12, first = k === 0;
+      m.c.setAttribute('r', first ? 13 : 11);
+      m.c.setAttribute('fill', first ? col : 'var(--surface)');
+      m.label.setAttribute('font-size', size);
+      m.label.setAttribute('y', CY - 250 + size * 0.375); // Centres the letter on the marker.
+      m.label.setAttribute('fill', first ? 'var(--on-accent)' : col);
+      m.label.textContent = letter;
+      rot(m, angles[k]);
+    });
+    palm.style.transform = `rotate(${(Math.min(...angles) + Math.max(...angles)) / 2}deg)`;
   }
   // Start position: each hand on its lowest string, so that the first move is short.
-  for (const h of ['left', 'right']) if (byHand[h].length) place(h, byHand[h][0], null);
+  for (const h of ['left', 'right']) {
+    const s = byHand[h][0];
+    if (s) place(h, [[s, fingersFor([s.index], tuning).get(s.index)]]);
+  }
 
   // The tuner screen: string i is the current string (-1: none).
   const mark = (i) => strEls.forEach((g, k) => g.classList.toggle('cur', k === i));

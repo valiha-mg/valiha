@@ -9,6 +9,7 @@ import {
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
+import { createMembrane } from './membrane.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createAudio } from './audio.js';
 import { buildInstrument } from './tuning.js';
@@ -55,6 +56,11 @@ const dayLabel = (date) => {
 // reference: the tuning valiha-16 of the lessons. tuning: the valiha of the learner (buildInstrument), one object
 // for the whole page, so that the MIDI input keeps it. codes: computer key -> string index, filled by setKeys.
 let reference = null, tuning = null, ring, lanes, overview, keys;
+// membrane: the layer around the ring that a sounding string pushes out (membrane.js). None with reduced motion.
+// bump: string i sounds, strength 0 to 1, follow for a string heard on the microphone. Nothing with effects off.
+let membrane = null;
+const bump = (i, strength, follow = false) => { if (settings.effects) membrane?.pluck(i, strength, follow); };
+const TAP = 100 / 127; // Strength of an app note with the default velocity (listen mode, step).
 const codes = new Map(), keyLabel = new Map(); // keyLabel: string index -> printed computer key
 let instruments = loadInstruments(store); // { current, list, way }: the valihas of the learner.
 // raw: the lesson read with the reference tuning. lesson: the same lesson with its notes on the valiha of the learner.
@@ -145,6 +151,7 @@ function applyInstrument(announce) {
   tuning = Object.assign(tuning ?? {}, buildInstrument(currentInst()));
   hearing = null; // The microphone hears the new strings from the next block.
   ring = createRing($('ring'), tuning);
+  membrane = reduce ? null : createMembrane($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
   overview = createOverview($('map'), tuning, C);
   setKeys();
@@ -449,7 +456,7 @@ function onHit({ note, grade }) {
 // sound, and at has its own latency (micLatencyMs) out already.
 function press(i, velocity = 100, at = null) {
   if (tuneOn()) { pickString(i); return; } // The tuner: the string becomes current and plays, no scoring.
-  if (at === null) audio.pluck(tuning.strings[i].pitch, velocity);
+  if (at === null) { audio.pluck(tuning.strings[i].pitch, velocity); bump(i, velocity / 127); }
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
   const lag = scoring && !wait && at === null ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
@@ -691,7 +698,7 @@ function advance(dt) {
     const seen = t - (audio.latency * bpm) / lesson.bpm;
     for (; listenLit < notes.length && notes[listenLit].time <= seen; listenLit++) {
       const n = notes[listenLit];
-      if (n.time >= range.start && n.time < range.end) { ring.light(n.string); lanes.light(n.string); }
+      if (n.time >= range.start && n.time < range.end) { ring.light(n.string); lanes.light(n.string); bump(n.string, TAP); }
     }
   }
   // Metronome on each beat, accent on the first beat of the bar.
@@ -714,12 +721,13 @@ function updateGuide(at) {
     ? n.time >= at
     : n.time >= at - WINDOWS.good && scorer.grade(n.id) === null));
   const group = firstGroup(pending);
+  // The next strings of each hand: its strings in the group, or else its next note and the notes of its chord.
   const targets = {};
   for (const h of ['left', 'right']) {
-    const mine = pending.filter((n) => n.hand === h);
-    targets[h] = mine.slice(0, 2).filter((n, k) => k === 0 || n.time - mine[0].time <= CHORD).map((n) => n.string);
+    const own = group.filter((n) => n.hand === h), mine = pending.filter((n) => n.hand === h);
+    targets[h] = (own.length ? own : mine.slice(0, 3).filter((n) => n.time - mine[0].time <= CHORD)).map((n) => n.string);
   }
-  ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD);
+  ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
 }
 
 // The notes that wait mode waits for, while it holds the clock.
@@ -1026,6 +1034,7 @@ function onSamples(block, first) {
     micLevel = Math.max(Math.min(1, Math.max(0, (db + 60) / 45)), micLevel * 0.85);
     for (const d of levelDots) d.style.opacity = (0.15 + 0.85 * micLevel).toFixed(2);
   }
+  membrane?.samples(block, sr); // Before the strings heard, so that a new bump measures this block.
   if (!hearing) {
     hearing = createHearing({ sampleRate: sr, pitches: tuning.strings.map((s) => s.pitch) });
     hearBase = first; // Times of hear.js count from this sample.
@@ -1038,6 +1047,7 @@ function heard(string, strength, index) {
   if (tuneOn() || (listen && playing)) return; // Listen mode: the app plays the lesson, the microphone pauses.
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
+  bump(string, strength, true);
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
   press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));
@@ -1115,7 +1125,7 @@ function step(dir) {
   if (!n) return;
   const group = shown.filter((x) => (dir > 0 ? x.time >= n.time : x.time <= n.time) && Math.abs(x.time - n.time) <= CHORD);
   seek(Math.min(...group.map((x) => x.time)));
-  for (const x of group) { audio.pluck(tuning.strings[x.string].pitch); ring.light(x.string); lanes.light(x.string); }
+  for (const x of group) { audio.pluck(tuning.strings[x.string].pitch); ring.light(x.string); lanes.light(x.string); bump(x.string, TAP); }
 }
 function chipStep(d) {
   const k = Math.min(lesson.sections.length - 1, Math.max(-1, (typeof sel === 'number' ? sel : -1) + d));

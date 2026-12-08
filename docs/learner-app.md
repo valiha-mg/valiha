@@ -312,7 +312,7 @@ Progress object:
 - `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
-  micLatencyMs: 0 }`.
+  micLatencyMs: 0, fingering: 'courante' }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -329,6 +329,7 @@ Progress object:
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off) |
+| `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
   are valid. Numbers are clamped to their range, integers rounded. A bad
@@ -344,8 +345,9 @@ Progress object:
   `onChange(next, key)`. `next` is a new object: the app keeps it.
   `sound` is the app audio object, used by "Calibrer". Keys stay inside the
   dialog (Space on a radio button does not start the lesson). Groups:
-  "Affichage" (Thème, Texte sur les notes, Couleurs des mains, Effets à
-  l'impact), "Son" (Volume de la valiha, Volume du métronome), "Jeu"
+  "Affichage" (Thème, Texte sur les notes, Couleurs des mains, Doigté with
+  the help "Courante : pouces en haut, un doigt par corde en bas. Trois
+  doigts : pouce, index, majeur.", Effets à l'impact), "Son" (Volume de la valiha, Volume du métronome), "Jeu"
   (Décompte avant de jouer, Accélérer à chaque boucle réussie, Décalage de
   latence with "Calibrer"), "Micro" (Sensibilité, Décalage du micro with the
   help "Avancez si vos notes au micro sont notées en retard."), "Clavier
@@ -358,6 +360,30 @@ Progress object:
   and the button "Accorder" (closes Réglages, then calls `open()` in the
   same click, so that the microphone starts in the user gesture). Without
   it, the group is hidden.
+
+### `app/src/fingers.js`
+
+Pure, no DOM. Fingers: 1 pouce (P), 2 index (I), 3 majeur (M), 4
+annulaire (A), 5 auriculaire (Au).
+
+- `FINGERINGS = ['courante', 'trois']`, `FINGER_NAMES` (French names),
+  `FINGER_LETTERS` (`P`, `I`, `M`, `A`, `Au`), index = finger - 1.
+- Wanted finger of a string, from the strings of its hand in pitch order:
+  - `courante`: top zone (`midi < 71`, below si 4) the thumb. Bottom zone
+    (`midi >= 71`): index, majeur, annulaire, auriculaire in pitch order,
+    then auriculaire for all the rest.
+  - `trois`: index on the last 2 strings of the hand (the thumb cannot
+    reach them), the thumb on all others.
+- `fingersFor(strings, tuning, method = 'courante')`: `strings` are the
+  string indices of one group, both hands mixed. Returns a `Map` string
+  index to finger, computed per hand. One string gets its wanted finger.
+  The strings of one hand together get strictly increasing fingers in pitch
+  order: forward `f[k] = max(want[k], f[k-1] + 1)`; when the last one is
+  over the highest finger (5, or 3 for `trois`), it becomes the highest
+  finger and a backward pass gives `f[k] = min(f[k], f[k+1] - 1)`. Strings
+  over the number of fingers keep the highest finger. Examples on
+  `valiha-16`: ré 4 + fa 4 gives P + I; la 5 + do 6 gives A + Au; with
+  `trois`, the last 2 strings of a hand give I + M.
 
 ### `app/src/tour.js`
 
@@ -643,8 +669,10 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 
 - Both take a tuning of 8 to 24 strings. The app makes them again when the
   valiha changes. `lanes.js` keeps one size watcher per canvas.
-- `createRing(svg, tuning)` returns `{ guide(group, targets, strum), light(i,
-  grade), wrong(i), mark(i) }`. `strum: true` when the group is a strum.
+- `createRing(svg, tuning)` returns `{ guide(group, targets, strum, method),
+  light(i, grade), wrong(i), mark(i) }`. `strum: true` when the group is a strum.
+  `method`: the fingering method (`settings.fingering`, default
+  `'courante'`). The guide calls `fingersFor` on the targets of both hands.
   `mark(i)`: string `i` is the current string of the tuner screen (class
   `cur`, a still ring; `-1` for none).
   `grade: 'perfect'` gives a larger glow in the bamboo colour.
@@ -654,6 +682,60 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   keyOf(i), effects }`. The studio calls `draw` with 4 arguments.
 - `createOverview(canvas, tuning, C)` returns `{ draw(t, lesson, range,
   gradeOf), timeAt(clientX, duration) }`.
+
+### `app/src/membrane.js`
+
+An elastic layer around the ring. A string that sounds pushes it out at
+the angle of the string, in the colour of its note. Then the bump falls
+while the sound dies.
+
+- `noteColor(name)` (pure): `var(--note-xx)` for a name of `SOLFEGE`. A
+  sharp takes the colour of its letter name (`do♯` is do). The seven
+  colours are the rainbow along the circle of fifths: do red, sol orange,
+  ré yellow, la green, mi blue, si indigo, fa violet. A fifth gives
+  neighbour colours, a third gives far colours. Tokens `--note-do`,
+  `--note-sol`, `--note-re`, `--note-la`, `--note-mi`, `--note-si`,
+  `--note-fa` in each theme block of `style.css`.
+- `bell(d, n)` (pure): bump profile at `d` degrees from the string, for `n`
+  strings. `cos²`, 1 at the string, half height at 0.75 string spacing, 0
+  from `reach(n) = 1.5 * 360 / n` degrees. Neighbour bumps merge.
+- `attack(t)`, `tapLevel(t)` (pure): the attack rises to 1.1 in 40 ms, then
+  settles to 1 (elastic overshoot). A tap then falls as `exp(-t / 0.45)`:
+  under 5 % after 1.5 s, close to the sound of the app.
+- `goertzel(samples, f, sampleRate)` (pure): amplitude of the frequency
+  `f`, Goertzel at the exact frequency, rectangular window.
+- `createMembrane(svg, tuning)`: puts a `g.membrane` (`aria-hidden`, no
+  pointer events) in the ring, before the first `g.rot` (under the hands
+  and the strings). `createRing` clears the svg, so the app makes the
+  membrane again after each `createRing`. Rest radius 222, a bump of
+  strength 1 rises 44. A thin base line (`--tube-deep`, opacity 0.4) is
+  the rest circle plus all bumps. Each sounding string adds a lobe
+  between the rest circle and its bump, fill at opacity 0.45. The lobes of
+  a chord blend. A sounding bump ripples a little (4 %, 6 to 9 Hz, with a
+  small wave along the lobe). The `requestAnimationFrame` loop runs only
+  while a bump is up. Returns:
+  - `pluck(i, strength, follow = false)`: string `i` sounds, strength 0
+    to 1. A new pluck of a sounding string starts from its current height.
+    `follow: false` (tap): the bump falls by itself (`tapLevel`).
+    `follow: true` (heard on the microphone): the height follows
+    `samples()`.
+  - `samples(block, sampleRate)`: one microphone block after its gain.
+    The module keeps the last 4096 samples. For each bump that follows, it
+    measures the amplitude at harmonics 1 and 2 of `tuning.strings[i].pitch`.
+    The level is this amplitude over the top amplitude since the pluck,
+    smoothed (20 ms up, 150 ms down). With no block for 250 ms, the level
+    falls to 0. A bump goes when its level is under 0.04.
+
+Wiring in `app.js` (`bump(i, strength, follow)`):
+
+- `press` with no microphone time (touch, computer key, MIDI, wrong note):
+  `velocity / 127`.
+- Listen mode and step: strength `100 / 127` when the ring lights the note.
+- `heard`: the strength of `hear.js`, `follow: true`, after the check of
+  the app sounds. An app sound that the microphone ignores shows as a tap.
+- `onSamples` gives each block to `samples()` before the strings heard.
+- No membrane with `prefers-reduced-motion: reduce`. No new bump with
+  effects off; `.no-fx` and the tuner screen hide the layer.
 
 ## The 10 lessons
 
@@ -757,12 +839,18 @@ Same visual identity as the mockup.
   tube, solfège name plus octave subscript. Each string is a button with an
   invisible hit circle of radius 24 for touch and a label such as "Corde 5,
   fa 4, main gauche". The centre shows the next string ("CORDE SUIVANTE")
-  and the hand ("Main gauche · index"). For a group of 2 notes or more
+  and the hand with the finger ("Main gauche · pouce", `fingers.js`). For a group of 2 notes or more
   (`firstGroup`), the line under the names is "Ensemble · <hand>" for a
   chord and "Grattez · <hand>" for a strum (`<hand>` is "Main gauche",
   "Main droite" or "Deux mains"). A chord shows all its names; a strum
   shows its first and last strings with an arrow between them, so that a
-  long strum fits in the centre. Left hand palm and fingers use angles in 202.5 to 360
+  long strum fits in the centre. Each hand shows one finger marker on each
+  of its next strings, 3 at most, with the letter of the finger (P, I, M,
+  A, Au): the strings of the hand in the group, or else its next note and
+  the notes of its chord. The first marker is filled with the hand colour,
+  the others are outlined, the palm arc is between them. A hand with no next
+  string keeps its markers. At the start each hand is on its lowest string.
+  Left hand palm and fingers use angles in 202.5 to 360
   (string 1 is 360), right hand in 22.5 to 180, so that the rotation
   transitions never cross 0.
 - Lanes view: one column per string, in pitch order. The names under the

@@ -92,6 +92,12 @@ string): the tolerance of an expected string stops before the next string,
 a soft string of an expected chord counts. Chords mixed from the
 recording are tests.
 
+Membrane and fingering (Donovan, 2026-12-08). Done: a membrane around the
+ring that each sounding string pushes out in the colour of its note (7
+rainbow colours along the circle of fifths), following the real sound on
+the microphone; two fingering methods ("Méthode courante", "Trois doigts")
+in the settings, with the finger letters on the ring.
+
 Bugs found, not fixed (outside the scope of the feedback):
 
 1. Studio below 1180 px with the learner preview open: the preview panel

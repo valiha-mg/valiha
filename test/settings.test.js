@@ -14,7 +14,7 @@ test('key and defaults', () => {
   assert.deepEqual(DEFAULTS, {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true,
-    latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0,
+    latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
   });
 });
 
@@ -43,6 +43,8 @@ test('bad values are ignored, numbers are clamped', () => {
   assert.deepEqual([m.micGain, m.micLatencyMs], [4, 300]);
   assert.equal(loadSettings(saved({ micGain: 0.1, micLatencyMs: -999 })).micGain, 0.5);
   assert.equal(loadSettings(saved({ micLatencyMs: -999 })).micLatencyMs, -200);
+  assert.equal(loadSettings(saved({ fingering: 'trois' })).fingering, 'trois');
+  assert.equal(loadSettings(saved({ fingering: 'quatre' })).fingering, 'courante');
 });
 
 test('save then load gives the same settings; save never throws', () => {
