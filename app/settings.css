@@ -60,44 +60,75 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .set-row { display: flex; align-items: center; gap: 8px; }
 .set-row input[type="range"] { flex: 1; min-width: 0; }
 .set-row output { min-width: 48px; text-align: right; font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; }
-.settings select, .settings input[type="number"] {
+.settings select, .settings input[type="number"], .settings input[type="text"] {
   height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); color: var(--fg); font: inherit;
 }
 .settings input[type="number"] { width: 88px; font-variant-numeric: tabular-nums; }
+.settings input[type="text"] { width: 100%; }
 .set-unit { color: var(--muted); font-size: 13px; }
 .settings > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .set-undo { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); }
 
 .set-state { margin: 0 0 8px; font-size: 13px; }
 
-/* Tuning of the learner: the name in the status bar opens the tuner screen */
+/* The valiha of the learner: its name in the status bar opens the menu of the valihas */
 .mlbtn {
   padding: 0 4px; margin: 0 -4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer;
   text-decoration: underline dotted; text-underline-offset: 3px;
 }
 .mlbtn:hover { color: var(--fg); background: var(--surface-2); }
 
+/* Menus of the valihas (same look as the menus of the studio) */
+.menu {
+  position: fixed; inset: auto; min-width: 220px; max-width: calc(100vw - 16px); max-height: min(480px, calc(100dvh - 16px)); overflow: auto;
+  margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg);
+}
+.menu:not([data-placed]) { visibility: hidden; }
+.menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; cursor: pointer; }
+.menu button:hover:not([aria-disabled="true"]) { background: var(--surface-2); }
+.menu button span { flex: 1; }
+.menu small { color: var(--muted); font: 500 11px var(--font-mono); }
+.menu svg.i { width: 16px; height: 16px; }
+.menu svg.i.off { visibility: hidden; }
+.menu hr { height: 1px; margin: 4px 0; border: 0; background: var(--line); }
+
+/* Dialog "Nouveau valiha" and "Renommer le valiha": short, no scroll */
+.instdlg { width: min(400px, calc(100vw - 24px)); }
+.instdlg .set-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.inst-new { display: grid; gap: 16px; }
+.instdlg > footer { justify-content: flex-end; }
+
 /* Tuner screen "Accorder". It shows in the place of the lanes when .app has data-mode="tune" (layout in style.css).
    Top to bottom: way, string to pluck, gauge, strings, tools of the string, tools of all strings, help. */
 .tuner { display: none; }
 .app[data-mode="tune"] .tuner {
   grid-area: lanes; display: grid; gap: 10px; min-height: 0; overflow: auto; padding: 14px 20px;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto;
-  grid-template-areas: "way" "head" "meter" "strings" "cur" "foot" "help";
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas: "inst" "way" "head" "meter" "strings" "cur" "foot" "help";
   border-left: 1px solid var(--line);
 }
+.tun-inst { grid-area: inst; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tun-inst label { font-size: 13px; font-weight: 600; }
+.tun-inst select {
+  flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--fg); font: inherit;
+}
 .tun-way { grid-area: way; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
-.tun-way label {
+/* Segmented controls: the way of the tuner and the hand of the current string. */
+.tun-hand { display: flex; align-items: center; gap: 3px; margin-left: auto; padding: 3px; border-radius: 10px; background: var(--surface-2); }
+.tun-hand .tun-label { margin: 0 4px 0 6px; }
+.tun-way label, .tun-hand label {
   position: relative; display: grid; place-items: center; min-height: 30px; padding: 2px 8px; border-radius: 7px;
   text-align: center; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--muted); cursor: pointer;
 }
-.tun-way label:hover { color: var(--fg); }
-.tun-way label:has(:checked) { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 18%, transparent); }
-.tun-way label:has(:focus-visible) { outline: 2px solid var(--bamboo); outline-offset: 1px; }
-.tun-way input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.tun-head { grid-area: head; min-width: 0; }
-.tun-head h2 { margin: 0; font: 700 18px/1.25 var(--font-display); }
+.tun-way label:hover, .tun-hand label:hover { color: var(--fg); }
+.tun-way label:has(:checked), .tun-hand label:has(:checked) { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 18%, transparent); }
+.tun-way label:has(:focus-visible), .tun-hand label:has(:focus-visible) { outline: 2px solid var(--bamboo); outline-offset: 1px; }
+.tun-way input, .tun-hand input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+/* The hand control goes under the name when the line is too short. */
+.tun-head { grid-area: head; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; }
+.tun-head h2 { flex: 1 1 100%; margin: 0; font: 700 18px/1.25 var(--font-display); }
 .tun-head p { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tun-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .tun-dot.lh { background: var(--left); }
@@ -131,11 +162,12 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .tun-micmsg p { margin: 0; max-width: 44ch; }
 .tun-status { margin: 0; min-height: 1.45em; text-align: center; font-size: 13px; font-weight: 600; }
 
-.tun-strings { grid-area: strings; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
+/* One or two rows of string buttons: --cols is the number of strings up to 12, else half of it. */
+.tun-strings { grid-area: strings; display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); gap: 2px; }
 .tun-pill { height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
 .tun-pill:hover { background: var(--surface-2); }
 .tun-pill span {
-  width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%;
+  width: min(30px, 100%); aspect-ratio: 1; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%;
   background: var(--surface); color: var(--muted); font: 700 12px var(--font-display);
 }
 .tun-pill[data-state="done"] span { background: var(--pal-default-left); border-color: var(--pal-default-left); color: var(--on-accent); }
@@ -158,7 +190,8 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 @media (max-width: 960px) {
   .app[data-mode="tune"] .tuner { grid-template-rows: none; gap: 8px; padding: 8px; overflow: visible; border-left: 0; }
   .tun-way { padding: 0; gap: 2px; }
-  .tun-way label { min-height: 44px; }
+  .tun-way label, .tun-hand label { min-height: 44px; }
+  .tun-inst select { height: 44px; }
   .tun-head h2 { font-size: 15px; }
   .tun-heard { min-height: 28px; }
   #tun-note { font-size: 20px; }
@@ -166,7 +199,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
   .tuner .btn { height: 44px; }
   .tun-strings { gap: 0; margin-inline: -4px; }
   .tun-pill { height: 44px; }
-  .tun-pill span { width: 32px; height: 32px; }
+  .tun-pill span { width: min(32px, 100%); }
   .tun-cur { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tun-fine { grid-column: 1 / -1; min-height: 44px; }
   .tun-fine input { height: 44px; }
@@ -177,7 +210,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 @media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
   .app[data-mode="tune"] .tuner {
     grid-template-columns: minmax(0, 1fr) 352px; column-gap: 12px; align-content: start;
-    grid-template-areas: "way strings" "head strings" "meter cur" "meter foot" "help foot";
+    grid-template-areas: "inst strings" "way strings" "head strings" "meter cur" "meter foot" "help foot";
   }
   .tun-head h2 { font-size: 14px; }
   .tun-strings { margin-inline: 0; }

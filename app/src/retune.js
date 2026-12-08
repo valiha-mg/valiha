@@ -1,41 +1,8 @@
-// Tuning of the learner: the pitches saved on the device, and the tuner screen "Accorder" (microphone or by hand).
+// The tuner screen "Accorder" of the valiha of the learner (microphone or by hand). The app owns and saves the valihas.
 // A lesson is a list of strings, not of pitches: a new pitch changes only the sound and the name of a string.
-import { noteName, retune, changedStrings } from './tuning.js';
+import { noteName, buildInstrument, changedStrings, defaultStrings, MIN_PITCH, MAX_PITCH } from './tuning.js';
 import { detectPitch, freqToPitch, nearestOctave, createStable } from './pitch.js';
 import { openMic } from './mic.js';
-
-export const TUNING_KEY = 'valiha.tuning.v1';
-
-// The saved object, or {} for no value, bad JSON or no storage. Never throws.
-function readSaved(storage) {
-  try {
-    const v = JSON.parse((storage ?? globalThis.localStorage).getItem(TUNING_KEY));
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  } catch {
-    return {};
-  }
-}
-
-// Merges patch into the saved object, so that the pitches and the way keep each other. Never throws.
-function writeSaved(patch, storage) {
-  try {
-    (storage ?? globalThis.localStorage).setItem(TUNING_KEY, JSON.stringify({ ...readSaved(storage), ...patch }));
-  } catch {
-    // No storage: the value lasts for this page only.
-  }
-}
-
-// Returns the saved pitches of the tuning base (for example 'valiha-16'), or null. Never throws.
-export function loadPitches(base, storage) {
-  const v = readSaved(storage);
-  return v.base === base && Array.isArray(v.pitches) ? v.pitches : null;
-}
-export const savePitches = (base, pitches, storage) => writeSaved({ base, pitches }, storage);
-
-// The way of the tuner: 'follow' (the app takes the pitch of the valiha) or 'tune' (the learner tunes the valiha
-// to the app). A missing or bad value gives 'follow'.
-export const loadWay = (storage) => (readSaved(storage).way === 'tune' ? 'tune' : 'follow');
-export const saveWay = (way, storage) => writeSaved({ way }, storage);
 
 /* ---------- Tuner screen ---------- */
 const LIMIT = "Limite atteinte : une octave d'écart avec la corde de référence";
@@ -53,7 +20,7 @@ const round2 = (p) => Math.round(p * 100) / 100; // Whole cents.
 const $ = (id) => document.getElementById(id);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; }; // The same text is not read again.
 
-let base = null, pitches = [], audio = null, ui = null, order = [], bound = false;
+let inst = null, ref = [], audio = null, ui = null, order = [], bound = false;
 let cur = 0, way = 'follow', done = new Set();
 let mic = null, micRun = 0, buf = null, raf = 0;
 const stable = createStable();
@@ -66,13 +33,20 @@ function setDisabled(btn, off, why, label) {
 }
 
 const status = (text) => setText($('tun-status'), text);
+const pitchOf = (i) => inst.strings[i].pitch;
+// Why string i cannot take pitch p, or '' when it can. ref[i] is the standard pitch of string i.
+const limitOf = (i, p) => (p > MAX_PITCH ? `Limite atteinte : ${note(MAX_PITCH)} est la note la plus aiguë`
+  : p < MIN_PITCH ? `Limite atteinte : ${note(MIN_PITCH)} est la note la plus grave`
+    : Math.abs(p - ref[i]) > 12 ? LIMIT : '');
+const firstLimit = (d) => inst.strings.map((s, i) => limitOf(i, s.pitch + d)).find(Boolean) ?? '';
 
 // Writes the tuning and the current string into the panel. keepRange: the fine slider is in a drag.
 function paint(keepRange = false) {
-  const tuned = retune(base, pitches), s = tuned.strings[cur], n = cur + 1;
+  const tuned = buildInstrument(inst), s = tuned.strings[cur], n = cur + 1;
   setText($('tun-ask'), `Pincez la corde ${n} de votre valiha`);
   $('tun-dot').className = `tun-dot ${s.hand === 'left' ? 'lh' : 'rh'}`;
-  setText($('tun-name'), `${s.name} ${s.octave}${s.cents ? ` ${cents(s.cents)}` : ''}${s.pitch !== s.midi ? ` (réf. ${note(s.midi)})` : ''}`);
+  setText($('tun-name'), `${s.name} ${s.octave}${s.cents ? ` ${cents(s.cents)}` : ''}${s.pitch !== ref[cur] ? ` (réf. ${note(ref[cur])})` : ''}`);
+  for (const r of document.querySelectorAll('#tuner input[name="hand"]')) r.checked = r.value === s.hand;
   for (const b of $('tun-strings').children) {
     const i = Number(b.dataset.i), t = tuned.strings[i];
     const state = i === cur ? 'courante' : done.has(i) ? 'réglée' : 'à faire';
@@ -86,13 +60,12 @@ function paint(keepRange = false) {
   if (!keepRange) { range.value = s.cents; range.dataset.m = Math.round(s.pitch); }
   setText($('tun-fineout'), cents(Number(range.value)));
   const [down, up] = document.querySelectorAll('#tuner [data-act="step"]');
-  setDisabled(down, s.pitch - 1 < s.midi - 12, LIMIT, `Baisser la corde ${n} d'un demi-ton`);
-  setDisabled(up, s.pitch + 1 > s.midi + 12, LIMIT, `Monter la corde ${n} d'un demi-ton`);
+  setDisabled(down, Boolean(limitOf(cur, s.pitch - 1)), limitOf(cur, s.pitch - 1), `Baisser la corde ${n} d'un demi-ton`);
+  setDisabled(up, Boolean(limitOf(cur, s.pitch + 1)), limitOf(cur, s.pitch + 1), `Monter la corde ${n} d'un demi-ton`);
   const [allDown, allUp] = document.querySelectorAll('#tuner [data-act="all"]');
-  setDisabled(allDown, tuned.strings.some((x) => x.pitch - 1 < x.midi - 12), LIMIT, "Baisser toutes les cordes d'un demi-ton");
-  setDisabled(allUp, tuned.strings.some((x) => x.pitch + 1 > x.midi + 12), LIMIT, "Monter toutes les cordes d'un demi-ton");
+  setDisabled(allDown, Boolean(firstLimit(-1)), firstLimit(-1), "Baisser toutes les cordes d'un demi-ton");
+  setDisabled(allUp, Boolean(firstLimit(1)), firstLimit(1), "Monter toutes les cordes d'un demi-ton");
   setDisabled(document.querySelector('#tuner [data-act="reset"]'), !changedStrings(tuned), "L'accordage est déjà standard", '');
-  return tuned;
 }
 
 // The microphone ignores the next QUIET ms and the detection starts again.
@@ -106,24 +79,24 @@ function restart(ms = 0) {
 function sound(i) {
   const on = audio.on;
   audio.on = true;
-  audio.pluck(pitches[i]);
+  audio.pluck(pitchOf(i));
   audio.on = on;
   ui.light(i);
   restart(QUIET);
 }
 
-// Saves the new pitches, tells the app, then paints. play: string index to pluck, or -1.
-function commit(next, play = -1, keepRange = false) {
-  pitches = next.map(round2);
-  savePitches(base.id, pitches);
-  ui.change(paint(keepRange));
+// Saves the new strings ({ pitch, hand }), tells the app, then paints. play: string index to pluck, or -1.
+function commit(strings, play = -1, keepRange = false) {
+  inst = { ...inst, strings: strings.map((s) => ({ pitch: round2(s.pitch), hand: s.hand })) };
+  ui.change(inst);
+  paint(keepRange);
   ui.mark(cur);
   if (play >= 0) sound(play);
 }
 
 function setPitch(i, p, play = true, keepRange = false) {
-  if (Math.abs(p - base.strings[i].midi) > 12) return;
-  commit(pitches.map((q, k) => (k === i ? p : q)), play ? i : -1, keepRange);
+  if (limitOf(i, p)) return;
+  commit(inst.strings.map((s, k) => (k === i ? { ...s, pitch: p } : s)), play ? i : -1, keepRange);
 }
 
 // Makes string i the current string. byUser: a choice of the learner, so the last result is old.
@@ -161,11 +134,11 @@ function listen() {
   const now = performance.now();
   if (now < quietUntil) return;
   mic.read(buf);
-  const r = detectPitch(buf, mic.sampleRate), ref = way === 'tune' ? pitches[cur] : base.strings[cur].midi;
+  const r = detectPitch(buf, mic.sampleRate), target = way === 'tune' ? pitchOf(cur) : ref[cur];
   if (!r) { show(null); restart(); return; }
-  const p = nearestOctave(freqToPitch(r.freq), ref);
-  if (Math.abs(p - ref) > FAR) { show(null, `Trop loin de ${note(Math.round(ref))} : vérifiez la corde`); restart(); return; }
-  const dev = Math.round(100 * (way === 'tune' ? p - ref : p - Math.round(p)));
+  const p = nearestOctave(freqToPitch(r.freq), target);
+  if (Math.abs(p - target) > FAR) { show(null, `Trop loin de ${note(Math.round(target))} : vérifiez la corde`); restart(); return; }
+  const dev = Math.round(100 * (way === 'tune' ? p - target : p - Math.round(p)));
   show(p, '', dev, way === 'tune' && Math.abs(dev) <= IN_TUNE);
   if (hold) return;
   if (way === 'tune') {
@@ -185,7 +158,7 @@ function listen() {
   last = got;
   done.add(cur);
   setPitch(cur, got, false);
-  const s = retune(base, pitches).strings[cur];
+  const s = buildInstrument(inst).strings[cur];
   status(`Corde ${cur + 1} réglée : ${s.name} ${s.octave} ${cents(s.cents)}`);
   hold = true;
   holdTimer = setTimeout(advance, NEXT);
@@ -224,11 +197,11 @@ function act(name, el) {
   const d = Number(el.dataset.d);
   if (name === 'pick') select(Number(el.dataset.i), true);
   if (name === 'play') sound(cur);
-  if (name === 'step') setPitch(cur, pitches[cur] + d);
-  if (name === 'all') commit(pitches.map((p) => p + d), cur);
-  if (name === 'reset' && confirm("Rétablir l'accordage standard ? Chaque corde reprend sa note de référence.")) {
-    beforeReset = pitches;
-    commit(base.strings.map((s) => s.midi));
+  if (name === 'step') setPitch(cur, pitchOf(cur) + d);
+  if (name === 'all') commit(inst.strings.map((s) => ({ ...s, pitch: s.pitch + d })), cur);
+  if (name === 'reset' && confirm("Rétablir l'accordage standard ? Chaque corde reprend sa note et sa main standard.")) {
+    beforeReset = inst.strings;
+    commit(defaultStrings(inst.strings.length));
     setUndo(true);
     status('Accordage standard rétabli.');
   }
@@ -242,16 +215,18 @@ function bind() {
   const panel = $('tuner');
   panel.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
-    if (el && base) act(el.dataset.act, el);
+    if (el && inst) act(el.dataset.act, el);
   });
   panel.addEventListener('input', (e) => {
     if (e.target.id === 'tun-fine') setPitch(cur, Number(e.target.dataset.m) + Number(e.target.value) / 100, false, true);
   });
   panel.addEventListener('change', (e) => {
+    if (!inst) return;
     if (e.target.id === 'tun-fine') { paint(); sound(cur); }
+    if (e.target.name === 'hand') commit(inst.strings.map((s, k) => (k === cur ? { ...s, hand: e.target.value } : s)));
     if (e.target.name === 'way') {
       way = e.target.value;
-      saveWay(way);
+      ui.way(way);
       panel.dataset.way = way;
       select(cur, true);
     }
@@ -260,45 +235,57 @@ function bind() {
   for (const type of ['keydown', 'keyup']) panel.addEventListener(type, (e) => { if (e.code === 'Space') e.stopPropagation(); });
 }
 
-// Opens the tuner panel and starts the microphone. Call it in a user gesture.
-// tuning: the tuning of the app (from retune). sound: the app audio object.
-// hooks: { change(next) new tuning, mark(i) current string on the ring (-1: none), light(i) string i plays, close() }.
-export function openTuner(tuning, sound, hooks) {
-  if (base) return;
-  if (!bound) bind();
-  base = tuning;
-  audio = sound;
-  ui = hooks;
-  pitches = tuning.strings.map((s) => s.pitch ?? s.midi);
-  order = [...tuning.strings].sort((a, b) => a.midi - b.midi).map((s) => s.index);
+// Shows the valiha `next` in the open tuner: its strings, the first one in pitch order current, none set.
+export function setTunerInstrument(next) {
+  if (!inst) return;
+  inst = next;
+  const n = next.strings.length, tuned = buildInstrument(next);
+  ref = defaultStrings(n).map((s) => s.pitch);
+  order = [...tuned.strings].sort((a, b) => a.pitch - b.pitch).map((s) => s.index);
   done = new Set();
-  way = loadWay();
-  $('tuner').dataset.way = way;
-  for (const r of document.querySelectorAll('#tuner input[name="way"]')) r.checked = r.value === way;
-  $('tun-strings').innerHTML = order.map((i) => `<button type="button" class="tun-pill" data-act="pick" data-i="${i}"><span>${i + 1}</span></button>`).join('');
+  beforeReset = null;
+  const pills = $('tun-strings');
+  pills.style.setProperty('--cols', n <= 12 ? n : Math.ceil(n / 2)); // Two rows at most.
+  pills.innerHTML = order.map((i) => `<button type="button" class="tun-pill" data-act="pick" data-i="${i}"><span>${i + 1}</span></button>`).join('');
   setUndo(false);
   show(null);
   select(order[0], true);
+}
+
+// Opens the tuner panel on the valiha `instrument` and starts the microphone. Call it in a user gesture.
+// startWay: 'follow' or 'tune'. sound: the app audio object.
+// hooks: { change(instrument) new strings, way(w) new way, mark(i) current string on the ring (-1: none),
+// light(i) string i plays, close() }.
+export function openTuner(instrument, startWay, sound, hooks) {
+  if (inst) return;
+  if (!bound) bind();
+  inst = instrument;
+  audio = sound;
+  ui = hooks;
+  way = startWay === 'tune' ? 'tune' : 'follow';
+  $('tuner').dataset.way = way;
+  for (const r of document.querySelectorAll('#tuner input[name="way"]')) r.checked = r.value === way;
+  setTunerInstrument(instrument);
   startMic();
 }
 
 // A string played on the ring, the computer keys or MIDI while the tuner is open: it becomes current and plays.
 export function pickString(i) {
-  if (!base) return;
+  if (!inst) return;
   select(i, true);
   sound(i);
 }
 
 // Stops the microphone and leaves the tuner screen.
 export function closeTuner() {
-  if (!base) return;
+  if (!inst) return;
   micRun++;
   cancelAnimationFrame(raf);
   clearTimeout(holdTimer);
   mic?.close();
   mic = null;
   setUndo(false);
-  base = null;
+  inst = null;
   ui.mark(-1);
   ui.close();
 }

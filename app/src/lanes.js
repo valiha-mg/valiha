@@ -8,8 +8,12 @@ const LIFE = 0.6; // Seconds of the longest hit effect (the string vibration).
 const FADE = 0.15; // Seconds a hit note stays on the bridge.
 const HAND_TEXT = { left: 'G', right: 'D' };
 
+// One size watcher per canvas: the app makes the lanes and the overview again when the valiha changes.
+const fitted = new WeakMap();
 function fit(cv) {
+  if (fitted.has(cv)) return fitted.get(cv);
   const ctx = cv.getContext('2d'), o = { ctx, w: 0, h: 0 };
+  fitted.set(cv, o);
   new ResizeObserver(() => {
     const d = devicePixelRatio || 1;
     o.w = cv.clientWidth; o.h = cv.clientHeight;
@@ -102,7 +106,8 @@ export function createLanes(canvas, tuning, C, reduce) {
       const waiting = opts.waiting, held = new Set();
       if (waiting?.size) for (const n of notes) if (waiting.has(n.id)) held.add(n.string);
       ctx.fillStyle = C.bamboo; ctx.fillRect(pad, hitY - 1.5, w - pad * 2, 3);
-      S.forEach((s, i) => { ctx.fillStyle = held.has(i) ? handCol(s) : C.tube; rr(ctx, mid(i) - 7, hitY + 3, 14, 6, 3); });
+      const bw = Math.min(14, cw - 4);
+      S.forEach((s, i) => { ctx.fillStyle = held.has(i) ? handCol(s) : C.tube; rr(ctx, mid(i) - bw / 2, hitY + 3, bw, 6, 3); });
 
       // Links under the notes: a thin line joins the falling notes of one group (chord or strum),
       // with an arrow at the end of a strum to show the direction.
@@ -173,10 +178,12 @@ export function createLanes(canvas, tuning, C, reduce) {
       }
       ctx.globalAlpha = 1;
 
-      // String names under the bridges. Second row: the octave, or the computer key.
+      // String names under the bridges, one column in two when the widest name does not fit. Second row: the octave,
+      // or the computer key.
       ctx.font = '600 11px Figtree, sans-serif';
+      const all = Math.max(...S.map((s) => ctx.measureText(s.name).width)) + 4 < cw;
       S.forEach((s, i) => {
-        if (cw > 18 || col[i] % 2 === 0) { ctx.fillStyle = handCol(s); ctx.fillText(s.name, mid(i), hitY + 26); }
+        if (all || col[i] % 2 === 0) { ctx.fillStyle = handCol(s); ctx.fillText(s.name, mid(i), hitY + 26); }
       });
       if (cw > 18) {
         const keys = labels === 'keys';

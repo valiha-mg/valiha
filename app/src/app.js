@@ -1,6 +1,6 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
 // HUD, path, summary, progress, settings, shortcuts and the studio preview.
-import { parseLesson, loadPath, loadTuning, loadLesson } from './lesson.js';
+import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD } from './score.js';
 import {
   loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK,
@@ -11,8 +11,9 @@ import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createAudio } from './audio.js';
-import { retune, changedStrings } from './tuning.js';
-import { loadPitches, openTuner, closeTuner, pickString } from './retune.js';
+import { buildInstrument } from './tuning.js';
+import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.js';
+import { loadInstruments, saveInstruments, makeInstrument, copyName } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 
 const BASE = '.';
@@ -45,9 +46,13 @@ const dayLabel = (date) => {
 };
 
 /* ---------- State ---------- */
-let tuning, ring, lanes, overview, keys;
-const keyLabel = new Map(); // string index -> printed computer key
-let path = [], titles = {}, lesson = null, progress = loadProgress();
+// reference: the tuning valiha-16 of the lessons. tuning: the valiha of the learner (buildInstrument), one object
+// for the whole page, so that the MIDI input keeps it. codes: computer key -> string index, filled by setKeys.
+let reference = null, tuning = null, ring, lanes, overview, keys;
+const codes = new Map(), keyLabel = new Map(); // keyLabel: string index -> printed computer key
+let instruments = loadInstruments(store); // { current, list, way }: the valihas of the learner.
+// raw: the lesson read with the reference tuning. lesson: the same lesson with its notes on the valiha of the learner.
+let path = [], titles = {}, raw = null, lesson = null, progress = loadProgress();
 let range = { start: 0, end: 0 }, sel = -1; // sel: -1 for the whole lesson, a section index, or 'custom'.
 let shown = []; // Notes of the range.
 let scorer = createScorer([]), runFrom = 0, runClosed = true, sessionXp = 0;
@@ -89,10 +94,15 @@ $('theme').onclick = () => {
 $('settingsbtn').onclick = () => openSettings(settings, (next) => { settings = next; useSettings(); }, audio,
   tuning && { tuning, open: openTuning });
 
-/* ---------- Tuning of the learner: same strings, own pitches, the tuner screen ---------- */
+/* ---------- The valihas of the learner and the tuner screen ---------- */
 // The tuner screen replaces the lanes. The lesson pauses and its play controls are inactive.
 // The click that opens it is the user gesture that starts the microphone.
 const tuneOn = () => app.dataset.mode === 'tune';
+const currentInst = () => instruments.list.find((i) => i.id === instruments.current);
+function saveState(patch) {
+  instruments = { ...instruments, ...patch };
+  saveInstruments(instruments, store);
+}
 function openTuning() {
   if (!tuning || tuneOn()) return;
   if (countin) stopCountIn();
@@ -103,7 +113,9 @@ function openTuning() {
   document.querySelector('.map').inert = true;
   setReady(ready);
   ring.guide([], { left: [], right: [] });
-  openTuner(tuning, audio, { change: useTuning, mark: (i) => ring.mark(i), light: (i) => ring.light(i), close: endTuning });
+  openTuner(currentInst(), instruments.way, audio, {
+    change: tunerChange, way: (way) => saveState({ way }), mark: (i) => ring.mark(i), light: (i) => ring.light(i), close: endTuning,
+  });
 }
 function endTuning() {
   const focus = $('tuner').contains(document.activeElement); // The panel hides: its focus goes to the header button.
@@ -112,25 +124,172 @@ function endTuning() {
   document.querySelector('.map').inert = false;
   setReady(ready);
   if (focus) $('tunebtn').focus();
+  if (laterToast) { toast(laterToast, 5000); laterToast = ''; }
 }
-$('mltuning').onclick = openTuning;
 $('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
-function tuningLabel() {
-  const b = $('mltuning');
-  b.textContent = changedStrings(tuning) ? 'Mon accordage' : tuning.name;
-  b.setAttribute('aria-label', `Accordage : ${b.textContent}`);
-}
-const names = () => tuning.strings.map((s) => `${s.name}${s.octave}`).join();
-// next: the new tuning from the tuner. The string objects stay the same, so that the lanes,
-// the overview, the input and the lessons keep their reference. The ring draws its names once: it is made again.
-function useTuning(next) {
-  const before = names();
-  next.strings.forEach((s, i) => Object.assign(tuning.strings[i], s));
-  tuningLabel();
-  if (names() === before) return;
+
+// Builds the tuning of the current valiha, then the ring, the lanes, the overview, the keys, the names of the
+// valiha, and places the notes of the lesson again. announce: tell the notes that move or go.
+function applyInstrument(announce) {
+  tuning = Object.assign(tuning ?? {}, buildInstrument(currentInst()));
   ring = createRing($('ring'), tuning);
-  fillKeyHelp();
+  lanes = createLanes($('lanes'), tuning, C, reduce);
+  overview = createOverview($('map'), tuning, C);
+  setKeys();
+  showInstrument();
+  if (!raw) return;
+  fitLesson(announce);
+  if (ready) selectRange(sel, sel === 'custom' ? range : null, t);
 }
+function showInstrument() {
+  const b = $('mltuning'), n = tuning.strings.length;
+  b.textContent = tuning.name;
+  b.setAttribute('aria-label', `Valiha : ${tuning.name}, ${n} cordes. Changer de valiha ou accorder`);
+  $('tun-inst').replaceChildren(...instruments.list.map((i) => new Option(i.name, i.id, false, i.id === instruments.current)));
+}
+// New strings from the tuner. A change of cents keeps the string objects (lanes, overview and input keep them).
+// A new note or hand builds all again.
+const shape = (strings) => strings.map((s) => `${s.midi}${s.hand}`).join();
+function tunerChange(next) {
+  saveState({ list: instruments.list.map((i) => (i.id === next.id ? { ...i, strings: next.strings } : i)) }); // The name can be new.
+  const built = buildInstrument(currentInst());
+  if (shape(built.strings) !== shape(tuning.strings)) { applyInstrument(false); return; }
+  built.strings.forEach((s, i) => Object.assign(tuning.strings[i], s));
+}
+// Makes the valiha `id` current: the lesson pauses and its notes go on the new strings.
+function useInstrument(id) {
+  if (countin) stopCountIn();
+  setPlaying(false);
+  saveState({ current: id });
+  applyInstrument(true);
+  setTunerInstrument(currentInst());
+}
+// A new valiha becomes current, and the tuner screen opens on it to tune it at once.
+function addInstrument(inst) {
+  saveState({ list: [...instruments.list, inst] });
+  useInstrument(inst.id);
+  openTuning();
+}
+
+// The notes of the lesson on the strings of the valiha. The learner hears once per load which notes move or go.
+let laterToast = ''; // A toast for the end of the tuner screen, where the toast does not show.
+function fitLesson(announce) {
+  const { notes, moved, removed } = fitNotes(raw.notes, tuning), n = tuning.strings.length;
+  lesson = { ...raw, notes };
+  if (!announce || !(moved || removed)) return;
+  const text = [
+    moved && `${moved} ${moved > 1 ? "notes changées d'octave" : "note changée d'octave"} pour votre valiha de ${n} cordes`,
+    removed && (removed > 1 ? `${removed} notes retirées : votre valiha n'a pas ces cordes` : "1 note retirée : votre valiha n'a pas cette corde"),
+  ].filter(Boolean).join('. ');
+  if (tuneOn()) laterToast = text;
+  else toast(text, 5000);
+}
+
+/* ---------- Menus of the valihas and the dialog "Nouveau valiha" ---------- */
+// A menu is a popover opened by its button (popovertarget). It is filled before it opens and placed next to its button,
+// above it when the button is in the lower half of the window (the status bar).
+function menuItem(menu, label, fn, { why = '', checked = null, note = '' } = {}) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.setAttribute('role', checked === null ? 'menuitem' : 'menuitemradio');
+  if (checked !== null) b.setAttribute('aria-checked', checked);
+  b.innerHTML = `${checked === null ? '' : icon('check', checked ? '' : 'off')}<span></span>${note ? '<small></small>' : ''}`;
+  b.querySelector('span').textContent = label;
+  if (note) b.querySelector('small').textContent = note;
+  if (why) { b.setAttribute('aria-disabled', 'true'); b.title = why; }
+  b.onclick = () => { if (why) return; menu.hidePopover(); fn(); };
+  return b;
+}
+// The menu stays invisible (no data-placed) until it has its place, so that it does not show at a wrong place first.
+function bindMenu(menu, btn, fill) {
+  menu.addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return;
+    delete menu.dataset.placed;
+    fill();
+  });
+  menu.addEventListener('toggle', (e) => {
+    btn.setAttribute('aria-expanded', e.newState === 'open');
+    if (e.newState !== 'open') return;
+    const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    const top = r.top > innerHeight / 2 ? r.top - m.height - 4 : r.bottom + 4;
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(top, innerHeight - m.height - 8))}px`;
+    menu.dataset.placed = '';
+    (menu.querySelector('[aria-checked="true"]') ?? menu.querySelector('button:not([aria-disabled="true"])'))?.focus();
+  });
+  // The keys stay in the menu: arrows move the focus, and no key reaches the shortcuts of the lesson or the tuner.
+  for (const type of ['keydown', 'keyup']) {
+    menu.addEventListener(type, (e) => {
+      e.stopPropagation();
+      if (type === 'keyup' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      e.preventDefault();
+      const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+    });
+  }
+}
+const separator = () => document.createElement('hr');
+const ONLY_ONE = 'Impossible de supprimer le seul valiha. Créez-en un autre avant.';
+// Status bar: the valihas, then "Accorder…" and "Nouveau valiha…".
+bindMenu($('instmenu'), $('mltuning'), () => {
+  const m = $('instmenu');
+  m.replaceChildren(
+    ...instruments.list.map((i) => menuItem(m, i.name, () => { if (i.id !== instruments.current) useInstrument(i.id); },
+      { checked: i.id === instruments.current, note: `${i.strings.length} cordes` })),
+    separator(),
+    menuItem(m, 'Accorder…', openTuning, { why: tuneOn() ? "L'écran Accorder est déjà ouvert" : '' }),
+    menuItem(m, 'Nouveau valiha…', () => openInstDialog(false)),
+  );
+});
+// Tuner screen: "Gérer" acts on the current valiha.
+bindMenu($('managemenu'), $('tun-manage'), () => {
+  const m = $('managemenu'), inst = currentInst();
+  m.replaceChildren(
+    menuItem(m, 'Nouveau valiha…', () => openInstDialog(false)),
+    menuItem(m, 'Renommer…', () => openInstDialog(true)),
+    menuItem(m, 'Dupliquer', () => addInstrument(makeInstrument(copyName(inst.name), inst.strings.length, inst))),
+    menuItem(m, 'Supprimer…', () => deleteInstrument(inst), { why: instruments.list.length < 2 ? ONLY_ONE : '' }),
+  );
+});
+$('tun-inst').onchange = (e) => useInstrument(e.target.value);
+
+function deleteInstrument(inst) {
+  if (!confirm(`Supprimer le valiha « ${inst.name} » ? Son accordage est perdu. Les leçons et la progression restent.`)) return;
+  const list = instruments.list.filter((i) => i.id !== inst.id);
+  saveState({ list });
+  useInstrument(list[0].id);
+}
+
+// Dialog "Nouveau valiha" (name, number of strings, start) or "Renommer le valiha" (name only).
+let renaming = false;
+function openInstDialog(rename) {
+  const d = $('instdlg'), f = $('instform').elements;
+  renaming = rename;
+  $('instdlgtitle').textContent = rename ? 'Renommer le valiha' : 'Nouveau valiha';
+  $('instok').textContent = rename ? 'Renommer' : 'Créer';
+  for (const el of d.querySelectorAll('[data-new]')) { el.hidden = rename; el.disabled = rename; }
+  f.name.value = rename ? currentInst().name : '';
+  f.name.setCustomValidity('');
+  f.count.value = 16;
+  f.from.value = 'standard';
+  d.showModal();
+  f.name.focus();
+}
+$('instcancel').onclick = () => $('instdlg').close();
+$('instform').elements.name.addEventListener('input', (e) => e.target.setCustomValidity(e.target.value.trim() ? '' : 'Saisissez un nom.'));
+// The submit runs in the click, so that the tuner screen can start the microphone.
+$('instform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target.elements, name = f.name.value.trim();
+  $('instdlg').close();
+  if (renaming) {
+    saveState({ list: instruments.list.map((i) => (i.id === instruments.current ? { ...i, name } : i)) });
+    tuning.name = name;
+    showInstrument();
+    return;
+  }
+  addInstrument(makeInstrument(name, Number(f.count.value), f.from.value === 'copy' ? currentInst() : null));
+});
 
 /* ---------- Small view helpers ---------- */
 const icon = (id, cls = '') => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>`;
@@ -683,9 +842,9 @@ async function openLesson(id) {
   setPlaying(false);
   const slow = slowLoad();
   try {
-    lesson = await loadLesson(BASE, id, tuning);
+    raw = await loadLesson(BASE, id, reference);
   } catch {
-    lesson = null;
+    raw = lesson = null;
     renderPath();
     setReady(false);
     showState('lesson', () => openLesson(id));
@@ -693,6 +852,7 @@ async function openLesson(id) {
   } finally {
     clearTimeout(slow);
   }
+  fitLesson(true);
   showLesson();
 }
 
@@ -701,7 +861,7 @@ function readPreview() {
   try {
     const { meta, midi } = JSON.parse(store.getItem(PREVIEW_KEY));
     const bytes = Uint8Array.from(atob(midi), (c) => c.charCodeAt(0));
-    return parseLesson(meta, bytes, tuning);
+    return parseLesson(meta, bytes, reference);
   } catch {
     return null;
   }
@@ -719,29 +879,23 @@ async function start() {
   }
   const slow = slowLoad();
   try {
-    [tuning, path] = await Promise.all([loadTuning(BASE, TUNING), preview ? [] : loadPath(BASE)]);
+    [reference, path] = await Promise.all([loadTuning(BASE, TUNING), preview ? [] : loadPath(BASE)]);
   } catch {
     clearTimeout(slow);
     showState('start', () => location.reload());
     return;
   }
   clearTimeout(slow);
-  tuning = retune(tuning, loadPitches(TUNING, store)); // The lessons map to the strings by the reference midi.
-  tuningLabel();
-  ring = createRing($('ring'), tuning);
-  lanes = createLanes($('lanes'), tuning, C, reduce);
-  overview = createOverview($('map'), tuning, C);
+  applyInstrument(false);
   bindPointer($('ring'), press);
-  keys = keyMap(tuning);
-  bindKeys(keys.codes, press, togglePlay);
-  fillKeyHelp();
+  bindKeys(codes, press, togglePlay);
 
   const midi = createMidi(tuning, press, midiState, { octave: () => settings.midiOctave });
   $('midi').onclick = () => { if (!disabled($('midi'))) midi.connect(); };
 
   if (preview) {
-    lesson = readPreview();
-    if (lesson) { titles[lesson.id] = lesson.title; showLesson(); } else showState('preview');
+    raw = readPreview();
+    if (raw) { titles[raw.id] = raw.title; fitLesson(true); showLesson(); } else showState('preview');
   } else {
     // Titles for the path. A missing file only costs its title.
     await Promise.all(path.map((id) => fetch(`${BASE}/lessons/${id}/lesson.json`)
@@ -780,8 +934,26 @@ function midiState(state, names) {
   midiPrev = state;
 }
 
+// The computer keys of the strings: 8 keys per hand at most (keyMap). The other strings have no key.
+function setKeys() {
+  keys = keyMap(tuning);
+  codes.clear();
+  for (const [code, i] of keys.codes) codes.set(code, i);
+  fillKeyHelp();
+}
+// "5, 7 à 9 et 12": string numbers, runs of 3 or more joined with "à".
+function numberList(nums) {
+  const runs = [];
+  for (const k of nums) { const r = runs.at(-1); if (r && k === r[1] + 1) r[1] = k; else runs.push([k, k]); }
+  const parts = runs.flatMap(([a, b]) => (b - a > 1 ? [`${a} à ${b}`] : b > a ? [`${a}`, `${b}`] : [`${a}`]));
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts.at(-1)}` : parts[0];
+}
 async function fillKeyHelp() {
+  const keyed = new Set(codes.values()), none = tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
+  $('keysnone').hidden = !none.length;
+  if (none.length) $('keysnone').textContent = none.length > 1 ? `Les cordes ${numberList(none)} n'ont pas de touche.` : `La corde ${none[0]} n'a pas de touche.`;
   const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM']);
+  keyLabel.clear();
   for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
   for (const hand of ['left', 'right']) {
     $(hand === 'left' ? 'keysleft' : 'keysright').innerHTML = keys[hand].map(({ code, string }) => {

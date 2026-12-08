@@ -6,7 +6,7 @@ const SHELL = [
   './', 'index.html', 'style.css', 'settings.css', 'manifest.webmanifest', 'icon.svg', 'vendor/Midi.js',
   'src/app.js', 'src/ring.js', 'src/lanes.js', 'src/audio.js', 'src/input.js',
   'src/tuning.js', 'src/lesson.js', 'src/score.js', 'src/progress.js',
-  'src/settings.js', 'src/tour.js', 'src/calibrate.js', 'src/pitch.js', 'src/retune.js', 'src/mic.js',
+  'src/settings.js', 'src/tour.js', 'src/calibrate.js', 'src/pitch.js', 'src/retune.js', 'src/mic.js', 'src/instruments.js',
   'studio.html', 'studio.css', 'src/studio.js', 'src/studio-roll.js', 'src/studio-model.js', 'src/studio-midi.js',
   'tunings/valiha-16.json', 'lessons/index.json',
 ];

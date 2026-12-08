@@ -63,7 +63,10 @@ export function createRing(svg, tuning) {
   }
   const rot = (f, a) => { f.g.style.transform = `rotate(${a}deg)`; f.t.style.transform = `rotate(${-a}deg)`; };
 
-  // Strings. The invisible circle of radius 24 is the touch target.
+  // Strings. The invisible circle of radius 24 is the touch target: neighbours on the circle of radius 216 are
+  // 2 * 216 * sin(180 / n) apart, 56 for 24 strings, so the circles never overlap.
+  // Names: 14 up to 22 strings, smaller above, so that neighbour names stay apart.
+  const fs = Math.min(14, Math.round(300 / strings.length));
   const strEls = strings.map((s) => {
     const g = el(svg, 'g', {
       class: 'str', 'data-i': s.index, role: 'button',
@@ -75,9 +78,9 @@ export function createRing(svg, tuning) {
     el(g, 'circle', { class: 'glow', cx: x, cy: y, r: 8, fill: col });
     el(g, 'circle', { class: 'ring', cx: x, cy: y, r: 9 });
     el(g, 'circle', { class: 'dot', cx: x, cy: y, r: 8, fill: col, stroke: 'var(--surface)', 'stroke-width': 2 });
-    const t = el(g, 'text', { x: lx, y: ly + 5, 'text-anchor': 'middle', 'font-size': 14, fill: col, 'font-family': 'var(--font-text)', 'font-weight': 600 });
+    const t = el(g, 'text', { x: lx, y: ly + 5, 'text-anchor': 'middle', 'font-size': fs, fill: col, 'font-family': 'var(--font-text)', 'font-weight': 600 });
     t.textContent = s.name;
-    el(t, 'tspan', { 'font-size': 9, dy: 3, fill: 'var(--muted)' }).textContent = s.octave;
+    el(t, 'tspan', { 'font-size': Math.round(fs * 0.65), dy: 3, fill: 'var(--muted)' }).textContent = s.octave;
     el(g, 'circle', { cx: x, cy: y, r: 24, fill: 'transparent' });
     return g;
   });

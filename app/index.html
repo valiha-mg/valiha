@@ -139,6 +139,11 @@ try {
   </section>
 
   <section class="tuner" id="tuner" aria-labelledby="tun-ask">
+    <div class="tun-inst">
+      <label for="tun-inst">Valiha</label>
+      <select id="tun-inst"></select>
+      <button class="btn" id="tun-manage" type="button" popovertarget="managemenu" aria-haspopup="menu" aria-expanded="false">Gérer</button>
+    </div>
     <div class="tun-way" role="radiogroup" aria-label="Façon d'accorder">
       <label><input type="radio" name="way" value="follow">L'appli suit mon valiha</label>
       <label><input type="radio" name="way" value="tune">J'accorde mon valiha</label>
@@ -146,6 +151,10 @@ try {
     <div class="tun-head">
       <h2 id="tun-ask">Pincez la corde 1 de votre valiha</h2>
       <p><i class="tun-dot" id="tun-dot" aria-hidden="true"></i><span id="tun-name"></span></p>
+      <div class="tun-hand" role="radiogroup" aria-label="Main de la corde"><span class="tun-label" aria-hidden="true">Main</span>
+        <label><input type="radio" name="hand" value="left">gauche</label>
+        <label><input type="radio" name="hand" value="right">droite</label>
+      </div>
     </div>
     <div class="tun-meter" id="tun-meter">
       <p class="tun-heard"><b id="tun-note">Aucune note</b> <span id="tun-cents"></span></p>
@@ -195,7 +204,7 @@ try {
   </section>
 
   <footer class="modeline">
-    <span id="mllesson"><b>Leçon</b></span><span id="mlbpm">60 bpm</span><button class="mlbtn" id="mltuning" type="button" aria-label="Accordage : Valiha 16 cordes" title="Accorder">Valiha 16 cordes</button><span class="offline" id="offline" hidden>Hors ligne</span>
+    <span id="mllesson"><b>Leçon</b></span><span id="mlbpm">60 bpm</span><button class="mlbtn" id="mltuning" type="button" popovertarget="instmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Valiha : Valiha 16 cordes, 16 cordes. Changer de valiha ou accorder" title="Changer de valiha ou accorder">Valiha 16 cordes</button><span class="offline" id="offline" hidden>Hors ligne</span>
     <button class="help" type="button" popovertarget="keyhelp" aria-label="Touches du clavier" title="Touches du clavier"><svg class="i"><use href="#i-help"/></svg></button>
   </footer>
 </div>
@@ -204,6 +213,7 @@ try {
   <h2>Jouer les cordes</h2>
   <p>Chaque touche joue une corde. Plusieurs touches ensemble jouent un accord. Les autres touches pilotent la lecture.</p>
   <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
+  <p id="keysnone" hidden></p>
   <div class="keys">
     <div><p class="label">Main gauche</p><ul id="keysleft"></ul></div>
     <div><p class="label">Main droite</p><ul id="keysright"></ul></div>
@@ -221,6 +231,29 @@ try {
     </ul></div>
   </div>
 </div>
+
+<div id="instmenu" class="menu" role="menu" aria-label="Valihas" popover></div>
+<div id="managemenu" class="menu" role="menu" aria-label="Gérer les valihas" popover></div>
+
+<dialog class="settings instdlg" id="instdlg" aria-labelledby="instdlgtitle">
+  <header><h2 id="instdlgtitle">Nouveau valiha</h2></header>
+  <form class="set-body" id="instform">
+    <div class="set-field"><label for="inst-name">Nom</label>
+      <input id="inst-name" name="name" type="text" required maxlength="40" autocomplete="off" spellcheck="false"></div>
+    <fieldset class="inst-new" data-new>
+      <div class="set-field"><label for="inst-count">Nombre de cordes</label>
+        <div class="set-row"><input id="inst-count" name="count" type="number" required min="8" max="24" step="1" value="16"><span class="set-unit">8 à 24</span></div></div>
+      <fieldset><legend>Départ</legend><div class="set-choices">
+        <label><input type="radio" name="from" value="standard" checked>Accordage standard</label>
+        <label><input type="radio" name="from" value="copy">Copie du valiha actuel</label>
+      </div></fieldset>
+    </fieldset>
+  </form>
+  <footer>
+    <button class="btn" id="instcancel" type="button">Annuler</button>
+    <button class="btn primary" id="instok" type="submit" form="instform">Créer</button>
+  </footer>
+</dialog>
 
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

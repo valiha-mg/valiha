@@ -206,9 +206,9 @@ function build() {
 
 // Opens the settings dialog. Each change applies at once and is saved; then onChange(next, key) runs.
 // sound: the app audio object (createAudio), for the latency calibration. Optional.
-// tuneWith: { tuning, open() }, the tuning of the learner and the function that opens the tuner screen "Accorder".
+// tuneWith: { tuning, open() }, the valiha of the learner (buildInstrument) and the function that opens the tuner screen "Accorder".
 // open() runs in the click, so that the microphone starts in the user gesture.
-// Optional: with no value, the "Accordage" group is hidden. The tuning is not a setting: the reset keeps it.
+// Optional: with no value, the "Accordage" group is hidden. The valihas are not settings: the reset keeps them.
 export function openSettings(s, onChange = () => {}, sound = null, tuneWith = null) {
   if (!dialog) build();
   if (dialog.open) return;
@@ -218,8 +218,8 @@ export function openSettings(s, onChange = () => {}, sound = null, tuneWith = nu
   tune = tuneWith;
   dialog.querySelector('[data-tune]').hidden = !tune;
   if (tune) {
-    const n = changedStrings(tune.tuning);
-    dialog.querySelector('.set-state').textContent = n ? `Personnalisé : ${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'Standard';
+    const t = tune.tuning, n = changedStrings(t);
+    dialog.querySelector('.set-state').textContent = `${t.name}, ${t.strings.length} cordes : ${n ? `${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'accordage standard'}`;
   }
   fill();
   setUndo(false);

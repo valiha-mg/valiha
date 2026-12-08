@@ -65,7 +65,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer;
 }
 .ibtn:hover { background: var(--surface-2); }
-button:focus-visible, a:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 2px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 2px; }
 .ibtn[aria-pressed="true"] { background: var(--fg); color: var(--surface); border-color: var(--fg); }
 [aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .pill[aria-disabled="true"]:hover { background: var(--surface-2); }

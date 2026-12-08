@@ -52,6 +52,32 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
   };
 }
 
+// Places the notes of a lesson (read with the reference tuning valiha-16) on the valiha of the learner.
+// A lesson is a list of strings: string k stays string k when the valiha has it. Else the note goes to the string
+// with the same note name, the nearest one below, else the nearest one above; with no such string it is removed.
+// A note that lands on a string that already has a note at the same time is removed too.
+// Returns { notes, moved, removed }. notes: new objects, hand from the valiha, sorted by time then string, new id.
+export function fitNotes(notes, tuning) {
+  const S = tuning.strings, seen = new Set(), out = [];
+  let moved = 0, removed = 0;
+  for (const note of notes) {
+    let s = S[note.string];
+    if (!s) {
+      const same = S.filter((x) => x.midi % 12 === note.midi % 12);
+      const below = same.filter((x) => x.midi <= note.midi), above = same.filter((x) => x.midi > note.midi);
+      s = below.length ? below.reduce((a, b) => (b.midi > a.midi ? b : a)) : above.reduce((a, b) => (b.midi < a.midi ? b : a), above[0]);
+    }
+    const key = `${s?.index}@${note.time}`;
+    if (!s || seen.has(key)) { removed++; continue; }
+    seen.add(key);
+    if (s.index !== note.string) moved++;
+    out.push({ ...note, string: s.index, hand: s.hand });
+  }
+  out.sort((a, b) => a.time - b.time || a.string - b.string);
+  out.forEach((n, id) => { n.id = id; });
+  return { notes: out, moved, removed };
+}
+
 async function get(url, type) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
