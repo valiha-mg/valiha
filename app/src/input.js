@@ -28,14 +28,32 @@ export async function printedKeys(codes) {
 
 export const isTextField = (el) => el?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
 
-// pointerdown plays at once: no click delay on touch screens.
+// pointerdown plays at once: no click delay on touch screens. A pressed pointer that slides plays each
+// new string it enters (a strum). Each pointer has its own state, so several fingers play together.
 export function bindPointer(svg, onString) {
+  const under = new Map(); // pointerId -> string index under the pointer, -1 between strings
+  const stringAt = (target) => {
+    const g = target?.closest?.('[data-i]');
+    return g && svg.contains(g) ? Number(g.dataset.i) : -1;
+  };
   svg.addEventListener('pointerdown', (e) => {
-    const g = e.target.closest('[data-i]');
-    if (!g) return;
+    const i = stringAt(e.target);
+    under.set(e.pointerId, i);
+    svg.setPointerCapture(e.pointerId); // pointerup comes back here, also outside the ring.
+    if (i < 0) return;
     e.preventDefault();
-    onString(Number(g.dataset.i));
+    onString(i);
   });
+  // The capture keeps the event target, so the string under the pointer comes from its position.
+  svg.addEventListener('pointermove', (e) => {
+    if (!under.has(e.pointerId)) return;
+    const i = stringAt(document.elementFromPoint(e.clientX, e.clientY));
+    if (i === under.get(e.pointerId)) return;
+    under.set(e.pointerId, i);
+    if (i >= 0) onString(i);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, (e) => under.delete(e.pointerId));
+  svg.addEventListener('contextmenu', (e) => e.preventDefault()); // A long press holds a string, no menu.
 }
 
 // An open modal dialog owns the keys: no string, no play toggle under it.

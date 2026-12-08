@@ -4,7 +4,7 @@ const MARGIN = 8, GAP = 12; // px: card to window edge, card to target.
 const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
 const STOPS = [
-  { sel: '.tube', side: 'right', title: 'Les cordes', text: 'Chaque point est une corde. Touchez-le pour jouer. La couleur indique la main.' },
+  { sel: '.tube', side: 'right', title: 'Les cordes', text: 'Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.' },
   { sel: '.lanes', side: 'left', title: 'Les notes tombent', text: 'Jouez la corde quand sa note touche le chevalet.' },
   { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
   { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },

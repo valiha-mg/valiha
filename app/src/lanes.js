@@ -1,5 +1,7 @@
 // Lanes view (the tube opened flat, one column per string in pitch order) and the overview, on canvas.
 // C holds the colour tokens. The app fills it again when the theme changes.
+import { STRUM_GAP, CHORD } from './score.js';
+
 const FALL = 2.6; // Song seconds from the top of the lanes to the bridge.
 const NOTE_H = 22;
 const LIFE = 0.6; // Seconds of the longest hit effect (the string vibration).
@@ -101,6 +103,26 @@ export function createLanes(canvas, tuning, C, reduce) {
       if (waiting?.size) for (const n of notes) if (waiting.has(n.id)) held.add(n.string);
       ctx.fillStyle = C.bamboo; ctx.fillRect(pad, hitY - 1.5, w - pad * 2, 3);
       S.forEach((s, i) => { ctx.fillStyle = held.has(i) ? handCol(s) : C.tube; rr(ctx, mid(i) - 7, hitY + 3, 14, 6, 3); });
+
+      // Links under the notes: a thin line joins the falling notes of one group (chord or strum),
+      // with an arrow at the end of a strum to show the direction.
+      const falling = (n) => { const g = gradeOf(n.id); return g !== 'perfect' && g !== 'good' && n.time - t >= -0.35; };
+      ctx.globalAlpha = 0.5; ctx.strokeStyle = ctx.fillStyle = C.muted; ctx.lineWidth = 1.5;
+      for (let a = 0, b = 1; a < notes.length && notes[a].time - t <= FALL; a = b++) {
+        while (b < notes.length && notes[b].time - notes[b - 1].time <= STRUM_GAP) b++;
+        if (b - a < 2 || notes[b - 1].time - t < -0.35) continue;
+        const g = notes.slice(a, b).filter(falling);
+        if (g.length < 2) continue;
+        const P = g.map((n) => [mid(n.string), yAt(n.time - t)]);
+        ctx.beginPath(); P.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        if (g.at(-1).time - g[0].time <= CHORD) continue;
+        // Arrow tip on the edge of the last note, on the line from the note before.
+        const [[x0, y0], [x1, y1]] = P.slice(-2), len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+        const r = Math.min((cw - 6) / 2 / Math.abs(ux), NOTE_H / 2 / Math.abs(uy)), tx = x1 - ux * r, ty = y1 - uy * r;
+        ctx.beginPath(); ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - ux * 7 - uy * 4, ty - uy * 7 + ux * 4); ctx.lineTo(tx - ux * 7 + uy * 4, ty - uy * 7 - ux * 4); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
 
       // Notes.
       ctx.font = `600 ${Math.min(12, cw * 0.42)}px Figtree, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

@@ -94,8 +94,9 @@ export function createRing(svg, tuning) {
   let next = [];
   // group: string indices of the next notes. targets: { left: [i], right: [i] },
   // the next strings of each hand (index finger on the first, thumb on the second if any).
-  function guide(group, targets) {
-    const key = `${group}|${targets.left}|${targets.right}`;
+  // strum: true when the group is a strum (the starts differ), false for a chord or one note.
+  function guide(group, targets, strum = false) {
+    const key = `${group}|${targets.left}|${targets.right}|${strum}`;
     if (key === lastKey) return;
     lastKey = key;
 
@@ -106,15 +107,18 @@ export function createRing(svg, tuning) {
     const gs = group.map((i) => strings[i]);
     const sameHand = gs.length > 0 && gs.every((s) => s.hand === gs[0].hand);
     nextName.replaceChildren();
-    nextName.setAttribute('font-size', gs.length > 1 ? 40 : 52);
+    // A strum shows its first and last strings with an arrow, so that a long strum fits in the centre.
+    const shown = strum ? [gs[0], gs.at(-1)] : gs;
+    nextName.setAttribute('font-size', [52, 52, 40, 30, 24][Math.min(4, shown.length)]);
     nextName.setAttribute('fill', sameHand ? handColor(gs[0].hand) : 'var(--fg)');
-    gs.forEach((s, k) => {
-      el(nextName, 'tspan', { dx: k ? 12 : 0 }).textContent = s.name;
+    shown.forEach((s, k) => {
+      el(nextName, 'tspan', { dx: k ? 12 : 0 }).textContent = `${strum && k ? '→ ' : ''}${s.name}`;
       el(nextName, 'tspan', { 'font-size': 18, fill: 'var(--muted)' }).textContent = s.octave;
     });
     nextLabel.textContent = gs.length ? 'CORDE SUIVANTE' : '';
-    nextHand.textContent = !gs.length ? '' : !sameHand ? 'Deux mains'
-      : `${HAND[gs[0].hand]} · ${gs.length > 1 ? 'index et pouce' : 'index'}`;
+    const hands = sameHand ? HAND[gs[0].hand] : 'Deux mains';
+    nextHand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'} · ${hands}`
+      : `${hands} · index`;
 
     for (const h of ['left', 'right']) {
       const [first, second] = targets[h];

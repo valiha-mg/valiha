@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WINDOWS, createScorer } from '../app/src/score.js';
+import { WINDOWS, STRUM_GAP, createScorer, firstGroup } from '../app/src/score.js';
 
 const note = (id, time, string) => ({ id, time, string });
 const line = () => [note(0, 1, 0), note(1, 2, 1), note(2, 3, 2)];
@@ -109,4 +109,46 @@ test('wrong presses count with no judged note too', () => {
   assert.equal(s.stats().accuracy, 0);
   s.hit(0, 1);
   assert.equal(s.stats().accuracy, 1 / 3);
+});
+
+// A strum: 6 notes on strings 0 to 5, 0.04 s apart, from t = 1.
+const strum = () => Array.from({ length: 6 }, (_, k) => note(k, 1 + 0.04 * k, k));
+
+test('groups: a chord, a strum, two sixteenth notes at 120 bpm', () => {
+  assert.equal(STRUM_GAP, 0.06);
+  const chord = [note(0, 1, 0), note(1, 1, 3), note(2, 1, 5), note(3, 2, 1)];
+  assert.deepEqual(firstGroup(chord).map((n) => n.id), [0, 1, 2]);
+  assert.deepEqual(createScorer(chord).nextGroup().map((n) => n.id), [0, 1, 2]);
+  assert.deepEqual(createScorer([...strum(), note(6, 2, 7)]).nextGroup().map((n) => n.id), [0, 1, 2, 3, 4, 5]);
+  const two = [note(0, 1, 0), note(1, 1.125, 1)];
+  assert.deepEqual(firstGroup(two).map((n) => n.id), [0]);
+  const s = createScorer(two);
+  assert.deepEqual(s.nextGroup().map((n) => n.id), [0]);
+  s.hit(0, 1);
+  assert.deepEqual(s.nextGroup(1).map((n) => n.id), [1]);
+  assert.deepEqual(firstGroup([]), []);
+});
+
+test('nextGroup keeps the open notes of a strum after a hit inside it', () => {
+  const s = createScorer(strum());
+  s.hit(2, 1.08);
+  assert.deepEqual(s.nextGroup(1).map((n) => n.id), [0, 1, 3, 4, 5]);
+});
+
+test('wait mode: the 6th note of a strum is hit while the clock holds on the first', () => {
+  const s = createScorer(strum());
+  const held = s.nextGroup(1);
+  const r = s.hit(5, 1, held); // 0.20 s before the note, out of the window
+  assert.equal(r.note.id, 5);
+  assert.equal(r.grade, 'perfect');
+  assert.equal(r.offset, null);
+  assert.equal(s.stats().wrong, 0);
+  assert.equal(s.stats().meanOffset, null); // A held hit has no timing error.
+  assert.equal(s.hit(7, 1, held), null); // A string out of the group is still a wrong press.
+});
+
+test('wait mode off: the 6th note of a strum keeps its own window', () => {
+  const s = createScorer(strum());
+  assert.equal(s.hit(5, 1), null);
+  assert.equal(s.hit(5, 1.18).grade, 'perfect');
 });

@@ -1,7 +1,7 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
 // HUD, path, summary, progress, settings, shortcuts and the studio preview.
 import { parseLesson, loadPath, loadTuning, loadLesson } from './lesson.js';
-import { createScorer, WINDOWS } from './score.js';
+import { createScorer, firstGroup, WINDOWS, CHORD } from './score.js';
 import {
   loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK,
   starsFor, streak, week, level, isUnlocked,
@@ -16,7 +16,6 @@ import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } f
 const BASE = '.';
 const TUNING = 'valiha-16';
 const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi: base64 of song.mid }.
-const GROUP = 0.03; // Notes closer than this sound together.
 const TOASTS = [10, 25, 50];
 const LOCKED = "Obtenez une étoile à la leçon précédente pour l'ouvrir";
 const NO_LESSON = 'Aucune leçon chargée';
@@ -229,7 +228,7 @@ function press(i, velocity = 100) {
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
   const lag = scoring && !wait ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
-  const r = scoring ? scorer.hit(i, t - lag) : null;
+  const r = scoring ? scorer.hit(i, t - lag, heldGroup()) : null;
   if (scoring && !r) {
     scorer.wrong(t);
     ring.wrong(i);
@@ -487,22 +486,20 @@ function updateGuide(at) {
   const pending = shown.filter((n) => (listen || runClosed
     ? n.time >= at
     : n.time >= at - WINDOWS.good && scorer.grade(n.id) === null));
-  const first = pending[0]?.time;
-  const group = pending.filter((n) => n.time - first <= GROUP);
+  const group = firstGroup(pending);
   const targets = {};
   for (const h of ['left', 'right']) {
     const mine = pending.filter((n) => n.hand === h);
-    targets[h] = mine.slice(0, 2).filter((n, k) => k === 0 || n.time - mine[0].time <= GROUP).map((n) => n.string);
+    targets[h] = mine.slice(0, 2).filter((n, k) => k === 0 || n.time - mine[0].time <= CHORD).map((n) => n.string);
   }
-  ring.guide(group.map((n) => n.string), targets);
+  ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD);
 }
 
-// Ids of the notes that wait mode waits for, while it holds the clock.
-const NONE = new Set();
-function waitingIds() {
-  if (!playing || listen || !wait || runClosed) return NONE;
+// The notes that wait mode waits for, while it holds the clock.
+function heldGroup() {
+  if (!playing || listen || !wait || runClosed) return [];
   const g = scorer.nextGroup(t);
-  return g.length && t >= g[0].time - 1e-6 ? new Set(g.map((n) => n.id)) : NONE;
+  return g.length && t >= g[0].time - 1e-6 ? g : [];
 }
 
 const gradeOf = (id) => (listen ? null : scorer.grade(id));
@@ -522,7 +519,7 @@ function frame(ts) {
     updateGuide(at);
     lanes.draw(at, shown, gradeOf, now, {
       grid: { beat: lesson.beat, perBar: lesson.beatsPerBar },
-      waiting: waitingIds(),
+      waiting: new Set(heldGroup().map((n) => n.id)),
       labels: settings.labels,
       keyOf,
       effects: settings.effects,
@@ -752,7 +749,7 @@ function step(dir) {
   if (playing) setPlaying(false);
   const n = dir > 0 ? shown.find((x) => x.time > t + 1e-3) : shown.findLast((x) => x.time < t - 1e-3);
   if (!n) return;
-  const group = shown.filter((x) => (dir > 0 ? x.time >= n.time : x.time <= n.time) && Math.abs(x.time - n.time) <= GROUP);
+  const group = shown.filter((x) => (dir > 0 ? x.time >= n.time : x.time <= n.time) && Math.abs(x.time - n.time) <= CHORD);
   seek(Math.min(...group.map((x) => x.time)));
   for (const x of group) { audio.pluck(x.midi); ring.light(x.string); lanes.light(x.string); }
 }

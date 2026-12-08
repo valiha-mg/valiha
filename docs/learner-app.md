@@ -160,19 +160,28 @@ Times are song seconds (base tempo).
 
 - `WINDOWS = { perfect: 0.06, good: 0.13 }`. A note not hit after
   `time + WINDOWS.good` is a miss (only when wait mode is off).
-- `createScorer(notes)` returns an object:
-  - `hit(string, t)`: finds the closest unjudged note on this string with
-    `|note.time - t| <= WINDOWS.good`. Grades it `'perfect'` or `'good'`.
-    Returns `{ note, grade, offset }` or `null` (wrong string or no note
-    near). `offset = t - note.time` in seconds: negative is early, positive
-    is late.
+- Groups: `STRUM_GAP = 0.06`. A note that starts at most `STRUM_GAP` after
+  the previous note is in the same group. Thus a chord and a tight strum
+  are one group, and two sixteenth notes at 120 bpm (0.125 s) are two
+  groups. `CHORD = 0.03`: a group that spans at most `CHORD` is a chord
+  (played at once), a longer group is a strum.
+- `firstGroup(notes)`: the first group of a list of notes sorted by time.
+- `createScorer(notes)` (notes sorted by time) returns an object:
+  - `hit(string, t, held = [])`: finds the closest unjudged note on this
+    string with `|note.time - t| <= WINDOWS.good`. Grades it `'perfect'` or
+    `'good'`. Returns `{ note, grade, offset }` or `null` (wrong string or no
+    note near). `offset = t - note.time` in seconds: negative is early,
+    positive is late. `held`: the notes that wait mode holds the clock for.
+    A press on the string of an open note of `held` hits that note at any
+    `t`, with grade `'perfect'` and `offset: null` (the clock waits, so
+    there is no timing error; no offset goes into `meanOffset`).
   - `wrong()`: counts one wrong press (a press with no note near) and sets
     combo to 0. The app calls it when `hit` returns `null` during a run.
   - `expire(t)`: grades as `'miss'` every unjudged note with
     `note.time + WINDOWS.good < t`. Returns the array of missed notes.
-  - `nextGroup(t = -Infinity)`: the unjudged notes with the smallest time
-    `>= t - WINDOWS.good` (notes within 0.03 s of that time are one group).
-    Returns an array (empty at the end). Used by wait mode.
+  - `nextGroup(t = -Infinity)`: the unjudged notes of the group of the
+    first unjudged note with time `>= t - WINDOWS.good`. Returns an array
+    (empty at the end). Used by wait mode.
   - `reset(from = 0, to = Infinity)`: clears the grades and offsets of notes
     with `from <= time < to`, sets combo and wrong presses to 0.
   - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null`.
@@ -321,11 +330,23 @@ Progress object:
 
 ### `app/src/input.js`
 
-- `keyMap(tuning)`, `printedKeys(codes)`, `bindPointer(svg, onString)`,
-  `isTextField(el)`: computer keys and touch (Screen, below).
+- `keyMap(tuning)`, `printedKeys(codes)`, `isTextField(el)`: computer keys
+  (Screen, below).
+- `bindPointer(svg, onString)`: touch and mouse on the ring. `pointerdown`
+  plays the string at once. A pressed pointer that slides plays each new
+  string it enters (a strum): one press for each entry, no repeat while it
+  stays on the string, a string that it leaves and enters again plays
+  again. The string under the pointer comes from
+  `document.elementFromPoint`, because the pointer capture keeps the
+  target. Each pointer has its own state (a `Map` by `pointerId`), so
+  several fingers play a chord. `pointerup`, `pointercancel` and
+  `lostpointercapture` end the gesture. The ring has `touch-action: none`
+  (no scroll, no pinch zoom that cancels a second finger) and no context
+  menu on a long press.
 - `bindKeys(codes, onString, onSpace)`: string keys and Space. Keys are
   ignored in a text field, with Ctrl, Meta or Alt, and when a modal dialog
-  is open.
+  is open. Each key down plays its string, so several keys down together
+  play a chord. The key repeat (`event.repeat`) does not play.
 - `createMidi(tuning, onString, onState, { octave = () => 0 } = {})`:
   Web MIDI. Access is asked only on `connect()`.
   - A note-on with velocity > 0 maps note `n + 12 * octave()` to
@@ -334,14 +355,16 @@ Progress object:
   - `onString(i, velocity)`, velocity 1 to 127.
   - `onState(state, names)`: `'unsupported' | 'idle' | 'denied' | 'none' |
     'connected'`. `names` lists the connected devices.
+  - Each note-on plays its string, so a chord on the MIDI keyboard plays
+    all its strings.
   - `onState('outside')` is an event, not a state: 5 notes in a row with no
     string. The device stays connected and the count starts again.
 
 ### `app/src/ring.js` and `app/src/lanes.js`
 
-- `createRing(svg, tuning)` returns `{ guide(group, targets), light(i,
-  grade), wrong(i) }`. `grade: 'perfect'` gives a larger glow in the bamboo
-  colour.
+- `createRing(svg, tuning)` returns `{ guide(group, targets, strum), light(i,
+  grade), wrong(i) }`. `strum: true` when the group is a strum.
+  `grade: 'perfect'` gives a larger glow in the bamboo colour.
 - `createLanes(canvas, tuning, C, reduce)` returns `{ light(i, bad),
   spark(i, grade, noteId), draw(t, notes, gradeOf, now, opts) }`. `opts` is
   optional: `{ grid: { beat, perBar }, waiting: Set(noteId), labels,
@@ -410,12 +433,20 @@ Same visual identity as the mockup.
   tube, solfège name plus octave subscript. Each string is a button with an
   invisible hit circle of radius 24 for touch and a label such as "Corde 5,
   fa 4, main gauche". The centre shows the next string ("CORDE SUIVANTE")
-  and the hand. Left hand palm and fingers use angles in 202.5 to 360
+  and the hand ("Main gauche · index"). For a group of 2 notes or more
+  (`firstGroup`), the line under the names is "Ensemble · <hand>" for a
+  chord and "Grattez · <hand>" for a strum (`<hand>` is "Main gauche",
+  "Main droite" or "Deux mains"). A chord shows all its names; a strum
+  shows its first and last strings with an arrow between them, so that a
+  long strum fits in the centre. Left hand palm and fingers use angles in 202.5 to 360
   (string 1 is 360), right hand in 22.5 to 180, so that the rotation
   transitions never cross 0.
 - Lanes view: columns in pitch order. Beat lines and bar lines, bar numbers
   from 1 (`lesson.beat`, `lesson.beatsPerBar`). Notes in the hand colour
-  with the text of the `labels` setting. While wait mode holds the clock,
+  with the text of the `labels` setting. A thin line in the muted colour
+  joins the falling notes of a group of 2 notes or more (`STRUM_GAP`). For
+  a strum the line is oblique, in time order, with a small arrow head at
+  the last note. The studio preview shows the same lines. While wait mode holds the clock,
   the waited notes have an outline and their bridges fill with the hand
   colour. A hit note fades on the bridge. Judgement text: "Parfait",
   "Bien", "Raté". Toast at combo 10, 25, 50: "N notes justes d'affilée".
@@ -512,7 +543,10 @@ Same visual identity as the mockup.
 - Sound: Karplus-Strong from the mockup, created on the first user gesture.
 - Clock: song time advances by `dt * bpm / baseBpm` while playing. Wait
   mode: when song time reaches the time of the next group, it stops there
-  until all notes of the group are hit. Wait mode off: `expire` runs each
+  until all notes of the group are hit. While it stops, a press on the
+  string of an open note of the group hits it, also when the note is more
+  than `WINDOWS.good` after the stop (the end of a strum). Wait mode off:
+  each note of a strum has its own window, and `expire` runs each
   frame.
 - Latency offset: with wait mode off, the app subtracts `latencyMs`
   (converted to song seconds) from the press time before `hit`. Wait mode

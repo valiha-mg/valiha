@@ -114,7 +114,7 @@ a.ibtn { text-decoration: none; }
 
 /* Tube section */
 .tube { grid-area: tube; position: relative; min-height: 0; display: grid; place-items: center; padding: 12px; }
-.tube svg#ring { width: 100%; height: 100%; max-height: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.tube svg#ring { width: 100%; height: 100%; max-height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .legend { position: absolute; top: 14px; left: 16px; display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
 .legend span { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; }

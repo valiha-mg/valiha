@@ -1,8 +1,17 @@
 // Scoring of a run. Times are song seconds at the base tempo.
 
 export const WINDOWS = { perfect: 0.06, good: 0.13 };
-const GROUP = 0.03; // Notes closer than this are played together.
+export const STRUM_GAP = 0.06; // A note that starts at most this long after the previous note is in the same group.
+export const CHORD = 0.03; // A group that spans at most this long is played at once (a chord), else it is a strum.
 
+// The first group of a list of notes sorted by time: a chord or a strum.
+export function firstGroup(notes) {
+  let e = 1;
+  while (e < notes.length && notes[e].time - notes[e - 1].time <= STRUM_GAP) e++;
+  return notes.slice(0, e);
+}
+
+// notes: sorted by time.
 export function createScorer(notes) {
   const grades = new Map(); // note id -> 'perfect' | 'good' | 'miss'
   const offsets = new Map(); // note id -> press time minus note time, for hits
@@ -12,17 +21,20 @@ export function createScorer(notes) {
   const open = (n) => !grades.has(n.id);
 
   return {
-    hit(string, t) {
-      let best = null;
-      for (const n of notes) {
+    // held: the open notes that wait mode holds the clock for. A press on the string of one of them
+    // hits it at any song time and grades 'perfect', with no offset: the clock waits, so there is no timing error.
+    hit(string, t, held = []) {
+      let best = held.find((n) => n.string === string && open(n)) ?? null;
+      const waited = best !== null;
+      if (!waited) for (const n of notes) {
         const d = Math.abs(n.time - t);
         if (n.string === string && open(n) && d <= WINDOWS.good && (!best || d < Math.abs(best.time - t))) best = n;
       }
       if (!best) return null;
-      const grade = Math.abs(best.time - t) <= WINDOWS.perfect ? 'perfect' : 'good';
-      const offset = t - best.time;
+      const grade = waited || Math.abs(best.time - t) <= WINDOWS.perfect ? 'perfect' : 'good';
+      const offset = waited ? null : t - best.time;
       grades.set(best.id, grade);
-      offsets.set(best.id, offset);
+      if (!waited) offsets.set(best.id, offset);
       maxCombo = Math.max(maxCombo, ++combo);
       return { note: best, grade, offset };
     },
@@ -40,11 +52,12 @@ export function createScorer(notes) {
       return missed;
     },
 
+    // The open notes of the group of the first open note with time >= t - WINDOWS.good.
     nextGroup(t = -Infinity) {
-      const left = notes.filter((n) => open(n) && n.time >= t - WINDOWS.good);
-      if (!left.length) return [];
-      const first = Math.min(...left.map((n) => n.time));
-      return left.filter((n) => n.time - first <= GROUP);
+      let k = notes.findIndex((n) => open(n) && n.time >= t - WINDOWS.good);
+      if (k < 0) return [];
+      while (k > 0 && notes[k].time - notes[k - 1].time <= STRUM_GAP) k--; // Back to the start of the group.
+      return firstGroup(notes.slice(k)).filter(open);
     },
 
     reset(from = 0, to = Infinity) {
