@@ -8,6 +8,8 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | valiha | valiha | The bamboo tube zither. Strings are strips of its own skin, or metal strings. |
 | string | corde | One string. It has a note and a hand. |
 | tuning | accord | The list of strings of one valiha: count, note, hand and angle of each string. See `docs/learner-app.md`. |
+| learner tuning | accordage | The pitch of each string on the valiha of the learner (`pitch`, MIDI with cents). It changes only the sound and the name of a string, never the strings of a lesson. UI: "Accordage", "Mon accordage", "accordage standard". Key `valiha.tuning.v1`. |
+| reference note | note de référence (réf.) | The note of a string in the tuning (`midi`). The lessons map to the strings by this note. |
 | hand | main | `left` or `right`. Neighbour notes alternate between the hands. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
@@ -26,7 +28,12 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | teacher studio | studio enseignant | The page `studio.html`, where a teacher writes a lesson on the device. |
 | draft | brouillon | A lesson in progress in the studio, saved on the device. |
 | piano roll | grille des notes | The studio editor: one row per string, time in beats. |
-| grid | grille | The step that notes snap to in the studio: 1, 1/2, 1/4 or 1/8 beat. |
+| grid | grille | The step that notes snap to in the studio: 1, 1/2, 1/4, 1/8 or 1/16 beat, or a triplet step (1/3, 1/6, 1/12 beat). |
+| snap | aimanter à la grille | When on, studio notes start and end on the grid. When off, they go to the nearest tick (1/480 beat). Alt inverts it during a drag. |
+| quantize | aligner sur la grille | Studio command: start and length of the chosen notes go to the nearest grid step. |
+| chord | accord plaqué | Notes played at the same time (start within 0.03 s). Not to be confused with "tuning" (accord). |
+| strum | grattage | Notes played one after the other in pitch order, a short time apart. Learner app: slide over the strings. Studio: "Grattage" tool and "Gratter vers l'aigu / vers le grave". |
+| tool | outil | Studio roll mode: "Sélection", "Crayon" (pencil) or "Grattage". |
 | playhead | tête de lecture | The current time in the overview, the studio roll and the lanes. |
 | export | exporter | Download the lesson folder (`lesson.json` and `song.mid`, or a zip of both). |
 | lesson folder | dossier de leçon | `lessons/<id>/` with `lesson.json` and `song.mid`, as in `FORMAT.md`. |

@@ -1,11 +1,21 @@
 // Sound: a plucked string by Karplus-Strong, one cached buffer per MIDI note, and metronome clicks.
+const hz = (pitch) => 440 * 2 ** ((pitch - 69) / 12);
+
+// Playback rate that gives the exact frequency of pitch (a MIDI number with a fraction)
+// from the buffer of the whole note Math.round(pitch). The loop of that buffer has N samples
+// plus half a sample of the averaging filter, so its real frequency is sampleRate / (N + 0.5).
+export function playbackRate(pitch, sampleRate) {
+  const N = Math.round(sampleRate / hz(Math.round(pitch)));
+  return (hz(pitch) * (N + 0.5)) / sampleRate;
+}
+
 export function createAudio() {
   let ctx = null, master = null, volume = 0.8;
   const bufs = new Map();
 
   function buffer(midi) {
     if (bufs.has(midi)) return bufs.get(midi);
-    const sr = ctx.sampleRate, f = 440 * 2 ** ((midi - 69) / 12);
+    const sr = ctx.sampleRate, f = hz(midi);
     const len = Math.floor(sr * 1.8), N = Math.round(sr / f);
     const b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0);
     let prev = 0;
@@ -30,7 +40,8 @@ export function createAudio() {
     // Time from the audio clock to the speaker, in seconds.
     get latency() { return ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0; },
     // Call on a user gesture. Browsers start an AudioContext only after one.
-    unlock(midis = []) {
+    // pitches: the pitch of each string, to build the buffers before the first pluck.
+    unlock(pitches = []) {
       if (!ctx) {
         try { ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
         // Master volume, then a small peak at 800 Hz for the body of the bamboo tube.
@@ -38,15 +49,16 @@ export function createAudio() {
         master.gain.value = volume;
         const body = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 800, Q: 1, gain: 4 });
         master.connect(body).connect(ctx.destination);
-        midis.forEach(buffer); // Build all buffers now, so that the first pluck has no delay.
+        for (const p of pitches) buffer(Math.round(p)); // Build all buffers now, so that the first pluck has no delay.
       }
       if (ctx.state === 'suspended') ctx.resume();
     },
-    // velocity: MIDI velocity 1 to 127. Touch and computer keys use 100.
-    pluck(midi, velocity = 100) {
+    // pitch: MIDI number, a fraction gives the cents. velocity: MIDI velocity 1 to 127. Touch and computer keys use 100.
+    pluck(pitch, velocity = 100) {
       if (!this.on || !ctx) return;
       const src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = buffer(midi);
+      src.buffer = buffer(Math.round(pitch));
+      src.playbackRate.value = playbackRate(pitch, ctx.sampleRate);
       g.gain.value = 0.15 + 0.55 * velocity / 127;
       src.connect(g).connect(master);
       src.start();

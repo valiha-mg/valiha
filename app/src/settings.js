@@ -2,6 +2,7 @@
 import { startTour } from './tour.js';
 import { runCalibration } from './calibrate.js';
 import { createAudio } from './audio.js';
+import { changedStrings } from './tuning.js';
 
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
@@ -94,6 +95,10 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <div class="set-field"><label for="set-octave">Décaler les notes du clavier</label>
       <select id="set-octave" name="midiOctave"><option value="-2">-2 octaves</option><option value="-1">-1 octave</option><option value="0">0</option><option value="1">+1 octave</option><option value="2">+2 octaves</option></select></div>
   </section>
+  <section class="set-group" data-tune hidden><h3 class="label">Accordage</h3>
+    <div class="set-field"><p class="set-state"></p>
+      <button type="button" class="btn" data-act="tune">Accorder l'appli sur mon valiha</button></div>
+  </section>
 </form>
 <footer>
   <button type="button" class="btn" data-act="tour">Revoir la visite guidée</button>
@@ -102,7 +107,7 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
   <div class="set-undo" role="status"><span hidden>Réglages par défaut rétablis.</span><button type="button" class="btn" data-act="undo" hidden>Annuler</button></div>
 </footer>`;
 
-let dialog = null, current = { ...DEFAULTS }, onChangeFn = () => {}, audio = null, undoTimer = 0, beforeReset = null;
+let dialog = null, current = { ...DEFAULTS }, onChangeFn = () => {}, audio = null, undoTimer = 0, beforeReset = null, tune = null;
 
 function commit(next, keys) {
   current = next;
@@ -149,6 +154,10 @@ async function act(name) {
   if (name === 'tour') {
     dialog.close();
     startTour({ phone: matchMedia('(max-width: 960px)').matches });
+  }
+  if (name === 'tune') {
+    dialog.close();
+    tune.open();
   }
   if (name === 'keys') {
     dialog.close();
@@ -197,12 +206,20 @@ function build() {
 
 // Opens the settings dialog. Each change applies at once and is saved; then onChange(next, key) runs.
 // sound: the app audio object (createAudio), for the latency calibration. Optional.
-export function openSettings(s, onChange = () => {}, sound = null) {
+// tuneWith: { tuning, open() }, the tuning of the learner and the function that opens the "Accordage" dialog.
+// Optional: with no value, the "Accordage" group is hidden. The tuning is not a setting: the reset keeps it.
+export function openSettings(s, onChange = () => {}, sound = null, tuneWith = null) {
   if (!dialog) build();
   if (dialog.open) return;
   current = { ...s };
   onChangeFn = onChange;
   audio = sound ?? audio;
+  tune = tuneWith;
+  dialog.querySelector('[data-tune]').hidden = !tune;
+  if (tune) {
+    const n = changedStrings(tune.tuning);
+    dialog.querySelector('.set-state').textContent = n ? `Personnalisé : ${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'Standard';
+  }
   fill();
   setUndo(false);
   dialog.querySelector('[data-motion]').hidden = !matchMedia('(prefers-reduced-motion: reduce)').matches;

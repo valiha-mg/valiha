@@ -32,3 +32,23 @@ export function buildTuning(json) {
 export function stringForMidi(tuning, midi) {
   return tuning.strings.findIndex((s) => s.midi === midi);
 }
+
+// The tuning of the learner: the same strings with the pitch of their own valiha.
+// pitches[i]: MIDI number of string i, with a fraction (60.25 is do 4 + 25 cents).
+// A missing, bad or too far value (more than 12 semitones from midi) gives midi.
+// midi stays the reference: the lessons map to the strings by midi, so they never change.
+export function retune(tuning, pitches) {
+  const list = Array.isArray(pitches) && pitches.length === tuning.strings.length ? pitches : [];
+  return {
+    ...tuning,
+    strings: tuning.strings.map((s, i) => {
+      const p = list[i];
+      const pitch = Number.isFinite(p) && Math.abs(p - s.midi) <= 12 ? p : s.midi;
+      const m = Math.round(pitch);
+      return { ...s, pitch, ...noteName(m), cents: Math.round((pitch - m) * 100) || 0 }; // || 0 turns -0 into 0.
+    }),
+  };
+}
+
+// Number of strings with a pitch that is not the reference.
+export const changedStrings = (tuning) => tuning.strings.filter((s) => (s.pitch ?? s.midi) !== s.midi).length;

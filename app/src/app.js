@@ -11,6 +11,8 @@ import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createAudio } from './audio.js';
+import { retune, changedStrings } from './tuning.js';
+import { loadPitches, openRetune } from './retune.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 
 const BASE = '.';
@@ -82,7 +84,29 @@ $('theme').onclick = () => {
   setSetting('theme', (d ? d === 'dark' : dark.matches) ? 'light' : 'dark');
 };
 // The settings module saves each change itself. Third argument: the audio object, for runCalibration(audio).
-$('settingsbtn').onclick = () => openSettings(settings, (next) => { settings = next; useSettings(); }, audio);
+// Fourth: the tuning of the learner, for the "Accordage" group.
+$('settingsbtn').onclick = () => openSettings(settings, (next) => { settings = next; useSettings(); }, audio,
+  tuning && { tuning, open: openTuning });
+
+/* ---------- Tuning of the learner: same strings, own pitches ---------- */
+const openTuning = () => openRetune(tuning, audio, useTuning);
+$('mltuning').onclick = () => { if (tuning) openTuning(); };
+function tuningLabel() {
+  const b = $('mltuning');
+  b.textContent = changedStrings(tuning) ? 'Mon accordage' : tuning.name;
+  b.setAttribute('aria-label', `Accordage : ${b.textContent}`);
+}
+const names = () => tuning.strings.map((s) => `${s.name}${s.octave}`).join();
+// next: the new tuning from the dialog. The string objects stay the same, so that the lanes,
+// the overview, the input and the lessons keep their reference. The ring draws its names once: it is made again.
+function useTuning(next) {
+  const before = names();
+  next.strings.forEach((s, i) => Object.assign(tuning.strings[i], s));
+  tuningLabel();
+  if (names() === before) return;
+  ring = createRing($('ring'), tuning);
+  fillKeyHelp();
+}
 
 /* ---------- Small view helpers ---------- */
 const icon = (id, cls = '') => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>`;
@@ -224,7 +248,7 @@ function onHit({ note, grade }) {
 
 // A string is played: by touch, by the computer keyboard or by MIDI.
 function press(i, velocity = 100) {
-  audio.pluck(tuning.strings[i].midi, velocity);
+  audio.pluck(tuning.strings[i].pitch, velocity);
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
   const lag = scoring && !wait ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
@@ -453,7 +477,7 @@ function advance(dt) {
   if (listen) {
     for (; listenNext < notes.length && notes[listenNext].time <= nt; listenNext++) {
       const n = notes[listenNext];
-      if (n.time >= range.start && n.time < range.end) audio.pluck(n.midi);
+      if (n.time >= range.start && n.time < range.end) audio.pluck(tuning.strings[n.string].pitch);
     }
   } else if (wait && !runClosed) {
     // Wait mode: the song stops at the next group until all its notes are hit.
@@ -675,7 +699,8 @@ async function start() {
     return;
   }
   clearTimeout(slow);
-  $('mltuning').textContent = tuning.name;
+  tuning = retune(tuning, loadPitches(TUNING, store)); // The lessons map to the strings by the reference midi.
+  tuningLabel();
   ring = createRing($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
   overview = createOverview($('map'), tuning, C);
@@ -751,7 +776,7 @@ function step(dir) {
   if (!n) return;
   const group = shown.filter((x) => (dir > 0 ? x.time >= n.time : x.time <= n.time) && Math.abs(x.time - n.time) <= CHORD);
   seek(Math.min(...group.map((x) => x.time)));
-  for (const x of group) { audio.pluck(x.midi); ring.light(x.string); lanes.light(x.string); }
+  for (const x of group) { audio.pluck(tuning.strings[x.string].pitch); ring.light(x.string); lanes.light(x.string); }
 }
 function chipStep(d) {
   const k = Math.min(lesson.sections.length - 1, Math.max(-1, (typeof sel === 'number' ? sel : -1) + d));
@@ -859,7 +884,7 @@ addEventListener('offline', network);
 network();
 
 // The first user gesture starts the sound (browsers block audio before it).
-const unlock = () => { if (tuning) audio.unlock(tuning.strings.map((s) => s.midi)); };
+const unlock = () => { if (tuning) audio.unlock(tuning.strings.map((s) => s.pitch)); };
 addEventListener('pointerdown', unlock, true);
 addEventListener('keydown', unlock, true);
 // Bank the XP and the practice time when the page closes. A new run goes on if the page comes back.

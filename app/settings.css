@@ -1,4 +1,4 @@
-/* Settings dialog, guided tour, latency calibration, hand palettes. Tokens come from style.css. */
+/* Settings dialog, tuning dialog, guided tour, latency calibration, hand palettes. Tokens come from style.css. */
 
 /* Hand palettes. Light values: at least 4.5:1 on --bg, --surface, --surface-2 and --hollow.
    Dark values: at least 7:1. Blue and orange stay distinct for protanopia and deuteranopia. */
@@ -35,7 +35,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .set-body { overflow: auto; padding: 16px 20px; display: grid; gap: 20px; align-content: start; }
 @media (min-width: 720px) {
   .set-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
-  .set-group:first-child { grid-row: span 3; }
+  .set-group:first-child { grid-row: span 4; }
 }
 .set-group { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .set-group .label { margin: 0; }
@@ -68,6 +68,61 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .set-unit { color: var(--muted); font-size: 13px; }
 .settings > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .set-undo { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); }
+
+.set-state { margin: 0 0 8px; font-size: 13px; }
+
+/* Tuning of the learner: the name in the status bar opens the "Accordage" dialog */
+.mlbtn {
+  padding: 0 4px; margin: 0 -4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.mlbtn:hover { color: var(--fg); background: var(--surface-2); }
+
+/* "Accordage" dialog: header, tools, one scroll zone (the strings), footer. It shares the look of .settings. */
+.tun { width: min(720px, calc(100vw - 24px)); }
+.tun[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.tun-top { display: grid; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.tun-top .set-help { margin: 0; }
+.tun-tools, .tun-micbtns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tun-label { font-size: 13px; font-weight: 600; }
+.tun .btn { height: 32px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+.tun-meter { display: flex; align-items: center; gap: 12px; }
+.tun-heard { min-width: 96px; font: 600 15px var(--font-mono); font-variant-numeric: tabular-nums; }
+.tun-meter:not([data-on]) .tun-heard { color: var(--muted); font-weight: 400; }
+.tun-gauge { position: relative; flex: 1; height: 12px; border-radius: 6px; background: var(--surface-2); }
+.tun-gauge::before { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(50% - 1px); width: 2px; background: var(--muted); }
+.tun-gauge i { position: absolute; top: -1px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--bamboo); }
+.tun-meter:not([data-on]) .tun-gauge i { visibility: hidden; }
+.tun-status { margin: 0; font-size: 13px; font-weight: 600; }
+.tun-list { list-style: none; margin: 0; padding: 6px 12px; overflow: auto; }
+.tun-row {
+  display: grid; grid-template-columns: 22px 10px minmax(0, 1fr) auto auto auto minmax(80px, 160px) 64px;
+  align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px;
+}
+.tun-row[aria-current] { background: color-mix(in srgb, var(--bamboo) 16%, transparent); }
+.tun-num { color: var(--muted); font: 500 12px var(--font-mono); text-align: right; }
+.tun-dot { width: 10px; height: 10px; border-radius: 50%; }
+.tun-dot.lh { background: var(--left); }
+.tun-dot.rh { background: var(--right); }
+.tun-name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; }
+.tun-name b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tun-name small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.tun-row .ibtn { width: 32px; height: 32px; }
+.tun-row output { color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 719px) {
+  .tun-top { padding: 10px 12px; }
+  .tun-list { padding: 4px 4px; }
+  .tun-row { grid-template-columns: 20px 10px minmax(0, 1fr) auto auto auto; gap: 4px 6px; }
+  .tun-row input[type="range"] { grid-column: 3 / 6; }
+}
+/* Low screen (phone in landscape): the whole dialog scrolls, not the list. */
+@media (max-height: 560px) {
+  .tun[open] { display: block; overflow: auto; }
+  .tun-list { overflow: visible; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tun-gauge i { transition: left .08s linear; }
+}
 
 /* Tour: welcome card and calibration dialog share the summary layout */
 .tour-welcome, .calib { width: min(360px, calc(100vw - 24px)); padding: 20px; text-align: center; }

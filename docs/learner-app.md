@@ -44,6 +44,25 @@ Angle: degrees, clockwise from the top, negative is the left side.
 Rule for n strings: step = 360 / n; index k (0-based): k = 0 gives 0;
 odd k gives +ceil(k / 2) * step; even k gives -(k / 2) * step.
 
+## Tuning of the learner (2026-12-08)
+
+Each learner can set the app to the pitches of the strings of their own
+valiha. To tune a real valiha is often hard, so the app tunes to the valiha.
+
+- A lesson is a list of strings, not of pitches. The lessons map to the
+  strings by the reference tuning (`valiha-16`, `strings[].midi`,
+  `stringForMidi`). This never changes.
+- The tuning of the learner gives each string a pitch `pitch` (a MIDI number
+  with a fraction: 60.25 is do 4 plus 25 cents). Default: `pitch === midi`.
+- `pitch` changes only the sound of the string and its name on the screen.
+  The fingers play the same strings, so all lessons, scores, computer keys
+  and MIDI notes stay the same, with no conversion. This is how the valiha
+  is played: the learner learns string positions, and each instrument has
+  its own tuning.
+- The layout never moves: the columns of the lanes and the hands of the
+  ring stay in the order of the reference `midi`, not of `pitch`.
+- The tuning is not a setting: "Rétablir les réglages par défaut" keeps it.
+
 ## Files and owners
 
 | File | Owner | Role |
@@ -57,6 +76,7 @@ odd k gives +ceil(k / 2) * step; even k gives -(k / 2) * step.
 | `tools/sync-library.mjs` | logic agent | Copies `lessons/` and `tunings/` of `../valiha-library` into `app/` (`npm run sync`) |
 | `app/src/tuning.js`, `lesson.js`, `score.js`, `progress.js` | logic agent | Pure logic, API below |
 | `app/src/settings.js`, `tour.js`, `calibrate.js`, `app/settings.css` | logic agent | Settings dialog, guided tour, latency calibration, hand palettes. `medianOffset` and the settings rules are pure |
+| `app/src/retune.js`, `pitch.js` | logic agent | Tuning of the learner: saved pitches, "Accordage" dialog, pitch detection on the microphone. `pitch.js` is pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
@@ -111,6 +131,7 @@ All data stays in `localStorage` on the device. Every read and write is in
 | `valiha.tour.v1` | `tour.js` | `'done'` when the guided tour was shown |
 | `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
 | `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`) |
+| `valiha.tuning.v1` | `retune.js` | Tuning of the learner: `{ base: 'valiha-16', pitches: [16 numbers] }`. Not a setting: the settings reset keeps it |
 
 ## Module API (ES modules, no dependency except `Midi`)
 
@@ -127,6 +148,17 @@ All data stays in `localStorage` on the device. Every read and write is in
   `{ id, name, strings: [{ index, midi, name, octave, hand, angle }] }`.
   `index` is 0-based. `hand` is `'left'` or `'right'` (from the JSON).
 - `stringForMidi(tuning, midi)` returns the string index, or `-1`.
+  It uses the reference `midi`, never `pitch`.
+- `retune(tuning, pitches)` returns a new tuning. Each string gets `pitch`
+  (`pitches[i]`, or `midi` when the value is bad), `name` and `octave` from
+  `noteName(Math.round(pitch))`, and
+  `cents = Math.round((pitch - Math.round(pitch)) * 100)`. `index`, `midi`,
+  `hand` and `angle` stay. A value is bad when it is not a finite number or
+  is more than 12 semitones from `midi`. `pitches` must have one value per
+  string, else all strings get `midi`. `null` or no `pitches` gives the
+  reference tuning.
+- `changedStrings(tuning)` returns the number of strings with
+  `pitch !== midi` (0 for a tuning from `buildTuning`).
 
 ### `app/src/lesson.js`
 
@@ -277,6 +309,10 @@ Progress object:
   latence with "Calibrer"), "Clavier MIDI" (Décaler les notes du clavier).
   Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
   réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
+- Fourth argument `tuneWith = null`: `{ tuning, open() }`. With it, the
+  group "Accordage" shows "Standard" or "Personnalisé : n cordes changées"
+  and the button "Accorder l'appli sur mon valiha" (closes Réglages, then
+  calls `open()`). Without it, the group is hidden.
 
 ### `app/src/tour.js`
 
@@ -306,6 +342,66 @@ Progress object:
   Too few presses: "Pas assez de frappes. Recommencez.". Returns
   `Promise<number | null>`: the offset in ms on "Appliquer", else `null`.
 
+### `app/src/pitch.js`
+
+Pure. Pitch detection for the microphone of the "Accordage" dialog.
+
+- `freqToPitch(f)` returns `69 + 12 * log2(f / 440)`.
+- `detectPitch(samples, sampleRate)`: YIN on one window (2048 samples from
+  `AnalyserNode.getFloatTimeDomainData`). Cumulative mean normalized
+  difference, threshold 0.15, parabolic interpolation, range 150 to
+  1400 Hz. Returns `{ freq, clarity }` (clarity 0 to 1), or `null` for
+  silence (RMS under 0.01) or no clear period.
+- `nearestOctave(p, ref)`: the pitch `p`, `p - 12` or `p + 12` that is
+  nearest to `ref`. The microphone often hears an octave too high or too low.
+- `createStable(ms = 250, tol = 0.1)` returns `{ push(pitch, time) }`.
+  `push` returns the mean pitch when all pitches stay within `tol`
+  semitones of the first one for `ms` milliseconds, else `null`.
+  `push(null)` starts again.
+
+### `app/src/retune.js`
+
+- `TUNING_KEY = 'valiha.tuning.v1'`.
+- `loadPitches(base, storage)`: the saved `pitches` when the saved `base`
+  is `base` (for example `'valiha-16'`), else `null`. Never throws.
+- `savePitches(base, pitches, storage)`: never throws.
+- `openRetune(tuning, sound, onChange = () => {})`: opens the modal dialog
+  "Accordage". `tuning` is the tuning of the app (from `retune`), `sound`
+  the app audio object. Each change applies at once, is saved (pitches
+  rounded to whole cents), plays the string, then calls `onChange(next)`
+  with the new tuning. Keys stay inside the dialog.
+- Dialog, top: the help line "Les leçons gardent les mêmes cordes. Seul le
+  son change.", "Tout décaler" with "−1/2 ton" and "+1/2 ton" (all
+  strings), "Écouter mon valiha au micro".
+- One row per string, from low to high reference pitch (one scroll zone):
+  string number, hand dot, tuned name with octave and cents ("mi 4 +12"),
+  the reference name when the string is changed ("réf. ré 4"), "Écouter"
+  (icon button), "−1/2 ton", "+1/2 ton", and a fine slider from -50 to +50
+  cents with its value. A pitch stays within 12 semitones of the reference:
+  a button that would go further is inactive, its tooltip says why.
+- Footer: "Rétablir l'accordage standard" (asks to confirm, then "Annuler"
+  for 6 s; inactive when the tuning is standard).
+- Microphone (guided): `getUserMedia({ audio: { echoCancellation: false,
+  noiseSuppression: false, autoGainControl: false } })`, an own
+  `AudioContext` and an `AnalyserNode` (`fftSize` 2048), one detection per
+  frame. The row of the expected string is highlighted, with "Pincez la
+  corde n (réf. sol 3)". The live meter shows the heard note and its cents
+  (a dot on a bar, no motion with `prefers-reduced-motion`). The heard
+  pitch goes to `nearestOctave` of the reference `midi`. More than 6
+  semitones from it: "Note trop loin de ré 4 : vérifiez la corde". A pitch
+  that stays within 10 cents for 250 ms is saved for the string, then the
+  next string is expected. A pitch within half a tone of the string just
+  saved is that string, still ringing: it is ignored. Buttons: "Passer cette
+  corde", "Reprendre la corde précédente", "Arrêter". The app sound is off
+  while the microphone listens. At the end: "Accordage terminé : n cordes
+  réglées", the microphone stops (`track.stop()`). Errors (access refused,
+  no microphone, other) show a French message; the tuning by hand stays
+  possible. With no `navigator.mediaDevices` (http outside localhost) the
+  button is inactive and its tooltip says why.
+- Ways in: the tuning name in the status bar, and the group "Accordage" of
+  "Réglages". On a phone the status bar is hidden, so "Réglages" is the way
+  in. The guided tour does not change.
+
 ### `app/src/audio.js`
 
 `createAudio()` returns:
@@ -313,12 +409,21 @@ Progress object:
 - `on`: `false` mutes the valiha. The metronome still clicks.
 - `volume`: 0 to 1, default 0.8, clamped. Gain of the master node.
 - `metronomeVolume`: 0 to 1, default 0.6.
-- `unlock(midis = [])`: call on a user gesture. Creates
+- `unlock(pitches = [])`: call on a user gesture. Creates
   `AudioContext({ latencyHint: 'interactive' })`, the master gain and a
   peaking filter (800 Hz, Q 1, +4 dB) for the body of the tube, then builds
-  one Karplus-Strong buffer per MIDI note.
-- `pluck(midi, velocity = 100)`: gain `0.15 + 0.55 * velocity / 127`.
-  Touch and computer keys use 100.
+  one Karplus-Strong buffer per whole MIDI note (`Math.round(pitch)`).
+- `pluck(pitch, velocity = 100)`: `pitch` is a MIDI number, a fraction
+  gives the cents. The buffer of `Math.round(pitch)` plays at
+  `playbackRate(pitch, sampleRate)`. Gain `0.15 + 0.55 * velocity / 127`.
+  Touch and computer keys use 100. The app plays `tuning.strings[i].pitch`
+  for each string (press, listen mode, step, preview).
+
+The module also exports `playbackRate(pitch, sampleRate)` (pure). The loop
+of a Karplus-Strong buffer has `N = Math.round(sampleRate / f)` samples plus
+half a sample of the averaging filter, so its real frequency is
+`sampleRate / (N + 0.5)`. The rate is `f_target / f_real`: the error is
+under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 - `click(accent = false, when = 0)`: one metronome click, 1400 Hz (accent)
   or 1000 Hz, 50 ms. `when` is an audio time, 0 is now. It does not go
   through the valiha volume. Returns the `OscillatorNode` (call
@@ -412,7 +517,9 @@ Same visual identity as the mockup.
   (inactive, the tooltip says to use Chrome or Edge). After 5 notes with no
   string, one toast per page: "Ces touches ne correspondent à aucune corde.
   Changez l'octave dans les réglages."
-- Status bar: lesson number and title, current bpm, tuning name, "Hors
+- Status bar: lesson number and title, current bpm, the tuning name as a
+  quiet button ("Valiha 16 cordes", or "Mon accordage" when a string is
+  changed) that opens the "Accordage" dialog, "Hors
   ligne" when the browser is offline, a (?) button that opens the keyboard
   help "Jouer au clavier".
 
