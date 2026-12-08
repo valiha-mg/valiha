@@ -90,6 +90,7 @@ function useSettings() {
   audio.metronomeVolume = settings.metronomeVolume;
   $('metro').setAttribute('aria-pressed', settings.metronome);
   app.classList.toggle('no-fx', !settings.effects);
+  app.classList.toggle('no-hands', !settings.handGuide);
 }
 function setSetting(key, value) {
   settings = { ...settings, [key]: value };
@@ -1171,7 +1172,12 @@ on('play', togglePlay);
 on('restart', () => seek(range.start));
 on('loop', () => setLoop(!loop));
 on('wait', () => { wait = !wait; $('wait').setAttribute('aria-pressed', wait); });
-on('listen', () => setListen(!listen));
+// One click plays the lesson to listen to it; a second click stops it.
+on('listen', () => {
+  setListen(!listen);
+  if (listen && !playing) togglePlay();
+  else if (!listen && playing) setPlaying(false);
+});
 on('metro', () => setSetting('metronome', !settings.metronome));
 $('sound').onclick = (e) => {
   audio.on = !audio.on;

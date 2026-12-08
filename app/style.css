@@ -151,6 +151,8 @@ a.ibtn { text-decoration: none; }
 .membrane .base { fill: none; stroke: var(--tube-deep); stroke-width: 1.5; opacity: .4; }
 .membrane path:not(.base) { fill-opacity: .45; stroke-width: 1.5; stroke-linejoin: round; }
 .no-fx .membrane, .app[data-mode="tune"] .membrane { display: none; }
+/* Setting "Position des mains" off: no palms and no finger markers. The centre text still names the finger. */
+.no-hands #ring .hand { display: none; }
 .rot { transform-box: view-box; transform-origin: 300px 300px; transition: transform .32s cubic-bezier(.3,.7,.3,1); }
 
 /* Lanes. On the tuner screen the tuner panel (settings.css) takes their place and the overview is inactive. */

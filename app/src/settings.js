@@ -8,7 +8,7 @@ import { FINGERINGS } from './fingers.js';
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
-  metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true,
+  metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
 };
 
@@ -25,6 +25,7 @@ const RULES = {
   metronome: bool,
   countIn: num(0, 2, true),
   effects: bool,
+  handGuide: bool,
   latencyMs: num(-200, 200, true),
   midiOctave: num(-2, 2, true),
   trainer: bool,
@@ -80,6 +81,7 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <fieldset><legend>Couleurs des mains</legend><div class="set-choices">${radios('hands', [['default', 'Vert et rouge', dots('default')], ['bleu-orange', 'Bleu et orange', dots('bleu-orange')]])}</div></fieldset>
     <fieldset aria-describedby="set-fingering-help"><legend>Doigté</legend><div class="set-choices">${radios('fingering', [['courante', 'Méthode courante'], ['trois', 'Trois doigts']])}</div>
       <p class="set-help" id="set-fingering-help">Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.</p></fieldset>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">Position des mains sur le cercle</label></div>
     <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">Effets à l'impact</label>
       <p class="set-help" data-motion hidden>Inactifs si votre système réduit les animations.</p></div>
   </section>

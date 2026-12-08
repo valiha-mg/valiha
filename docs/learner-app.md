@@ -324,6 +324,7 @@ Progress object:
 | `metronome` | boolean | Metronome on or off (transport button, not in the dialog) |
 | `countIn` | integer 0 to 2 | Bars of count-in before play |
 | `effects` | boolean | Hit effects |
+| `handGuide` | boolean | Palms and finger markers on the ring ("Position des mains sur le cercle"), default true. Off: the class `no-hands` hides them; the centre text still names the finger |
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
@@ -547,9 +548,10 @@ h.reset()
 - `time`: seconds from the first sample pushed, the instant of the attack
   (error at most half a hop, 6 ms). `strength`: `min(1, level / LOUD)`.
 - Weak events (`weak: true`): a string heard under the level of its kind,
-  with a salience of WEAK (80) times the noise floor or more. The app shows
-  them on the membrane only; the score never takes them. None in 13 s of
-  noise of the test recording.
+  with a salience of WEAK (50) times the noise floor or more. The app shows
+  them on the membrane only; the score never takes them. 2 in 13 s of
+  handling noise of the test recording; synthetic plucks 4 dB over the
+  noise: 5 of 6.
 - Latency: an event comes about 140 ms after the attack (half window, RISE,
   HOLD, hop grid). `time` stays the attack.
 - `expect(strings)`: these strings need less level (EXPECTED instead of
@@ -701,9 +703,9 @@ while the sound dies.
   `--note-sol`, `--note-re`, `--note-la`, `--note-mi`, `--note-si`,
   `--note-fa` in each theme block of `style.css`.
 - `bell(d, n)` (pure): bump profile at `d` degrees from the string, for `n`
-  strings. `(1 - x)^2.2` (a pointed tip), 1 at the string, 0 from
-  `reach(n) = 0.9 * 360 / n` degrees, before the neighbour string: a peak
-  on the string.
+  strings. `(1 - x^1.3)^2.2` (a petal or a flame: a narrow base, a peak
+  with a tip a little round), 1 at the string, 0 from
+  `reach(n) = 1.25 * 360 / n` degrees, just past the neighbour string.
 - `lift(s)` (pure): height of a bump for a strength `s` (0 to 1). Log
   scale, at least 0.5 for any string: a low-cost microphone gives
   strengths of 0.01 to 0.6, which a linear scale shows as almost flat.
@@ -886,8 +888,9 @@ Same visual identity as the mockup.
 
 - Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
   the selected range, wait mode (on by default, inactive while listening),
-  "Écouter la leçon" (the app plays the lesson, no scoring, the ring and
-  lanes light at the time the learner hears), "Métronome", "Son de la
+  "Écouter la leçon" (one click: the app plays the lesson with its sound,
+  no scoring, the ring, the lanes, the fingers and the membrane follow at
+  the time the learner hears; a second click stops it), "Métronome", "Son de la
   valiha", tempo. With no lesson loaded, the buttons are inactive with the
   tooltip "Aucune leçon chargée".
 - Tempo: "Ralentir" and "Accélérer" by 4 bpm, from 50 % to 150 % of the base

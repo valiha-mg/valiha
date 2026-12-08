@@ -13,7 +13,7 @@ test('key and defaults', () => {
   assert.equal(SETTINGS_KEY, 'valiha.settings.v1');
   assert.deepEqual(DEFAULTS, {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
-    metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true,
+    metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
   });
 });

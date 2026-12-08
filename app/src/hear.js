@@ -31,7 +31,7 @@ const SMOOTH = 3; // A heard string explains, at its harmonic m, up to SMOOTH ti
                   // A higher string that is not expected keeps there at most SMOOTH times its own largest part at m - 2 to m + 2.
 const SMOOTH_EXPECTED = 0.3; // The same, when the higher string is expected: it needs less evidence.
 const RELATIVE = 0.35; // A reported string has at least this part of the largest salience of the onset.
-const WEAK = 80; // A string heard under the level of its kind, with a salience this many times the noise floor, is
+const WEAK = 50; // A string heard under the level of its kind, with a salience this many times the noise floor, is
                  // given as a weak event: for a display (the membrane), never for the score.
 const RELATIVE_EXPECTED = 0.2; // The same for an expected string: in a chord, one string is often much softer.
 const EXPECTED = 0.002; // Lowest level of an expected string (about -54 dB).

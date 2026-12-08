@@ -16,14 +16,13 @@ const TOKEN = { do: 'do', sol: 'sol', ré: 're', la: 'la', mi: 'mi', si: 'si', f
 // The colour of a note name of SOLFEGE (tuning.js). A sharp takes the colour of its letter name.
 export const noteColor = (name) => `var(--note-${TOKEN[name.replace('♯', '')]})`;
 
-// Half width of a bump in degrees: the bump is 0 from this distance, before the neighbour string. A peak on
-// the string.
-export const reach = (n) => 0.9 * 360 / n;
+// Half width of a bump in degrees: the bump is 0 from this distance, just past the neighbour string.
+export const reach = (n) => 1.25 * 360 / n;
 // Bump profile at d degrees from the string (any sign, any turn), for a valiha of n strings: 1 at the string,
-// 0 from reach(n). A pointed tip: (1 - x)^2.2, a spike more than a dome.
+// 0 from reach(n). A petal or a flame: a narrow base and a peak, with a tip a little round ((1 - x^1.3)^2.2).
 export function bell(d, n) {
   const w = reach(n), x = Math.abs(((d % 360) + 540) % 360 - 180);
-  return x >= w ? 0 : (1 - x / w) ** 2.2;
+  return x >= w ? 0 : (1 - (x / w) ** 1.3) ** 2.2;
 }
 
 // Height of a bump for a strength s (0 to 1, linear). A log scale, and any heard string rises at least 0.5:

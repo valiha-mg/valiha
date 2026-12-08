@@ -49,11 +49,11 @@ export function createRing(svg, tuning) {
   const hands = {};
   for (const h of ['left', 'right']) {
     const col = handColor(h);
-    const palm = el(svg, 'g', { class: 'rot' });
+    const palm = el(svg, 'g', { class: 'rot hand' });
     const [x0, y0] = pt(256, -30), [x1, y1] = pt(256, 30);
     el(palm, 'path', { d: `M${x0},${y0} A256,256 0 0 1 ${x1},${y1}`, fill: 'none', stroke: col, 'stroke-width': 30, 'stroke-linecap': 'round', opacity: 0.16 });
     const marker = () => {
-      const g = el(svg, 'g', { class: 'rot' });
+      const g = el(svg, 'g', { class: 'rot hand' });
       const c = el(g, 'circle', { cx: CX, cy: CY - 250, stroke: col, 'stroke-width': 3 });
       const t = el(g, 'g', { class: 'rot' });
       t.style.transformOrigin = `${CX}px ${CY - 250}px`;

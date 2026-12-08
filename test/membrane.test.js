@@ -8,14 +8,15 @@ test('noteColor: each name of SOLFEGE takes the token of its letter name', () =>
   assert.deepEqual(SOLFEGE.map(noteColor), want.map((t) => `var(--note-${t})`));
 });
 
-test('bell: pointed peak at the string, symmetric, 0 at the neighbour string', () => {
+test('bell: peak at the string with a round tip, symmetric, near 0 at the neighbour string', () => {
   for (const n of [8, 16, 24]) {
     const step = 360 / n;
     assert.equal(bell(0, n), 1);
     assert.equal(bell(360, n), 1);
     for (const d of [step / 2, step, 1.5 * step]) assert.ok(Math.abs(bell(d, n) - bell(-d, n)) < 1e-12);
-    assert.equal(bell(step, n), 0); // A peak on the string, not on its neighbours.
-    assert.ok(bell(step / 4, n) < 0.7); // A pointed tip: it falls fast near the string.
+    assert.ok(bell(step, n) < 0.1); // A peak on the string, almost nothing on its neighbours.
+    assert.ok(bell(step / 20, n) > 0.95); // A round tip.
+    assert.ok(bell(step / 2, n) < 0.5); // A peak, not a dome.
     assert.ok(bell(2 * step, n) < 0.05);
     assert.ok(bell(reach(n), n) < 1e-9);
     assert.equal(bell(180, n), 0);
