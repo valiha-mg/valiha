@@ -9,19 +9,26 @@ export function playbackRate(pitch, sampleRate) {
   return (hz(pitch) * (N + 0.5)) / sampleRate;
 }
 
+// The samples of one plucked string (Karplus-Strong) at the whole MIDI note midi.
+// The loop has N = round(sampleRate / f) samples. random: a function that gives 0 to 1.
+export function pluckSamples(midi, sampleRate, length, random = Math.random) {
+  const d = new Float32Array(length), N = Math.round(sampleRate / hz(midi));
+  let prev = 0;
+  for (let k = 0; k < N; k++) { prev = 0.6 * prev + 0.4 * (random() * 2 - 1); d[k] = prev; }
+  d[N] = d[0];
+  for (let k = N + 1; k < length; k++) d[k] = 0.4975 * (d[k - N] + d[k - N - 1]);
+  return d;
+}
+
 export function createAudio() {
   let ctx = null, master = null, volume = 0.8;
   const bufs = new Map();
 
   function buffer(midi) {
     if (bufs.has(midi)) return bufs.get(midi);
-    const sr = ctx.sampleRate, f = hz(midi);
-    const len = Math.floor(sr * 1.8), N = Math.round(sr / f);
-    const b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0);
-    let prev = 0;
-    for (let k = 0; k < N; k++) { prev = 0.6 * prev + 0.4 * (Math.random() * 2 - 1); d[k] = prev; }
-    d[N] = d[0];
-    for (let k = N + 1; k < len; k++) d[k] = 0.4975 * (d[k - N] + d[k - N - 1]);
+    const sr = ctx.sampleRate, len = Math.floor(sr * 1.8);
+    const b = ctx.createBuffer(1, len, sr);
+    b.getChannelData(0).set(pluckSamples(midi, sr, len));
     bufs.set(midi, b);
     return b;
   }

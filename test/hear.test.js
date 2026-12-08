@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHearing } from '../app/src/hear.js';
+import { mix, SOUNDS } from './synth.js';
+
+// Pitches of the standard tuning valiha-16, in string order.
+const STD = [55, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84];
+const RATES = [44100, 48000];
+const TIME = 0.03; // Seconds. Allowed error on the time of an event.
+
+// Push the signal in blocks of 128 samples (the size of an AudioWorklet block). Returns all the events.
+function hear(sr, signal, { pitches = STD, expect = [] } = {}) {
+  const h = createHearing({ sampleRate: sr, pitches });
+  h.expect(expect);
+  const events = [];
+  for (let k = 0; k < signal.length; k += 128) events.push(...h.push(signal.subarray(k, k + 128)));
+  return events;
+}
+
+// The events are exactly the notes, in this order, each at its time.
+const same = (events, notes) => events.length === notes.length
+  && notes.every((n, j) => events[j].string === n.string && Math.abs(events[j].time - n.time) <= TIME);
+const show = (events) => events.map((e) => `${e.string}@${e.time.toFixed(3)}`).join(' ') || 'none';
+
+// Runs check(sr, name, sound) for each sample rate and each sound. check returns [passed, total, failures].
+function each(t, check) {
+  for (const sr of RATES) {
+    for (const [name, sound] of Object.entries(SOUNDS)) {
+      const [ok, total, bad] = check(sr, sound);
+      t.diagnostic(`${sr} Hz, ${name}: ${ok}/${total}`);
+      assert.equal(ok, total, `${sr} Hz, ${name}: ${bad.join(' | ')}`);
+    }
+  }
+}
+
+test('each string alone: the right string and no other', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    for (let i = 0; i < 16; i++) {
+      const e = hear(sr, mix({ sr, seconds: 1, notes: [{ pitch: STD[i], time: 0.5 }], sound, seed: 1000 + i }));
+      if (!same(e, [{ string: i, time: 0.5 }])) bad.push(`string ${i}: ${show(e)}`);
+    }
+    return [16 - bad.length, 16, bad];
+  });
+});
+
+test('octaves one after the other: sol 3, sol 4, sol 5 and do 4, do 5, do 6', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    for (const list of [[0, 5, 12], [1, 8, 15]]) {
+      const notes = list.map((string, j) => ({ string, pitch: STD[string], time: 0.3 + 0.5 * j }));
+      const e = hear(sr, mix({ sr, seconds: 1.8, notes, sound, seed: 1000 + list[0] }));
+      if (!same(e, notes)) bad.push(`${list}: ${show(e)}`);
+    }
+    return [2 - bad.length, 2, bad];
+  });
+});
+
+test('chords of 2 strings (the thirds of lesson 8): both strings, at most 1 string too many in all', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    let extra = 0;
+    for (let i = 1; i <= 13; i++) {
+      const notes = [i, i + 2].map((s) => ({ pitch: STD[s], time: 0.5 }));
+      const e = hear(sr, mix({ sr, seconds: 1, notes, sound, seed: 1050 + i }));
+      const got = new Set(e.map((x) => x.string));
+      if (!got.has(i) || !got.has(i + 2)) bad.push(`${i}+${i + 2}: ${show(e)}`);
+      extra += e.filter((x) => x.string !== i && x.string !== i + 2).length;
+    }
+    t.diagnostic(`${sr} Hz: ${extra} string(s) too many`);
+    assert.ok(extra <= 1, `${extra} strings too many`);
+    return [13 - bad.length, 13, bad];
+  });
+});
+
+test('strum of 4 strings, 40 ms apart: 4 events in order, each at its time', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    const lists = [[1, 3, 5, 7], [0, 2, 4, 6], [8, 10, 12, 14], [9, 11, 13, 15]];
+    for (const list of lists) {
+      const notes = list.map((string, j) => ({ string, pitch: STD[string], time: 0.5 + 0.04 * j }));
+      const e = hear(sr, mix({ sr, seconds: 1.2, notes, sound, seed: 1070 + list[0] }));
+      if (!same(e, notes)) bad.push(`${list}: ${show(e)}`);
+    }
+    return [lists.length - bad.length, lists.length, bad];
+  });
+});
+
+test('the tuning of the learner: all strings +35 cents, string 7 one semitone down', (t) => {
+  const pitches = STD.map((p, i) => (i === 6 ? p - 1 : p + 0.35));
+  each(t, (sr, sound) => {
+    const bad = [];
+    for (let i = 0; i < 16; i++) {
+      const e = hear(sr, mix({ sr, seconds: 1, notes: [{ pitch: pitches[i], time: 0.5 }], sound, seed: 1100 + i }), { pitches });
+      if (!same(e, [{ string: i, time: 0.5 }])) bad.push(`string ${i}: ${show(e)}`);
+    }
+    return [16 - bad.length, 16, bad];
+  });
+});
+
+test('3 s of silence, then 3 s of noise alone: no event', () => {
+  for (const sr of RATES) {
+    assert.deepEqual(hear(sr, mix({ sr, seconds: 3, noiseDb: null })), []);
+    assert.deepEqual(hear(sr, mix({ sr, seconds: 3, seed: 2 })), []);
+  }
+});
+
+test('wait mode: a soft pluck (-20 dB) is heard on an expected string only', (t) => {
+  each(t, (sr, sound) => {
+    const bad = [];
+    for (let i = 0; i < 16; i++) {
+      const signal = mix({ sr, seconds: 1, notes: [{ pitch: STD[i], time: 0.5, db: -20 }], sound, seed: 1200 + i });
+      const e = hear(sr, signal, { expect: [i] });
+      if (!same(e, [{ string: i, time: 0.5 }])) bad.push(`expected ${i}: ${show(e)}`);
+      const other = hear(sr, signal, { expect: [(i + 3) % 16] });
+      if (other.length) bad.push(`not expected ${i}: ${show(other)}`);
+    }
+    return [32 - bad.length, 32, bad];
+  });
+});
+
+test('melody of lesson 1: strings 1 to 10 going up, 0.5 s apart', (t) => {
+  each(t, (sr, sound) => {
+    const notes = [...Array(10).keys()].map((string) => ({ string, pitch: STD[string], time: 0.3 + 0.5 * string }));
+    const e = hear(sr, mix({ sr, seconds: 5.5, notes, sound, seed: 1300 }));
+    const found = notes.filter((n) => e.some((x) => x.string === n.string && Math.abs(x.time - n.time) <= TIME)).length;
+    return [same(e, notes) ? 10 : Math.min(found, 9), 10, [show(e)]]; // A string too many fails too.
+  });
+});
+
+test('reset forgets the onset in progress; the time goes on', () => {
+  const sr = 48000, h = createHearing({ sampleRate: sr, pitches: STD });
+  const signal = mix({ sr, seconds: 1.5, notes: [{ pitch: STD[3], time: 0.5 }, { pitch: STD[9], time: 1 }] });
+  const cut = Math.round(0.52 * sr), events = [...h.push(signal.subarray(0, cut))];
+  h.reset();
+  events.push(...h.push(signal.subarray(cut)));
+  assert.ok(same(events, [{ string: 9, time: 1 }]), show(events));
+});
+
+test('speed: less than 2 ms of computation for each hop of 512 samples', (t) => {
+  const sr = 48000, notes = [...Array(20).keys()].map((k) => ({ pitch: STD[k % 16], time: 0.2 + 0.25 * k }));
+  const signal = mix({ sr, seconds: 5.5, notes });
+  hear(sr, signal); // Warm up the JIT.
+  const h = createHearing({ sampleRate: sr, pitches: STD }), start = performance.now();
+  for (let k = 0; k < signal.length; k += 512) h.push(signal.subarray(k, k + 512));
+  const ms = (performance.now() - start) / Math.floor(signal.length / 512);
+  t.diagnostic(`${ms.toFixed(3)} ms per hop`);
+  assert.ok(ms < 2, `${ms} ms per hop`);
+});
