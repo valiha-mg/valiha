@@ -105,3 +105,23 @@ Bugs found, not fixed (outside the scope of the feedback):
    "Aperçu élève" buttons).
 2. Studio at 900 px: the "points à vérifier" pill of the header wraps on
    four lines.
+
+## Pupitre redesign (Donovan, 2026-12-09)
+
+Done: the learner app is in the room of the Pupitre mockup
+(`valiha-docs/maquette/directions/e-pupitre-disques.html`), in the style of
+the blog of Donovan. Shelf of 78 rpm records for the path, record player,
+original valiha with the membrane and the hands, lectern sheet with the
+lanes, arrival of the notes (fall, from outside, from inside). No locks,
+stars, XP, levels or combo. The UI before the redesign is the tag
+`ui-classique`. Contract: `docs/learner-app.md`.
+
+Open:
+
+1. Studio: separators "·" still in `app/studio.html` (title) and
+   `app/src/studio.js` (two status texts).
+2. Phone 390 x 700: the note names on the ring are about 7 px; at
+   1024 x 768 the octave numbers are about 7 px.
+3. The number on the record player is a picture only (about 1 px high).
+4. Play on the microphone with the new screen: not yet tested on a real
+   valiha.
