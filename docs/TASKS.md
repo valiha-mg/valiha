@@ -61,8 +61,8 @@ Open:
 
 1. Microphone input while playing a lesson (string recognition). Proposal
    in `valiha-docs/rapports/micro-idees-2026-12-08.md`.
-2. Test the microphone tuner on a real valiha: level threshold (RMS 0.01)
-   and stability (250 ms at 10 cents).
+2. Test the microphone tuner on a real valiha: level threshold (RMS 0.003)
+   and stability (200 ms at 10 cents).
 
 Bugs found, not fixed (outside the scope of the feedback):
 

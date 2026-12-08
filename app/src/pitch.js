@@ -1,7 +1,7 @@
 // Pitch detection for the microphone: YIN on one window of samples, plus the helpers of the guided tuning.
 const MIN_F = 150, MAX_F = 1400; // Hz. The valiha strings are in this range.
 const THRESHOLD = 0.15; // YIN threshold on the normalized difference.
-const SILENCE = 0.01; // RMS under this level is silence.
+const SILENCE = 0.003; // RMS under this level is silence. High strings fade fast: a higher level loses them.
 
 export const freqToPitch = (f) => 69 + 12 * Math.log2(f / 440);
 
@@ -49,7 +49,7 @@ export function nearestOctave(p, ref) {
 
 // A pitch is stable when all detections stay within tol semitones of the first one for ms milliseconds.
 // push(pitch, time) returns the mean pitch when it is stable, else null. push(null) starts again.
-export function createStable(ms = 250, tol = 0.1) {
+export function createStable(ms = 200, tol = 0.1) {
   let list = [], since = 0;
   return {
     push(p, time) {

@@ -27,6 +27,7 @@ let cur = 0, way = 'follow', done = new Set(), heard = new Map(); // heard: stri
 let rec = null, debug = false; // rec: the debug recording in progress, { blocks, left }.
 let mic = null, micRun = 0, buf = null, raf = 0;
 const stable = createStable();
+let complete = false; // All strings are set: the screen shows the heard note only, with no target.
 let quietUntil = 0, inTuneSince = null, last = null, hold = false, holdTimer = 0, undoTimer = 0, beforeReset = null;
 
 function setDisabled(btn, off, why, label) {
@@ -57,7 +58,7 @@ export function expectedPitch(i, ref, heard) {
 // Writes the tuning and the current string into the panel. keepRange: the fine slider is in a drag.
 function paint(keepRange = false) {
   const tuned = buildInstrument(inst), s = tuned.strings[cur], n = cur + 1;
-  setText($('tun-ask'), `Pincez la corde ${n} de votre valiha`);
+  setText($('tun-ask'), complete ? 'Accordage terminé' : `Pincez la corde ${n} de votre valiha`);
   $('tun-dot').className = `tun-dot ${s.hand === 'left' ? 'lh' : 'rh'}`;
   setText($('tun-name'), `${s.name} ${s.octave}${s.cents ? ` ${cents(s.cents)}` : ''}${s.pitch !== ref[cur] ? ` (réf. ${note(ref[cur])})` : ''}`);
   for (const r of document.querySelectorAll('#tuner input[name="hand"]')) r.checked = r.value === s.hand;
@@ -116,6 +117,7 @@ function setPitch(i, p, play = true, keepRange = false) {
 // Makes string i the current string. byUser: a choice of the learner, so the last result is old.
 function select(i, byUser) {
   cur = i;
+  complete = false;
   clearTimeout(holdTimer);
   hold = false;
   $('tun-try').hidden = true;
@@ -130,6 +132,7 @@ function advance() {
   const k = order.indexOf(cur), next = [...order.slice(k + 1), ...order.slice(0, k)].find((i) => !done.has(i));
   if (next !== undefined) { select(next, false); return; }
   hold = true;
+  complete = true;
   paint();
   $('tun-try').hidden = false;
   status(`Accordage terminé : ${done.size} ${done.size > 1 ? 'cordes réglées' : 'corde réglée'}`);
@@ -153,6 +156,7 @@ function listen() {
   const r = detectPitch(buf, mic.sampleRate);
   const { pitch: target, tol } = way === 'tune' ? { pitch: pitchOf(cur), tol: FAR } : expectedPitch(cur, ref, heard);
   if (!r) { show(null); restart(); return; }
+  if (complete) { const q = freqToPitch(r.freq); show(q, '', Math.round(100 * (q - Math.round(q)))); return; }
   const p = nearestOctave(freqToPitch(r.freq), target);
   if (Math.abs(p - target) > tol) {
     show(null, way === 'tune' ? `Trop loin de ${note(Math.round(target))} : vérifiez la corde`
@@ -291,6 +295,7 @@ export function setTunerInstrument(next) {
   ref = defaultStrings(n).map((s) => s.pitch);
   order = [...tuned.strings].sort((a, b) => a.pitch - b.pitch).map((s) => s.index);
   done = new Set();
+  complete = false;
   heard = new Map();
   beforeReset = null;
   const pills = $('tun-strings');

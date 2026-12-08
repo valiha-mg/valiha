@@ -70,7 +70,9 @@ test('detectPitch: the Karplus-Strong string of the app, within 10 cents, no oct
 
 test('detectPitch: silence and noise', () => {
   assert.equal(detectPitch(new Float32Array(SIZE), 48000), null);
-  assert.equal(detectPitch(sine(440, 48000, 0.005), 48000), null); // Under the level threshold.
+  assert.equal(detectPitch(sine(440, 48000, 0.002), 48000), null); // Under the level threshold.
+  const quiet = detectPitch(sine(1046.5, 48000, 0.006), 48000); // A fading high string is still heard.
+  assert.ok(quiet && Math.abs(1200 * Math.log2(quiet.freq / 1046.5)) < 5);
   const rnd = random(3), noise = Float32Array.from({ length: SIZE }, () => rnd() * 2 - 1);
   const r = detectPitch(noise, 48000);
   assert.ok(r === null || r.clarity < 0.5);
