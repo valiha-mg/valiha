@@ -13,8 +13,9 @@ const BASE_POINTS = 160, LOBE_POINTS = 48;
 
 // Rainbow along the circle of fifths: a fifth gives neighbour colours, a third gives far colours.
 const TOKEN = { do: 'do', sol: 'sol', ré: 're', la: 'la', mi: 'mi', si: 'si', fa: 'fa' };
-// The colour of a note name of SOLFEGE (tuning.js). A sharp takes the colour of its letter name.
-export const noteColor = (name) => `var(--note-${TOKEN[name.replace('♯', '')]})`;
+// The token of a note name of SOLFEGE (tuning.js), and its colour. A sharp takes the colour of its letter name.
+export const noteToken = (name) => TOKEN[name.replace('♯', '')];
+export const noteColor = (name) => `var(--note-${noteToken(name)})`;
 
 // Half width of a bump in degrees: the bump is 0 from this distance, just past the neighbour string.
 export const reach = (n) => 1.25 * 360 / n;

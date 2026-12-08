@@ -5,7 +5,7 @@ const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path 
 
 const STOPS = [
   { sel: '.tube', side: 'right', title: 'Les cordes', text: 'Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.' },
-  { sel: '.lanes', side: 'left', title: 'Les notes tombent', text: 'Jouez la corde quand sa note touche le chevalet.' },
+  { sel: '.sheet', side: 'left', title: 'Les notes tombent sur la feuille du pupitre', text: 'Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.' },
   { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
   { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },
   { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Une étoile ouvre la leçon suivante. Votre progrès reste sur cet appareil.' },

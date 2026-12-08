@@ -1,10 +1,10 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
-// HUD, path, summary, progress, settings, shortcuts, the microphone play and the studio preview.
+// header, path, sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
 import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD } from './score.js';
 import {
   loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK,
-  starsFor, streak, week, level, isUnlocked,
+  starsFor, streak, week, isUnlocked,
 } from './progress.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
@@ -73,7 +73,7 @@ let instruments = loadInstruments(store); // { current, list, way }: the valihas
 let path = [], titles = {}, raw = null, lesson = null, progress = loadProgress();
 let range = { start: 0, end: 0 }, sel = -1; // sel: -1 for the whole lesson, a section index, or 'custom'.
 let shown = []; // Notes of the range.
-let scorer = createScorer([]), runFrom = 0, runClosed = true, sessionXp = 0;
+let scorer = createScorer([]), runFrom = 0, runClosed = true;
 let t = 0, playing = false, wait = true, loop = false, listen = false, bpm = 60;
 let listenNext = 0, listenLit = 0; // Listen mode: next note to pluck, next note to light.
 let lastBeat = -1, countin = null, practiced = 0, drag = null, midiPrev = 'idle', outsideShown = false;
@@ -81,12 +81,20 @@ const audio = createAudio();
 let settings = loadSettings(store);
 
 /* ---------- Theme, settings and canvas colours ---------- */
+// The lanes and the overview are on paper: their colours are the tokens of the sheet (style.css, .sheet), the same in
+// both themes. The lamp button names the theme that it gives.
 const C = {};
-function readTokens() {
-  const cs = getComputedStyle(document.documentElement);
-  for (const k of ['surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube']) C[k] = cs.getPropertyValue('--' + k).trim();
-}
+const TOKENS = ['surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'glow', 'blade',
+  ...['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`)];
 const dark = matchMedia('(prefers-color-scheme: dark)');
+function readTokens() {
+  const cs = getComputedStyle(document.querySelector('.sheet'));
+  for (const k of TOKENS) C[k] = cs.getPropertyValue('--' + k).trim();
+  const d = document.documentElement.dataset.theme, label = (d ? d === 'dark' : dark.matches)
+    ? 'Éteindre la lampe (mode clair)' : 'Allumer la lampe (mode sombre)';
+  $('theme').setAttribute('aria-label', label);
+  $('theme').title = label;
+}
 dark.addEventListener('change', readTokens);
 
 function useSettings() {
@@ -105,6 +113,19 @@ function setSetting(key, value) {
   useSettings();
 }
 useSettings();
+// At night the light of the room centres on the flame of the lamp, while the cabinet is in the room (not in the
+// phone drawer). style.css reads --lx and --ly.
+function placeLamp() {
+  const r = document.querySelector('.flame').getBoundingClientRect(), root = document.documentElement.style;
+  if (r.width && !phone.matches) {
+    root.setProperty('--lx', `${(((r.left + r.width / 2) / innerWidth) * 100).toFixed(1)}%`);
+    root.setProperty('--ly', `${(((r.top + r.height * 0.6) / innerHeight) * 100).toFixed(1)}%`);
+  } else {
+    root.removeProperty('--lx');
+    root.removeProperty('--ly');
+  }
+}
+new ResizeObserver(placeLamp).observe(document.documentElement);
 $('theme').onclick = () => {
   const d = document.documentElement.dataset.theme;
   setSetting('theme', (d ? d === 'dark' : dark.matches) ? 'light' : 'dark');
@@ -132,7 +153,7 @@ function openTuning() {
   stopMicPlay();
   app.dataset.mode = 'tune';
   $('tunebtn').setAttribute('aria-pressed', 'true');
-  document.querySelector('.map').inert = true;
+  document.querySelector('.track').inert = true;
   setReady(ready);
   ring.guide([], { left: [], right: [] });
   openTuner(currentInst(), instruments.way, audio, {
@@ -144,7 +165,7 @@ function endTuning() {
   const focus = $('tuner').contains(document.activeElement); // The panel hides: its focus goes to the header button.
   delete app.dataset.mode;
   $('tunebtn').setAttribute('aria-pressed', 'false');
-  document.querySelector('.map').inert = false;
+  document.querySelector('.track').inert = false;
   setReady(ready);
   if (focus) $('tunebtn').focus();
   if (laterToast) { toast(laterToast, 5000); laterToast = ''; }
@@ -158,7 +179,7 @@ $('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
 function applyInstrument(announce) {
   tuning = Object.assign(tuning ?? {}, buildInstrument(currentInst()));
   hearing = null; // The microphone hears the new strings from the next block.
-  ring = createRing($('ring'), tuning);
+  ring = createRing($('ring'), tuning, { name: $('nextname'), hand: $('nexthand') });
   membrane = reduce ? null : createMembrane($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
   overview = createOverview($('map'), tuning, C);
@@ -169,8 +190,8 @@ function applyInstrument(announce) {
   if (ready) selectRange(sel, sel === 'custom' ? range : null, t);
 }
 function showInstrument() {
-  const b = $('mltuning'), n = tuning.strings.length;
-  b.textContent = tuning.name;
+  const b = $('instbtn'), n = tuning.strings.length;
+  $('instname').textContent = tuning.name;
   b.setAttribute('aria-label', `Valiha : ${tuning.name}, ${n} cordes. Changer de valiha ou accorder`);
   $('tun-inst').replaceChildren(...instruments.list.map((i) => new Option(i.name, i.id, false, i.id === instruments.current)));
 }
@@ -215,7 +236,7 @@ function fitLesson(announce) {
 
 /* ---------- Menus of the valihas and the dialog "Nouveau valiha" ---------- */
 // A menu is a popover opened by its button (popovertarget). It is filled before it opens and placed next to its button,
-// above it when the button is in the lower half of the window (the status bar).
+// above it when the button is in the lower half of the window.
 function menuItem(menu, label, fn, { why = '', checked = null, note = '' } = {}) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -258,8 +279,8 @@ function bindMenu(menu, btn, fill) {
 }
 const separator = () => document.createElement('hr');
 const ONLY_ONE = 'Impossible de supprimer le seul valiha. Créez-en un autre avant.';
-// Status bar: the valihas, then "Accorder…" and "Nouveau valiha…".
-bindMenu($('instmenu'), $('mltuning'), () => {
+// Header: the valihas, then "Accorder…" and "Nouveau valiha…".
+bindMenu($('instmenu'), $('instbtn'), () => {
   const m = $('instmenu');
   m.replaceChildren(
     ...instruments.list.map((i) => menuItem(m, i.name, () => { if (i.id !== instruments.current) useInstrument(i.id); },
@@ -380,7 +401,7 @@ function setReady(value) {
   if (ready && !tuneOn()) { setBpm(bpm); refreshWait(); }
 }
 
-/* ---------- States over the lanes: loading, errors ---------- */
+/* ---------- States on the sheet: loading, errors ---------- */
 const STATES = {
   load: { text: 'Chargement de la leçon' },
   lesson: { title: 'Leçon indisponible', text: "La leçon n'a pas pu être chargée. Vérifiez la connexion, puis réessayez." },
@@ -395,7 +416,7 @@ function showState(kind, retry = null) {
   $('retry').onclick = retry;
   $('statelink').hidden = kind !== 'preview';
   $('state').hidden = false;
-  if (kind !== 'load') $('subtitle').textContent = s.title ?? 'Aperçu indisponible';
+  if (kind !== 'load') showHead('', s.title ?? 'Aperçu indisponible', '');
 }
 const hideState = () => { $('state').hidden = true; };
 // The loading text shows only when the load is slow, so that a fast load does not flash.
@@ -431,7 +452,6 @@ function closeRun(complete) {
   const s = scorer.stats();
   if (!s.judged || preview) return s;
   progress = complete && fullRun() ? recordRun(progress, lesson.id, s, today()) : { ...progress, xp: progress.xp + s.xp };
-  sessionXp += s.xp;
   saveProgress(progress);
   renderPath();
   renderHud();
@@ -477,7 +497,7 @@ function onHit({ note, grade }) {
   lanes.spark(note.string, grade, note.id);
   const { combo } = scorer.stats();
   if (TOASTS.includes(combo)) toast(`${combo} notes justes d'affilée`, 2800, true);
-  renderHud(true);
+  renderHud();
 }
 
 // A string is played: by touch, by the computer keyboard, by MIDI, or heard on the microphone.
@@ -649,7 +669,6 @@ function setBpm(v) {
   const lo = Math.round(lesson.bpm * 0.5), hi = Math.round(lesson.bpm * 1.5);
   bpm = Math.min(hi, Math.max(lo, Math.round(v)));
   $('bpmn').textContent = bpm;
-  $('mlbpm').textContent = `${bpm} bpm`;
   if (!disabled($('bpm'))) $('bpm').title = `${bpm} bpm, ${Math.round((100 * bpm) / lesson.bpm)} % du tempo de base. Cliquez pour saisir.`;
   setDisabled($('slower'), bpm <= lo, 'Tempo minimum atteint (moitié du tempo de base)', 'Ralentir');
   setDisabled($('faster'), bpm >= hi, 'Tempo maximum atteint (une fois et demie le tempo de base)', 'Accélérer');
@@ -797,28 +816,19 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 
-/* ---------- HUD and sidebar ---------- */
-function renderHud(bump = false) {
-  const s = scorer.stats(), live = runClosed ? 0 : s.xp;
+/* ---------- Header accuracy and path ---------- */
+function renderHud() {
+  const s = scorer.stats();
   $('acc').textContent = (s.judged || s.wrong) && !runClosed ? pct(s.accuracy) : '-';
-  const c = $('combo');
-  c.textContent = `×${runClosed ? 0 : s.combo}`;
-  if (bump) restartAnim(c, 'pop');
-  $('xp').textContent = `+${fmt(sessionXp + live)} XP`;
   const run = $('runprog');
   if (run) run.style.width = `${s.total ? (100 * s.judged) / s.total : 0}%`;
-  const xp = progress.xp + live, lv = level(xp);
-  $('lvlnum').textContent = `Niveau ${lv.index + 1}`;
-  $('lvlname').textContent = lv.name;
-  $('lvl').style.width = `${lv.to ? (100 * (xp - lv.from)) / (lv.to - lv.from) : 100}%`;
-  $('lvltxt').textContent = lv.to ? `${fmt(xp)} / ${fmt(lv.to)} XP · ensuite ${lv.next}` : `${fmt(xp)} XP`;
 }
 
 function renderStreak() {
   const d = today(), n = streak(progress.days, d), time = progress.time ?? {};
   $('streak').textContent = n;
   $('streakunit').textContent = n > 1 ? 'jours' : 'jour';
-  $('todaytime').textContent = `Aujourd'hui : ${mins(time[d])}`;
+  $('todaytime').textContent = `aujourd'hui ${mins(time[d])}`;
   $('week').innerHTML = week(progress.days, d)
     .map((w) => `<div class="${w.done ? 'ok' : ''} ${w.isToday ? 'today' : ''}" title="${dayLabel(w.date)} : ${mins(time[w.date])}"><i></i>${w.label}</div>`).join('');
 }
@@ -866,6 +876,13 @@ function renderChips() {
   custom.firstChild.onclick = () => seek(range.start);
   custom.lastChild.onclick = () => selectRange(-1, null, t);
   $('chips').replaceChildren(...chips, custom);
+  // The names of the sections above the overview strip, at the x of the canvas (8 px margins, lanes.js).
+  $('seclab').replaceChildren(...lesson.sections.map((s) => {
+    const span = document.createElement('span');
+    span.textContent = s.name;
+    span.style.left = `calc(8px + (100% - 16px) * ${s.start / lesson.duration})`;
+    return span;
+  }));
 }
 
 /* ---------- Path drawer (phone) ---------- */
@@ -881,11 +898,15 @@ $('pathbtn').onclick = () => setDrawer(app.dataset.drawer !== 'open');
 $('backdrop').onclick = () => setDrawer(false);
 
 /* ---------- Lessons ---------- */
+// The head of the sheet: a typed kicker ("Leçon 3" or "Aperçu"), the title, the instruction.
+function showHead(kicker, title, instruction) {
+  $('kicker').textContent = kicker;
+  $('ltitle').textContent = title;
+  $('cons').textContent = instruction;
+}
 function showLesson() {
   hideState();
-  const label = preview ? 'Aperçu' : `Leçon ${lessonIndex() + 1}`;
-  $('subtitle').textContent = `${label} · ${lesson.title}`;
-  $('mllesson').replaceChildren(Object.assign(document.createElement('b'), { textContent: label }), ` · ${lesson.title}`);
+  showHead(preview ? 'Aperçu' : `Leçon ${lessonIndex() + 1}`, lesson.title, lesson.instruction);
   setBpm(lesson.bpm);
   renderChips();
   setReady(true);
@@ -1269,7 +1290,7 @@ if (document.fullscreenEnabled) {
   document.addEventListener('fullscreenchange', sync);
 }
 
-// Offline label in the status bar.
+// Offline label in the header.
 const network = () => { $('offline').hidden = navigator.onLine; };
 addEventListener('online', network);
 addEventListener('offline', network);

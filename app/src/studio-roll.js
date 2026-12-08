@@ -407,7 +407,7 @@ export function createRoll(canvas, o) {
     const warn = o.warnIds(), focus = document.activeElement === canvas;
     const b0 = Math.max(0, Math.floor(scroll)), b1 = beatAt(W);
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '600 12px Figtree, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.font = '600 12px "Source Serif 4", serif'; ctx.textBaseline = 'middle';
 
     // Rows: hand colour at 7 %, the keyboard row a little stronger when the roll has the focus.
     for (let r = 0; r < N; r++) {
@@ -455,7 +455,7 @@ export function createRoll(canvas, o) {
     // Ruler and section band.
     ctx.fillStyle = C.surface; ctx.fillRect(HEAD, 0, W - HEAD, RULER);
     ctx.fillStyle = C['surface-2']; ctx.fillRect(HEAD, RULER, W - HEAD, BAND);
-    ctx.textAlign = 'left'; ctx.font = '500 11px "JetBrains Mono", monospace'; ctx.fillStyle = C.muted;
+    ctx.textAlign = 'left'; ctx.font = '400 11px "Courier Prime", monospace'; ctx.fillStyle = C.muted;
     const every = Math.max(1, Math.ceil(40 / (bar * ppb))); // Bar numbers 40 px apart at least.
     for (let b = b0 - (b0 % bar); b <= b1; b += bar) {
       if (b >= 0 && (b / bar) % every === 0) ctx.fillText(String(b / bar + 1), xOf(b) + 4, 10);
@@ -464,7 +464,7 @@ export function createRoll(canvas, o) {
       ctx.fillStyle = b % bar ? C.line : C.muted;
       ctx.fillRect(Math.round(xOf(b)), b % bar ? RULER - 6 : 0, 1, b % bar ? 6 : RULER);
     }
-    ctx.font = '600 11px Figtree, sans-serif';
+    ctx.font = '600 11px "Source Serif 4", serif';
     d.sections.forEach((s, k) => {
       const x0 = xOf(s.startBeat), x1 = xOf(s.endBeat);
       if (x1 < HEAD || x0 > W) return;
@@ -489,10 +489,10 @@ export function createRoll(canvas, o) {
       const i = order[r], s = S[i], y = yOf(r), c = s.hand === 'left' ? C.left : C.right, f = Math.max(0, 1 - (now - flash[i]) / 450);
       ctx.fillStyle = c; ctx.globalAlpha = (focus && r === cursorRow ? 0.16 : 0.07) + 0.4 * f; ctx.fillRect(0, y, HEAD - 1, rowH);
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
-      ctx.font = `700 ${Math.min(13, rowH * 0.55)}px Figtree, sans-serif`; ctx.fillStyle = c;
+      ctx.font = `700 ${Math.min(13, rowH * 0.55)}px "Source Serif 4", serif`; ctx.fillStyle = c;
       ctx.fillText(s.name, 8, y + rowH / 2 + 1);
       const w = ctx.measureText(s.name).width;
-      ctx.font = `600 ${Math.min(10, rowH * 0.42)}px Figtree, sans-serif`;
+      ctx.font = `600 ${Math.min(10, rowH * 0.42)}px "Source Serif 4", serif`;
       ctx.fillText(s.octave, 9 + w, y + rowH / 2 + 4);
       ctx.textAlign = 'right'; ctx.fillStyle = C.muted; ctx.fillText(`corde ${i + 1}`, HEAD - 8, y + rowH / 2 + 1);
     }

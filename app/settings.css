@@ -1,23 +1,24 @@
 /* Settings dialog, tuner screen, guided tour, latency calibration, hand palettes. Tokens come from style.css. */
 
-/* Hand palettes. Light values: at least 4.5:1 on --bg, --surface, --surface-2 and --hollow.
-   Dark values: at least 7:1. Blue and orange stay distinct for protanopia and deuteranopia. */
+/* Hand palettes. Light values: at least 4.5:1 on --bg, --surface, --surface-2, --hollow and the paper.
+   Dark values: at least 7:1. Blue and orange stay distinct for protanopia and deuteranopia.
+   The paper (sheet, labels) stays light in both themes: it takes the light values (--left-ink, --right-ink). */
 :root {
-  --pal-default-left: #0e7a64; --pal-default-right: #b03a1f;
+  --pal-default-left: #335c3c; --pal-default-right: #9c3220;
   --pal-bo-left: #1a64a3; --pal-bo-right: #9f4a00;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --pal-default-left: #4fc1a1; --pal-default-right: #ec7152;
+    --pal-default-left: #86b791; --pal-default-right: #e8907a;
     --pal-bo-left: #6cb2ec; --pal-bo-right: #f0954a;
   }
 }
 :root[data-theme="dark"] {
-  --pal-default-left: #4fc1a1; --pal-default-right: #ec7152;
+  --pal-default-left: #86b791; --pal-default-right: #e8907a;
   --pal-bo-left: #6cb2ec; --pal-bo-right: #f0954a;
 }
 /* html:root wins over the theme blocks of style.css, whatever the link order. */
-html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(--pal-bo-right); }
+html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(--pal-bo-right); --left-ink: #1a64a3; --right-ink: #9f4a00; }
 
 /* Shared look of the new dialogs */
 .settings, .tour-welcome, .calib, .tour-card {
@@ -80,13 +81,6 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 
 .set-state { margin: 0 0 8px; font-size: 13px; }
 
-/* The valiha of the learner: its name in the status bar opens the menu of the valihas */
-.mlbtn {
-  padding: 0 4px; margin: 0 -4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer;
-  text-decoration: underline dotted; text-underline-offset: 3px;
-}
-.mlbtn:hover { color: var(--fg); background: var(--surface-2); }
-
 /* Menus of the valihas (same look as the menus of the studio) */
 .menu {
   position: fixed; inset: auto; min-width: 220px; max-width: calc(100vw - 16px); max-height: min(480px, calc(100dvh - 16px)); overflow: auto;
@@ -107,14 +101,14 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .inst-new { display: grid; gap: 16px; }
 .instdlg > footer { justify-content: flex-end; }
 
-/* Tuner screen "Accorder". It shows in the place of the lanes when .app has data-mode="tune" (layout in style.css).
-   Top to bottom: way, string to pluck, gauge, strings, tools of the string, tools of all strings, help. */
+/* Tuner screen "Accorder". It takes the place of the content of the sheet when .app has data-mode="tune"
+   (layout in style.css). Top to bottom: way, string to pluck, gauge, strings, tools of the string, tools of all
+   strings, help. */
 .tuner { display: none; }
 .app[data-mode="tune"] .tuner {
-  grid-area: lanes; display: grid; gap: 10px; min-height: 0; overflow: auto; padding: 14px 20px;
+  flex: 1; display: grid; gap: 8px; min-height: 0; overflow: hidden auto;
   grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto;
   grid-template-areas: "inst" "way" "head" "meter" "strings" "cur" "foot" "help";
-  border-left: 1px solid var(--line);
 }
 .tun-inst { grid-area: inst; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tun-inst label { font-size: 13px; font-weight: 600; }
@@ -143,7 +137,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .tun-dot.rh { background: var(--right); }
 
 /* Gauge: -50 to +50 cents, ticks every 10 cents, the centre line, the needle. Green (--pal-default-left) in tune. */
-.tun-meter { grid-area: meter; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.tun-meter { grid-area: meter; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 6px; }
 .tun-heard { margin: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 #tun-note { font: 700 28px/1.2 var(--font-display); }
 #tun-cents { color: var(--muted); font: 500 15px var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -171,7 +165,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .tun-status { margin: 0; min-height: 1.45em; text-align: center; font-size: 13px; font-weight: 600; }
 
 /* One or two rows of string buttons: --cols is the number of strings up to 12, else half of it. */
-.tun-strings { grid-area: strings; display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); gap: 2px; }
+.tun-strings { grid-area: strings; display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); align-content: start; gap: 2px; }
 .tun-pill { height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
 .tun-pill:hover { background: var(--surface-2); }
 .tun-pill span {
@@ -196,7 +190,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 }
 /* Phone: the panel is on top, the ring below. Touch targets of 44 px. */
 @media (max-width: 960px) {
-  .app[data-mode="tune"] .tuner { grid-template-rows: none; gap: 8px; padding: 8px; overflow: visible; border-left: 0; }
+  .app[data-mode="tune"] .tuner { grid-template-rows: none; gap: 8px; }
   .tun-way { padding: 0; gap: 2px; }
   .tun-way label, .tun-hand label { min-height: 44px; }
   .tun-inst select { height: 44px; }
@@ -246,8 +240,8 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .tour-card p { margin: 6px 0 14px; color: var(--muted); font-size: 13px; }
 .tour-card .actions { justify-content: flex-end; }
 .tour-target { outline: 2px solid var(--bamboo); outline-offset: 4px; }
-/* Large panels touch the clipped edge of .app: draw the ring inside them. */
-.tube.tour-target, .lanes.tour-target, .path.tour-target { outline-offset: -4px; }
+/* Large panels touch the edge of the window: draw the ring inside them. */
+.tube.tour-target, .sheet.tour-target, .path.tour-target { outline-offset: -4px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .settings[open], .tour-welcome[open], .calib[open], .tour-card:popover-open { animation: rise .16s ease-out; }

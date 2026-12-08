@@ -1,6 +1,9 @@
 // Lanes view (the tube opened flat, one column per string in pitch order) and the overview, on canvas.
-// C holds the colour tokens. The app fills it again when the theme changes.
+// C holds the colour tokens. The app fills it again when the theme changes. Notes, glows, ripples and grains take
+// the colour of their note (C['note-do'] ...), the hit glow is a warm lamp light (C.glow), a string is a thin blade
+// (C.blade).
 import { STRUM_GAP, CHORD } from './score.js';
+import { noteToken } from './membrane.js';
 
 const FALL = 2.6; // Song seconds from the top of the lanes to the bridge.
 const NOTE_H = 22;
@@ -40,6 +43,7 @@ export function createLanes(canvas, tuning, C, reduce) {
   const flash = S.map(() => ({ t: -9, bad: false }));
   const hits = []; // { s, grade, id, t0, parts }. Removed after LIFE seconds.
   const handCol = (s) => (s.hand === 'left' ? C.left : C.right);
+  const ink = (s) => C[`note-${noteToken(s.name)}`];
 
   return {
     light(i, bad = false) { flash[i] = { t: performance.now() / 1000, bad }; },
@@ -73,15 +77,15 @@ export function createLanes(canvas, tuning, C, reduce) {
         const f = Math.max(0, 1 - (now - flash[i].t) / 0.45);
         if (f > 0) {
           const gr = ctx.createLinearGradient(0, hitY - 160, 0, hitY);
-          gr.addColorStop(0, 'transparent'); gr.addColorStop(1, flash[i].bad ? C.muted : c);
+          gr.addColorStop(0, 'transparent'); gr.addColorStop(1, flash[i].bad ? C.muted : ink(s));
           ctx.globalAlpha = 0.55 * f; ctx.fillStyle = gr; ctx.fillRect(x + 1, hitY - 160, cw - 2, 160);
         }
         ctx.globalAlpha = 1;
         const age = shake.get(i);
-        if (age === undefined) { ctx.fillStyle = C.line; ctx.fillRect(mid(i) - 0.5, 0, 1, hitY); return; }
+        if (age === undefined) { ctx.fillStyle = C.blade; ctx.fillRect(mid(i) - 0.5, 0, 1, hitY); return; }
         // The string vibrates after a hit: a sine wave, fixed at both ends, that dies out.
         const amp = 3 * Math.exp(-age / 0.2);
-        ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.strokeStyle = C.blade; ctx.lineWidth = 1; ctx.beginPath();
         for (let y = 0; y <= hitY; y += 4) {
           const xv = mid(i) + amp * Math.sin((Math.PI * y) / hitY) * Math.sin((2 * Math.PI * y) / 40 - 40 * age);
           if (y) ctx.lineTo(xv, y); else ctx.moveTo(xv, y);
@@ -92,7 +96,7 @@ export function createLanes(canvas, tuning, C, reduce) {
       // Beat and bar lines, under the notes. Bar numbers start at 1.
       const grid = opts.grid;
       if (grid?.beat > 0) {
-        ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        ctx.font = '400 10px "Courier Prime", monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
         for (let k = Math.max(0, Math.ceil(t / grid.beat)); k * grid.beat - t <= FALL; k++) {
           const y = yAt(k * grid.beat - t), bar = k % grid.perBar === 0;
           ctx.globalAlpha = bar ? 1 : 0.5; ctx.fillStyle = C.line;
@@ -130,7 +134,7 @@ export function createLanes(canvas, tuning, C, reduce) {
       ctx.globalAlpha = 1;
 
       // Notes.
-      ctx.font = `600 ${Math.min(12, cw * 0.42)}px Figtree, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `600 ${Math.min(12, cw * 0.42)}px "Source Serif 4", serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break; // Notes are sorted by time.
@@ -145,7 +149,7 @@ export function createLanes(canvas, tuning, C, reduce) {
           if (dt < -0.35) continue;
           ctx.globalAlpha = g === 'miss' ? 0.25 : 1;
         }
-        ctx.fillStyle = handCol(s); rr(ctx, x, y, nw, NOTE_H, 6);
+        ctx.fillStyle = ink(s); rr(ctx, x, y, nw, NOTE_H, 6);
         if (waiting?.has(n.id)) {
           ctx.strokeStyle = C.fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - 1, y - 1, nw + 2, NOTE_H + 2, 7); ctx.stroke();
         }
@@ -156,10 +160,10 @@ export function createLanes(canvas, tuning, C, reduce) {
       // Hit effects at the bridge: glow, ripple (two rings for perfect), particles.
       if (fx) {
         for (const p of hits) {
-          const age = now - p.t0, x = mid(p.s), c = handCol(S[p.s]);
+          const age = now - p.t0, x = mid(p.s), c = ink(S[p.s]);
           if (age < 0.35) {
             const r = Math.max(1, (0.9 * cw * age) / 0.35), gr = ctx.createRadialGradient(x, hitY, 0, x, hitY, r);
-            gr.addColorStop(0, c); gr.addColorStop(1, clear(c));
+            gr.addColorStop(0, C.glow); gr.addColorStop(1, clear(C.glow));
             ctx.globalAlpha = 0.6 * (1 - age / 0.35); ctx.fillStyle = gr; ctx.fillRect(x - r, hitY - r, 2 * r, 2 * r);
           }
           const ripple = (a, rMax) => {
@@ -180,14 +184,14 @@ export function createLanes(canvas, tuning, C, reduce) {
 
       // String names under the bridges, one column in two when the widest name does not fit. Second row: the octave,
       // or the computer key.
-      ctx.font = '600 11px Figtree, sans-serif';
+      ctx.font = '400 11px "Courier Prime", monospace';
       const all = Math.max(...S.map((s) => ctx.measureText(s.name).width)) + 4 < cw;
       S.forEach((s, i) => {
         if (all || col[i] % 2 === 0) { ctx.fillStyle = handCol(s); ctx.fillText(s.name, mid(i), hitY + 26); }
       });
       if (cw > 18) {
         const keys = labels === 'keys';
-        ctx.fillStyle = keys ? C.fg : C.muted; ctx.font = keys ? '600 10px "JetBrains Mono", monospace' : '500 10px Figtree, sans-serif';
+        ctx.fillStyle = keys ? C.fg : C.muted; ctx.font = keys ? '700 10px "Courier Prime", monospace' : '400 10px "Courier Prime", monospace';
         S.forEach((s, i) => ctx.fillText(keys ? keyOf(i) : s.octave, mid(i), hitY + 40));
       }
     },
@@ -213,7 +217,7 @@ export function createOverview(canvas, tuning, C) {
       if (range) { ctx.globalAlpha = 0.28; ctx.fillRect(X(range.start, d), 0, X(range.end, d) - X(range.start, d), h); }
       for (const n of lesson.notes) {
         ctx.globalAlpha = gradeOf(n.id) === 'miss' ? 0.2 : n.time < t ? 1 : 0.45;
-        ctx.fillStyle = S[n.string].hand === 'left' ? C.left : C.right;
+        ctx.fillStyle = C[`note-${noteToken(S[n.string].name)}`];
         rr(ctx, X(n.time, d), Y(n.string) - 2, Math.max(4, X(n.duration * 0.8, d) - X(0, d)), 4, 2);
       }
       ctx.globalAlpha = 1; ctx.fillStyle = C.fg; ctx.fillRect(X(t, d) - 1, 0, 2, h);

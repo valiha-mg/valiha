@@ -18,13 +18,18 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | reference note | note de référence (réf.) | The note of a string in the standard strings. The lessons are written for `valiha-16` and map to the strings by their string number. The tuner shows "réf." when the pitch of a string is not the standard one. |
 | hand | main | `left` or `right`. Neighbour notes alternate between the hands. |
 | neighbour strings | cordes voisines | Two strings of the same hand that follow in pitch order. Example in `valiha-16`: ré 4 and fa 4, left hand. |
-| fingering | doigté | The finger of each string in the ring guide (`fingers.js`): pouce (P), index (I), majeur (M), annulaire (A), auriculaire (Au). |
+| fingering | doigté | The finger of each string in the ring guide (`fingers.js`): pouce, index, majeur, annulaire, auriculaire. The sheet names it; the finger markers on the ring have no letter. |
 | fingering method | méthode de doigté | The rule that gives the fingering. Setting `fingering`, "Doigté": `courante` ("Méthode courante", default) or `trois` ("Trois doigts": pouce, index, majeur; the index on the last 2 strings of each hand). |
 | top zone | zone haute | The strings below si 4 (`midi < 71`). Low strings, at the top of the ring. The method `courante` plays them with the thumb. |
 | bottom zone | zone basse | The strings from si 4 (`midi >= 71`). The method `courante` gives index, majeur, annulaire, auriculaire in pitch order, then auriculaire. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
-| lanes view | cordes déroulées | The tube opened flat, one column per string, notes fall to the bridges. |
+| lanes view | cordes déroulées | The tube opened flat, one column per string, notes fall to the bridges. On the sheet of the lectern. |
+| room | pièce | The main screen of the learner app drawn as a room: a wall, the cabinet with the path, the valiha, the lectern, the floor with the transport. |
+| lectern | pupitre | The bamboo stand on the right of the room. It holds the sheet. |
+| sheet | feuille | The sheet of Antemoro paper on the lectern: lesson number, title, instruction, lanes, next string. The tuner screen takes its place. The paper stays light in both themes. |
+| lamp | lampe | The oil lamp on the cabinet. The header button "Allumer la lampe (mode sombre)" or "Éteindre la lampe (mode clair)" sets the theme: at night the room falls into shadow around its flame. |
+| cabinet | meuble | The bamboo cabinet on the left of the room. It holds the path; on top the notebook (streak, time of today, week), the lamp and the record player. On a phone it is the path drawer. |
 | lesson | leçon | A song or exercise with its sections, tempo and short instruction. |
 | section | passage | A part of a lesson that the learner can loop. The teacher sets it in the studio ("Passages" tab). |
 | path | parcours | An ordered list of lessons. |
@@ -51,7 +56,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | export | exporter | Download the lesson folder (`lesson.json` and `song.mid`, or a zip of both). |
 | lesson folder | dossier de leçon | `lessons/<id>/` with `lesson.json` and `song.mid`, as in `FORMAT.md`. |
 | preview | aperçu | The draft played in the learner app (`index.html?preview`). Saves no progress. In the studio: "Aperçu élève" panel and "Essayer dans l'appli élève". |
-| path drawer | tiroir du parcours | On a phone, the panel that the "Parcours" button opens. |
+| path drawer | tiroir du parcours | On a phone, the panel that the "Parcours" button opens: the cabinet. |
 | free range | sélection | A loop range that the learner drags on the overview. Chip "Sélection". |
 | loop | boucle | The range plays again at its end. |
 | listen mode | écouter | The app plays the lesson itself, with no scoring. Button "Écouter la leçon". |
@@ -64,7 +69,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | wrong press | fausse note | A press on a string with no note near. It lowers the accuracy and ends the combo. |
 | run summary | bilan | The panel at the end of a range: "Leçon terminée", stars, figures, record, advice. |
 | record | record | The best accuracy of a lesson (`best`). |
-| hit effects | effets à l'impact | Glow, ripple, particles and string vibration on a good hit. |
+| hit effects | effets à l'impact | Glow, ripple, particles and string vibration on a good hit, in the column of the note on the sheet. |
 | settings | réglages | The learner options, saved on the device (`valiha.settings.v1`). |
 | guided tour | visite guidée | Five cards on the first run that show the main controls. |
 | latency offset | décalage de latence | Time in ms between a press and the sound, removed from each press when wait mode is off. |

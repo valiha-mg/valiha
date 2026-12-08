@@ -40,7 +40,8 @@ const lesson = () => (lessonMemo ??= draftToLesson(draft(), tuning));
 const C = {};
 function readTokens() {
   const cs = getComputedStyle(document.documentElement);
-  for (const k of ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'on-accent']) C[k] = cs.getPropertyValue(`--${k}`).trim();
+  for (const k of ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'on-accent', 'glow', 'blade',
+    ...['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`)]) C[k] = cs.getPropertyValue(`--${k}`).trim();
   if (hist) roll?.invalidate();
 }
 async function applyTheme() {

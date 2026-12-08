@@ -1,5 +1,5 @@
 // Ring view: the cross-section of the tube in SVG, one point per string, the hands and the guide.
-import { fingersFor, FINGER_NAMES, FINGER_LETTERS } from './fingers.js';
+import { fingersFor, FINGER_NAMES } from './fingers.js';
 import { guideFingers, playedFinger, drawHands } from './hands.js';
 import { noteColor } from './membrane.js';
 
@@ -20,7 +20,8 @@ function el(parent, tag, attrs) {
   return e;
 }
 
-export function createRing(svg, tuning) {
+// sheet: { name, hand }, two HTML elements of the sheet that name the next string, its hand and its finger.
+export function createRing(svg, tuning, sheet) {
   svg.replaceChildren();
   const strings = tuning.strings;
   // Strings of each hand in pitch order, for the start position.
@@ -42,12 +43,11 @@ export function createRing(svg, tuning) {
     el(svg, 'polygon', { points: p, fill: 'var(--tube-deep)', opacity: k % 2 ? 0.3 : 0.7 });
     if (k % 2 === 0) el(svg, 'circle', { cx: pt(132, m)[0], cy: pt(132, m)[1], r: 2.2, fill: 'var(--tube-deep)', opacity: 0.6 });
   }
+  // The centre stays empty: the sheet names the next string (one place for each piece of information).
   el(svg, 'circle', { cx: CX, cy: CY, r: 94, fill: 'var(--surface)', stroke: 'var(--tube-deep)', 'stroke-width': 1.5 });
-  const nextLabel = el(svg, 'text', { x: CX, y: 262, 'text-anchor': 'middle', 'font-size': 11, 'letter-spacing': '.12em', fill: 'var(--muted)', 'font-family': 'var(--font-text)', 'font-weight': 600 });
-  const nextName = el(svg, 'text', { x: CX, y: 318, 'text-anchor': 'middle', 'font-family': 'var(--font-display)', 'font-weight': 700 });
-  const nextHand = el(svg, 'text', { x: CX, y: 344, 'text-anchor': 'middle', 'font-size': 13, fill: 'var(--muted)', 'font-family': 'var(--font-text)' });
 
-  // Hands: an arc for the palm, and up to 3 finger markers on the strings, each with the letter of its finger.
+  // Hands: an arc for the palm, and up to 3 finger markers on the strings. A marker has no letter: its title names
+  // its finger, the hand pictures show it and the sheet names it.
   const hands = {};
   for (const h of ['left', 'right']) {
     const col = handColor(h);
@@ -57,14 +57,10 @@ export function createRing(svg, tuning) {
     const marker = () => {
       const g = el(svg, 'g', { class: 'rot hand' });
       const c = el(g, 'circle', { cx: CX, cy: CY - 250, stroke: col, 'stroke-width': 3 });
-      const t = el(g, 'g', { class: 'rot' });
-      t.style.transformOrigin = `${CX}px ${CY - 250}px`;
-      const label = el(t, 'text', { x: CX, 'text-anchor': 'middle', 'font-weight': 700, 'font-family': 'var(--font-text)' });
-      return { g, t, c, label };
+      return { g, c, title: el(c, 'title', {}) };
     };
     hands[h] = { col, palm, markers: [marker(), marker(), marker()] };
   }
-  const rot = (f, a) => { f.g.style.transform = `rotate(${a}deg)`; f.t.style.transform = `rotate(${-a}deg)`; };
 
   // Strings. The invisible circle of radius 24 is the touch target: neighbours on the circle of radius 216 are
   // 2 * 216 * sin(180 / n) apart, 56 for 24 strings, so the circles never overlap.
@@ -127,19 +123,18 @@ export function createRing(svg, tuning) {
 
     const gs = group.map((i) => strings[i]);
     const sameHand = gs.length > 0 && gs.every((s) => s.hand === gs[0].hand);
-    nextName.replaceChildren();
-    // A strum shows its first and last strings with an arrow, so that a long strum fits in the centre.
+    // The sheet: the name and octave of each string, a dot in the colour of its note. A strum shows its first and
+    // last strings with an arrow, so that a long strum fits on one line.
     const shown = strum ? [gs[0], gs.at(-1)] : gs;
-    nextName.setAttribute('font-size', [52, 52, 40, 30, 24][Math.min(4, shown.length)]);
-    nextName.setAttribute('fill', sameHand ? handColor(gs[0].hand) : 'var(--fg)');
-    shown.forEach((s, k) => {
-      el(nextName, 'tspan', { dx: k ? 12 : 0 }).textContent = `${strum && k ? '→ ' : ''}${s.name}`;
-      el(nextName, 'tspan', { 'font-size': 18, fill: 'var(--muted)' }).textContent = s.octave;
-    });
-    nextLabel.textContent = gs.length ? 'CORDE SUIVANTE' : '';
+    sheet.name.replaceChildren(...shown.flatMap((s, k) => {
+      const dot = document.createElement('i'), sub = document.createElement('sub');
+      dot.style.background = noteColor(s.name);
+      sub.textContent = s.octave;
+      return [...(k ? [strum ? ' → ' : ' '] : []), dot, s.name, sub];
+    }));
     const hands = sameHand ? HAND[gs[0].hand] : 'Deux mains';
-    nextHand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'} · ${hands}`
-      : `${hands} · ${FINGER_NAMES[fingers.get(group[0]) - 1]}`;
+    sheet.hand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'}, ${hands.toLowerCase()}`
+      : `${hands}, ${FINGER_NAMES[fingers.get(group[0]) - 1]}`;
 
     // A hand with no next string keeps its markers where they are. The pictures light only the fingers of the
     // group to play now: the next note of the other hand comes later, so its picture shows no finger.
@@ -157,14 +152,11 @@ export function createRing(svg, tuning) {
     markers.forEach((m, k) => {
       m.g.style.display = k < list.length ? '' : 'none';
       if (k >= list.length) return;
-      const letter = FINGER_LETTERS[list[k][1] - 1], size = letter.length > 1 ? 10 : 12, first = k === 0;
+      const name = FINGER_NAMES[list[k][1] - 1], first = k === 0;
       m.c.setAttribute('r', first ? 13 : 11);
       m.c.setAttribute('fill', first ? col : 'var(--surface)');
-      m.label.setAttribute('font-size', size);
-      m.label.setAttribute('y', CY - 250 + size * 0.375); // Centres the letter on the marker.
-      m.label.setAttribute('fill', first ? 'var(--on-accent)' : col);
-      m.label.textContent = letter;
-      rot(m, angles[k]);
+      m.title.textContent = `${name[0].toUpperCase()}${name.slice(1)}, ${HAND[h].toLowerCase()}`;
+      m.g.style.transform = `rotate(${angles[k]}deg)`;
     });
     palm.style.transform = `rotate(${(Math.min(...angles) + Math.max(...angles)) / 2}deg)`;
   }

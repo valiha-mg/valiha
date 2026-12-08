@@ -77,6 +77,44 @@ a real valiha is often hard, so the app tunes to the valiha.
 - The valihas are not settings: "Rétablir les réglages par défaut" keeps
   them. The progress of the lessons does not depend on the valiha.
 
+## Decisions from Donovan (2026-12-08): Pupitre redesign
+
+Donovan validated the mockup E "Pupitre et disques"
+(`~/dev/valiha-docs/maquette/directions/e-pupitre-disques.html`, captures in
+`captures/e-pupitre-disques-*.png`). The style comes from his blog (bamboo,
+Antemoro paper, typed labels). The redesign has 3 steps:
+
+1. The room and the layout (done): all the functions of the app stay.
+2. A shelf of discs in place of the path cards, a record player that turns,
+   no XP, stars and locks on the discs (to do).
+3. Three ways for the notes to come: they fall on the sheet, from outside
+   the ring, from the centre of the ring (to do).
+
+Decisions of step 1:
+
+- The screen is a room: a lime wall, a floor of planks, a light layer in
+  `multiply`. Day: light from a window on the left, dust in the light.
+  Dark theme, "la lampe allumée": the room falls into shadow around the
+  flame of the lamp on the cabinet, the paper stays light.
+- Fonts: Source Serif 4 (text, titles, italics for the selectors) and
+  Courier Prime (typed labels, figures). They replace Unbounded, Figtree and
+  JetBrains Mono, also in the studio.
+- Left: a bamboo cabinet with the path; on top a kraft notebook (streak,
+  time of today, the week), the oil lamp and a record player (still).
+- Centre: the ring of `ring.js` with its membrane and hand pictures. Only
+  its colours change (pigment tones). Its centre is empty: the sheet names
+  the next string. The finger markers have no letter.
+- Right: a bamboo lectern with a sheet of Antemoro paper: lesson number,
+  title, instruction, the lanes, the next string.
+- Floor: section chips as kraft tags, the overview on a strip of paper with
+  the section names above it, the time, round cream transport buttons.
+- No status bar, no Combo, no Séance XP, no Niveau in the interface. The
+  scorer still counts the combo (toasts, run summary) and the XP (run
+  summary); step 2 removes the XP.
+- The hit effects of the lanes keep their logic and their durations. Their
+  colours follow the paper: the colour of the note, a warm lamp glow, ink
+  grains (bamboo fibres for "Parfait"), the string as a thin blade.
+
 ## Files and owners
 
 | File | Owner | Role |
@@ -324,7 +362,7 @@ Progress object:
 | `metronome` | boolean | Metronome on or off (transport button, not in the dialog) |
 | `countIn` | integer 0 to 2 | Bars of count-in before play |
 | `effects` | boolean | Hit effects |
-| `handGuide` | boolean | Palms and finger markers on the ring ("Position des mains sur le cercle"), default true. Off: the class `no-hands` hides them; the centre text still names the finger |
+| `handGuide` | boolean | Palms and finger markers on the ring ("Position des mains sur le cercle"), default true. Off: the class `no-hands` hides them; the sheet still names the finger |
 | `handPictures` | boolean | Hand pictures in the bottom corners of the ring ("Illustration des mains"), default true. Off: the class `no-handpics` hides them |
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
@@ -409,9 +447,10 @@ annulaire (A), 5 auriculaire (Au).
   A second call during the tour returns the same promise.
 - Welcome dialog "Bienvenue" with "Commencer" and "Passer". Then one card
   per step, "1 sur 5", "Précédent", "Suivant" or "Terminer". Steps: the
-  ring ("Les cordes"), the lanes ("Les notes tombent"), wait mode ("Mode
-  attente"), play ("Jouer"), the path ("Votre parcours", on a phone the
-  "Parcours" button). A hidden target is skipped.
+  ring ("Les cordes"), the sheet of the lectern ("Les notes tombent sur la
+  feuille du pupitre"), wait mode ("Mode attente"), play ("Jouer"), the
+  cabinet with the path ("Votre parcours", on a phone the "Parcours"
+  button). A hidden target is skipped.
 
 ### `app/src/calibrate.js`
 
@@ -690,8 +729,10 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 
 - Both take a tuning of 8 to 24 strings. The app makes them again when the
   valiha changes. `lanes.js` keeps one size watcher per canvas.
-- `createRing(svg, tuning)` returns `{ guide(group, targets, strum, method),
-  light(i, grade), wrong(i), mark(i) }`. `strum: true` when the group is a strum.
+- `createRing(svg, tuning, sheet)` returns `{ guide(group, targets, strum, method),
+  light(i, grade), wrong(i), mark(i) }`. `sheet: { name, hand }` are the two
+  HTML elements of the next string on the sheet (`#nextname`, `#nexthand`):
+  `guide` writes them. `strum: true` when the group is a strum.
   `method`: the fingering method (`settings.fingering`, default
   `'courante'`). The guide calls `fingersFor` on the targets of both hands.
   `mark(i)`: string `i` is the current string of the tuner screen (class
@@ -710,6 +751,13 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   the membrane, not scored), so the finger and the membrane always go
   together. With no `method`, `guide` keeps the last method (the tuner
   screen calls `guide([], { left: [], right: [] })`).
+- Canvas colours `C`: `surface`, `surface-2`, `line`, `fg`, `muted`, `bamboo`,
+  `left`, `right`, `tube`, `glow`, `blade` and `note-do` to `note-fa`. The
+  learner app reads them on the sheet (paper tokens, the same in both
+  themes), the studio on the root. Notes, their glow ripples, grains and the
+  flash at the bridge take the colour of their note (`noteToken`,
+  `membrane.js`); the hit glow is `glow`, a string is `blade`, a column has
+  a light tint of its hand colour.
 - `createLanes(canvas, tuning, C, reduce)` returns `{ light(i, bad),
   spark(i, grade, noteId), draw(t, notes, gradeOf, now, opts) }`. `opts` is
   optional: `{ grid: { beat, perBar }, waiting: Set(noteId), labels,
@@ -743,7 +791,8 @@ left, the right hand on the right. They replace the old text legend.
   with the round base of the thumb (thenar) down to the wrist. Each finger is a
   `g.finger` with `data-finger` 1 (pouce) to 5 (auriculaire). The drawing
   is `aria-hidden`; the caption under it ("Main gauche", "Main droite",
-  `text.handcap` in the hand colour) is the only text for a screen reader.
+  `g.handcap`: a typed paper label, a `rect` and a `text` in the ink of the
+  hand) is the only text for a screen reader.
   Returns:
   - `show(hand, fingers)`: class `on` on these fingers, off on the others.
   - `play(hand, finger, colour)`: class `hit` and `--note: colour` on the
@@ -852,17 +901,26 @@ beat 2 (two empty beats before the first note).
 
 Same visual identity as the mockup.
 
-### Header and status bar
+### Header
 
-- Title: "Leçon N · title" ("Aperçu · title" in the studio preview).
-- HUD: Précision ("-" before the first judged note or wrong press), Combo,
-  Séance (+XP).
-- Tools: "Parcours" (phone only), MIDI pill, "Jouer au micro" (below),
-  "Entrée" (phone only, below), "Accorder" (tuner screen),
-  "Plein écran", "Studio
-  enseignant" (link to `studio.html`), "Réglages", "Basculer clair ou
-  sombre" (sets the `theme` setting to `light` or `dark` and saves it).
-- MIDI pill: a click asks for Web MIDI access. States and texts:
+- Left: "Valiha", then the name of the current valiha in italics with a
+  chevron (`#instbtn`, label "Valiha : <name>, n cordes. Changer de valiha
+  ou accorder"): it opens the menu of the valihas (below). In the studio
+  preview: the tag "Aperçu du studio" and the link "Retour au studio".
+- Right: "Précision" and its value (`#acc`, "-" before the first judged
+  note or wrong press, also out of a run), "Hors ligne" when the browser is
+  offline, then icon buttons with a tooltip: MIDI keyboard, "Jouer au
+  micro", "Entrée" (phone only, below), "Accorder" (tuner screen), "Plein
+  écran", "Studio enseignant" (link to `studio.html`), "Réglages", the lamp,
+  "Aide".
+- The lamp (`#theme`, lamp icon) sets the `theme` setting to `dark` or
+  `light` and saves it. Label and tooltip: "Allumer la lampe (mode sombre)"
+  or "Éteindre la lampe (mode clair)".
+- "Aide" (`#helpbtn`) opens the help "Jouer les cordes" (`#keyhelp`, below).
+- The header has no lesson title (it is on the sheet), no tempo (it is in
+  the transport), no Combo and no XP.
+- MIDI button (`#midi`, keyboard icon, the state text in `#miditxt` for the
+  menu "Entrée"): a click asks for Web MIDI access. States and texts:
   "Connecter un clavier MIDI"; "Clavier MIDI" with a dot and the device
   names in the tooltip, toast "Clavier connecté : names."; "Aucun clavier
   MIDI" with a toast ("Clavier MIDI débranché." when a device was
@@ -870,28 +928,23 @@ Same visual identity as the mockup.
   (inactive, the tooltip says to use Chrome or Edge). After 5 notes with no
   string, one toast per page: "Ces touches ne correspondent à aucune corde.
   Changez l'octave dans les réglages."
-- "Jouer au micro" (`#micbtn`): a pill with the microphone icon, the same
-  look as the MIDI pill, `aria-pressed`. A click starts or stops the
-  microphone play (section "Play on the microphone"). Text "Jouer au
+- "Jouer au micro" (`#micbtn`): an icon button with the microphone icon,
+  `aria-pressed`. A click starts or stops the
+  microphone play (section "Play on the microphone"). Label "Jouer au
   micro", then "Micro actif" while the microphone is open, with a dot in
   `--left` whose opacity follows the input level. With
   `prefers-reduced-motion` the dot stays still. The errors of `openMic` show
-  in a toast for 5 s. When `micProblem(true)` is not empty, the pill is
+  in a toast for 5 s. When `micProblem(true)` is not empty, the button is
   inactive and its tooltip gives the reason.
-- "Entrée" (`#inputbtn`, phone only): the phone header has room for 4
-  buttons, not 5, so the MIDI pill and "Jouer au micro" are one icon button
+- "Entrée" (`#inputbtn`, phone only): the phone header has room for 6
+  buttons, so the MIDI button and "Jouer au micro" are one icon button
   with the microphone icon and a menu (`#inputmenu`, the look of the menus
   of the valihas): "Jouer au micro" or "Arrêter le micro", then the MIDI
-  item with the text of the MIDI pill (inactive with its reason when MIDI
+  item with the text of the MIDI button (inactive with its reason when MIDI
   is not available). A dot shows when the microphone is on or a MIDI
   keyboard is connected; its label says which ("Entrée : micro actif").
-- Status bar: lesson number and title, current bpm, the name of the current
-  valiha as a quiet button (menu of the valihas, below), "Hors ligne" when
-  the browser is offline, a (?) button that opens the keyboard help "Jouer
-  au clavier".
-- Menu of the valihas (computer only: the status bar is hidden on a phone,
-  where the header button "Accorder" opens the tuner screen with the same
-  choices). A popover over the status bar, the look of the studio menus:
+- Menu of the valihas: a popover under the name of the valiha, the look of
+  the studio menus:
   one line per valiha (a check on the current one, "n cordes" in small),
   then "Accorder…" (opens the tuner screen; inactive when it is open, with
   the reason) and "Nouveau valiha…". Arrow keys move in the menu, Escape
@@ -911,16 +964,26 @@ Same visual identity as the mockup.
   "Annuler", "Créer". The new valiha becomes current and the tuner screen
   opens on it, so that the learner tunes it at once with the microphone.
 
-### Path sidebar
+### Path: the cabinet
 
-- Path from `index.json` with stars, current lesson (instruction and run
-  progress bar), locks (tooltip "Obtenez une étoile à la leçon précédente
-  pour l'ouvrir"). A played lesson has the tooltip "Jouée N fois, record
-  N %". A click on an unlocked lesson loads it.
-- Série: "N jour" or "N jours", the week row L M M J V S D (tooltip per day,
-  for example "Mardi 1 déc. : 8 min"), and "Aujourd'hui : N min" ("moins
-  d'1 min" under one minute).
-- Niveau: "Niveau N", level name, XP bar, "X / Y XP · ensuite <next level>".
+- A bamboo cabinet on the left of the room (two poles, a woven back, raffia
+  lashings). On top: the kraft notebook, the record player (still for now)
+  and the oil lamp (its flame shows at night; app.js places the night light
+  on the flame, `--lx` and `--ly`).
+- Notebook, a typed label, one line each (`nowrap`): "Série N jour" or
+  "Série N jours"; "aujourd'hui N min" ("aujourd'hui moins d'1 min" under
+  one minute); the week row L M M J V S D, small, a dot filled on a day of
+  practice, today in bold (tooltip per day, for example "Mardi 1 déc. :
+  8 min").
+- In the cabinet: the path from `index.json` as typed index cards (a later
+  step puts discs in their place). A card: number, title, stars; the
+  current lesson is dark with its run progress bar; a locked lesson has a
+  lock (tooltip "Obtenez une étoile à la leçon précédente pour l'ouvrir").
+  A played lesson has the tooltip "Jouée N fois, record N %". A click on an
+  unlocked lesson loads it. The instruction of the current lesson is on the
+  sheet, not on the card. The cards are paper: above the light layer, the
+  same in both themes.
+- No Niveau, no XP bar.
 
 ### Ring and lanes
 
@@ -929,30 +992,41 @@ Same visual identity as the mockup.
   The names are 14 units high up to 22 strings, 13 above. Labels inside the
   tube, solfège name plus octave subscript. Each string is a button with an
   invisible hit circle of radius 24 for touch and a label such as "Corde 5,
-  fa 4, main gauche". The centre shows the next string ("CORDE SUIVANTE")
-  and the hand with the finger ("Main gauche · pouce", `fingers.js`). For a group of 2 notes or more
-  (`firstGroup`), the line under the names is "Ensemble · <hand>" for a
-  chord and "Grattez · <hand>" for a strum (`<hand>` is "Main gauche",
-  "Main droite" or "Deux mains"). A chord shows all its names; a strum
-  shows its first and last strings with an arrow between them, so that a
-  long strum fits in the centre. Each hand shows one finger marker on each
-  of its next strings, 3 at most, with the letter of the finger (P, I, M,
-  A, Au): the strings of the hand in the group, or else its next note and
-  the notes of its chord. The first marker is filled with the hand colour,
-  the others are outlined, the palm arc is between them. A hand with no next
+  fa 4, main gauche". The centre of the ring is empty. Each hand shows one
+  finger marker on each of its next strings, 3 at most, with no letter:
+  the strings of the hand in the group, or else its next note and the notes
+  of its chord. Each marker has a `title` with its finger and its hand
+  ("Index, main droite", `fingers.js`). The first marker is filled with the
+  hand colour, the others are outlined, the palm arc is between them. A hand with no next
   string keeps its markers. At the start each hand is on its lowest string.
   Left hand palm and fingers use angles in 202.5 to 360
   (string 1 is 360), right hand in 22.5 to 180, so that the rotation
   transitions never cross 0.
+- Ring colours: pigment tones of the room (`--tube`, `--tube-deep`,
+  `--hollow`, `--left`, `--right`, `--note-*`), light and dark.
 - Hand pictures (`hands.js`) in the bottom corners of the ring, with the
-  captions "Main gauche" and "Main droite". The fingers to play are in the
+  captions "Main gauche" and "Main droite" on typed paper labels. The fingers to play are in the
   hand colour. When a string sounds (touch, key, MIDI, microphone, listen
   mode, step, wrong press), its finger flashes in the colour of its note.
-- Lanes view: one column per string, in pitch order. The names under the
+- The sheet (`.sheet`, Antemoro paper on the lectern), top to bottom: the
+  typed kicker "Leçon N" ("Aperçu" in the studio preview), the title, the
+  instruction in italics, the lanes, then the next string. On the tuner
+  screen the tuner panel takes the place of all of it.
+- Next string (`#nextname`, `#nexthand`, written by `ring.guide`): the
+  typed label "Prochaine corde", then the name and octave of the string
+  with a dot in the colour of its note. For a group of 2 notes or more
+  (`firstGroup`): all the names for a chord; the first and last strings with
+  an arrow between them for a strum. Under it, in italics: "Main droite,
+  auriculaire" for one note (hand and finger, `fingers.js`), "Ensemble,
+  main gauche" for a chord, "Grattez, deux mains" for a strum (the hand is
+  "main gauche", "main droite" or "deux mains").
+- Lanes view: on the sheet, one column per string, in pitch order. The names under the
   bridges show on one column in two when the widest name does not fit. The
   bridges get narrower when the columns do. Beat lines and bar lines, bar numbers
-  from 1 (`lesson.beat`, `lesson.beatsPerBar`). Notes in the hand colour
-  with the text of the `labels` setting. A thin line in the muted colour
+  from 1 (`lesson.beat`, `lesson.beatsPerBar`). Notes in the ink of their
+  note colour, with the text of the `labels` setting. A column has a light
+  tint of its hand colour; the names under the bridges are in the ink of
+  their hand. A thin line in the muted colour
   joins the falling notes of a group of 2 notes or more (`STRUM_GAP`). For
   a strum the line is oblique, in time order, with a small arrow head at
   the last note. The studio preview shows the same lines. While wait mode holds the clock,
@@ -962,14 +1036,18 @@ Same visual identity as the mockup.
 - Wrong press (a string with no note near during a run): the string flashes
   in the muted colour on the ring and in its column. It counts in the
   accuracy and sets combo to 0.
-- Hit effects: glow, ripple (two ripples for "Parfait"), particles (bamboo
-  colour for "Parfait"), the string vibrates; a larger bamboo glow on the
-  ring for "Parfait". The `effects` setting or `prefers-reduced-motion`
-  stops them.
+- Hit effects, in the column of the note: the string (a thin blade,
+  `--blade`) vibrates, a warm lamp glow (`--glow`), a ripple in the colour
+  of the note (two ripples for "Parfait"), ink grains in the colour of the
+  note (bamboo fibres for "Parfait"), the flash at the bridge; a larger
+  bamboo glow on the ring for "Parfait". Durations as in `lanes.js` (glow
+  0.35 s, ripples and grains 0.45 s, string 0.6 s). The `effects` setting or
+  `prefers-reduced-motion` stops them.
 
 ### Transport
 
-- Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
+- On the floor, round buttons; "Jouer" and the pressed toggles are cream
+  discs. Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
   the selected range, wait mode (on by default, inactive while listening),
   "Écouter la leçon" (one click: the app plays the lesson with its sound,
   no scoring, the ring, the lanes, the fingers and the membrane follow at
@@ -994,8 +1072,11 @@ Same visual identity as the mockup.
 
 ### Overview
 
-- Notes, sections as bands, the selected range darker, playhead, time
-  "m:ss / m:ss".
+- On the floor, a strip of Antemoro paper (`.ribbon`): notes in the ink of
+  their note, sections as bands, the selected range darker, playhead. The
+  names of the sections are typed above the strip (`#seclab`), so the
+  playhead never crosses them. Time "m:ss / m:ss" on the right.
+- Section chips: kraft tags with an eyelet, on the left of the strip.
 - Section chips: "Tout" plus one chip per section. A chip selects the range
   and moves the playhead to its start.
 - A click moves the playhead. A click outside the selected range returns to
@@ -1147,14 +1228,15 @@ its tuning (tuner screen) are the only setting. Tune first.
 
 A mode of the main screen, as in a guitar tuner app. The root `.app` has
 `data-mode="tune"`. The ring stays. The tuner panel `#tuner` takes the
-place of the lanes (on a computer on the right, on a phone on top). The
-lesson pauses: the count-in stops, the transport buttons are inactive with
-the tooltip "Inactif pendant l'accordage", the overview is `inert`, the
+place of the content of the sheet (on a computer on the right, on a phone on
+top). The lesson pauses: the count-in stops, the transport buttons are
+inactive with the tooltip "Inactif pendant l'accordage", the floor track
+(chips, overview, time) is `inert`, the
 shortcuts do nothing, and the ring shows no guide. Escape or "Terminer"
 ends the mode, and the ring goes back to its normal role.
 
 - Ways in: the header button "Accorder" (tuning fork icon, next to the MIDI
-  pill, also on a phone; `aria-pressed`, a second click ends the mode),
+  button, also on a phone; `aria-pressed`, a second click ends the mode),
   "Accorder…" in the menu of the valihas, a new valiha, the button
   "Accorder" of the group "Accordage" of "Réglages" (it shows "<name>, n
   cordes : accordage standard" or "... : 3 cordes changées"). The click is the user gesture: the microphone
@@ -1230,28 +1312,40 @@ ends the mode, and the ring goes back to its normal role.
 ### Reduced motion
 
 `prefers-reduced-motion`: no particles, ripples, vibration, fade or pulse,
-no toast or count-in animation. Notes still move (they are the content).
+no toast or count-in animation. In the room: the flame of the lamp, its
+glow and the dust stop (no dust at all). Notes still move (they are the
+content).
 
 ### Phone layout (960 px wide or less)
 
-- One screen, no page scroll, no horizontal scroll (`100dvh`).
-- Portrait, top to bottom: header (48 px), lanes (at least 140 px), ring
-  (square, `min(100vw - 16px, 42dvh)`), overview, transport.
-- Hidden on a phone: Séance, the theme button, the header links "Studio
-  enseignant" and "Plein écran", the MIDI pill and "Jouer au micro" (the
-  button "Entrée" has both), the hand captions (the hand pictures stay), the status bar, the sound
-  button. The header keeps 4 buttons: "Parcours", "Entrée", "Accorder",
-  "Réglages". Under 390 px
-  the "bpm" unit is hidden (the tooltip keeps it).
-- Path drawer: the "Parcours" button opens the path, the streak and the
-  level, plus "Studio enseignant" and "Plein écran". The focus goes to the
-  current lesson. Escape, the backdrop or a choice of lesson closes it.
-- Phone landscape (500 px high or less): ring on the left, lanes on the
-  right, transport and overview on one row at the bottom.
-- Tuner screen on a phone: no transport and no overview. Portrait: header,
-  tuner panel, then the ring in the rest of the height. Landscape: a small
-  ring on the left, the panel on the right in two columns. Touch targets
-  are 44 px high.
+- One screen, no page scroll, no horizontal scroll (`100dvh`), as the
+  capture `e-pupitre-disques-light-out-390.png`. Checked at 390 x 844 and
+  390 x 700.
+- Portrait, top to bottom: header on two rows ("Valiha", the valiha,
+  "Précision"; then "Parcours", "Entrée", "Accorder", "Réglages", the lamp,
+  "Aide", 44 px targets), the sheet with the lanes on its bamboo ledge, the
+  ring (`min(88vw, 33dvh)`), the floor (chips, overview strip and time,
+  transport).
+- Hidden on a phone: the header buttons "Studio enseignant", "Plein écran",
+  MIDI and "Jouer au micro" (the button "Entrée" has both), the hand
+  captions (the hand pictures stay), the sound button, the lectern legs,
+  the dust. Under 390 px the "bpm" unit is hidden (the tooltip keeps it).
+  Under 760 px high the instruction is hidden and the ring is
+  `min(84vw, 29dvh)`.
+- Path drawer: the "Parcours" button opens the cabinet (notebook, lamp,
+  record player, the lesson cards) plus "Studio enseignant" and "Plein
+  écran". The focus goes to the current lesson. Escape, the backdrop or a
+  choice of lesson closes it.
+- Phone landscape (500 px high or less): header on one row, the ring on the
+  left (as high as the room), the sheet on the right with no instruction,
+  the floor at the bottom: transport on the left, chips, strip and time on
+  the right.
+- Tuner screen on a phone: no floor. Portrait: header, the sheet with the
+  tuner panel (it scrolls on a short phone), then the ring in the rest of
+  the height (at least 22 % of it). Landscape: a small ring on the left,
+  the panel on the right in two columns. Touch targets are 44 px high.
+- Tuner screen on a computer: the sheet grows to the top of the room and
+  over the ledge; under 820 px high the panel is 88 % of its size.
 
 ## Studio preview
 
@@ -1264,8 +1358,8 @@ and opens `index.html?preview` in a new tab.
 - The app reads the key, decodes `midi`, calls `parseLesson(meta, bytes,
   reference)` and then `fitNotes` on the current valiha. The lesson plays
   and is scored like a normal lesson.
-- The bar "Aperçu du studio" with the link "Retour au studio" shows in the
-  header. The path shows only this lesson.
+- The tag "Aperçu du studio" with the link "Retour au studio" shows in the
+  header, and the sheet says "Aperçu" in place of "Leçon N". The path shows only this lesson.
 - No progress is saved: no `practiceDay`, `recordRun`, `addPracticeTime`,
   no record and no "Leçon suivante" in the summary. No guided tour, no
   storage toast.
