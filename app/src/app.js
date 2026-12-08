@@ -12,7 +12,7 @@ import { createRing } from './ring.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createAudio } from './audio.js';
 import { retune, changedStrings } from './tuning.js';
-import { loadPitches, openRetune } from './retune.js';
+import { loadPitches, openTuner, closeTuner, pickString } from './retune.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 
 const BASE = '.';
@@ -21,6 +21,7 @@ const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi:
 const TOASTS = [10, 25, 50];
 const LOCKED = "Obtenez une étoile à la leçon précédente pour l'ouvrir";
 const NO_LESSON = 'Aucune leçon chargée';
+const TUNING_ON = "Inactif pendant l'accordage";
 const WAIT_LABEL = 'Mode attente : le morceau attend la bonne corde';
 const TRANSPORT = ['restart', 'play', 'loop', 'wait', 'listen', 'metro', 'slower', 'faster', 'bpm'];
 const $ = (id) => document.getElementById(id);
@@ -84,20 +85,43 @@ $('theme').onclick = () => {
   setSetting('theme', (d ? d === 'dark' : dark.matches) ? 'light' : 'dark');
 };
 // The settings module saves each change itself. Third argument: the audio object, for runCalibration(audio).
-// Fourth: the tuning of the learner, for the "Accordage" group.
+// Fourth: the tuning of the learner, for the "Accordage" group: its button opens the tuner screen.
 $('settingsbtn').onclick = () => openSettings(settings, (next) => { settings = next; useSettings(); }, audio,
   tuning && { tuning, open: openTuning });
 
-/* ---------- Tuning of the learner: same strings, own pitches ---------- */
-const openTuning = () => openRetune(tuning, audio, useTuning);
-$('mltuning').onclick = () => { if (tuning) openTuning(); };
+/* ---------- Tuning of the learner: same strings, own pitches, the tuner screen ---------- */
+// The tuner screen replaces the lanes. The lesson pauses and its play controls are inactive.
+// The click that opens it is the user gesture that starts the microphone.
+const tuneOn = () => app.dataset.mode === 'tune';
+function openTuning() {
+  if (!tuning || tuneOn()) return;
+  if (countin) stopCountIn();
+  setPlaying(false);
+  setDrawer(false);
+  app.dataset.mode = 'tune';
+  $('tunebtn').setAttribute('aria-pressed', 'true');
+  document.querySelector('.map').inert = true;
+  setReady(ready);
+  ring.guide([], { left: [], right: [] });
+  openTuner(tuning, audio, { change: useTuning, mark: (i) => ring.mark(i), light: (i) => ring.light(i), close: endTuning });
+}
+function endTuning() {
+  const focus = $('tuner').contains(document.activeElement); // The panel hides: its focus goes to the header button.
+  delete app.dataset.mode;
+  $('tunebtn').setAttribute('aria-pressed', 'false');
+  document.querySelector('.map').inert = false;
+  setReady(ready);
+  if (focus) $('tunebtn').focus();
+}
+$('mltuning').onclick = openTuning;
+$('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
 function tuningLabel() {
   const b = $('mltuning');
   b.textContent = changedStrings(tuning) ? 'Mon accordage' : tuning.name;
   b.setAttribute('aria-label', `Accordage : ${b.textContent}`);
 }
 const names = () => tuning.strings.map((s) => `${s.name}${s.octave}`).join();
-// next: the new tuning from the dialog. The string objects stay the same, so that the lanes,
+// next: the new tuning from the tuner. The string objects stay the same, so that the lanes,
 // the overview, the input and the lessons keep their reference. The ring draws its names once: it is made again.
 function useTuning(next) {
   const before = names();
@@ -138,12 +162,14 @@ function toast(text, ms = 2800, award = false) {
   toast.timer = setTimeout(() => { T.hidden = true; }, ms);
 }
 
-// Transport buttons are inactive with no lesson (their tooltip says why).
+// Transport buttons are inactive with no lesson and on the tuner screen (their tooltip says why).
 for (const id of TRANSPORT) $(id).dataset.label = $(id).getAttribute('aria-label') ?? '';
 const refreshWait = () => setDisabled($('wait'), listen, "Mode attente : inactif pendant l'écoute", WAIT_LABEL);
-function setReady(ready) {
-  for (const id of TRANSPORT) setDisabled($(id), !ready, NO_LESSON, $(id).dataset.label);
-  if (ready) { setBpm(bpm); refreshWait(); }
+let ready = false; // A lesson is loaded.
+function setReady(value) {
+  ready = value;
+  for (const id of TRANSPORT) setDisabled($(id), !ready || tuneOn(), ready ? TUNING_ON : NO_LESSON, $(id).dataset.label);
+  if (ready && !tuneOn()) { setBpm(bpm); refreshWait(); }
 }
 
 /* ---------- States over the lanes: loading, errors ---------- */
@@ -248,6 +274,7 @@ function onHit({ note, grade }) {
 
 // A string is played: by touch, by the computer keyboard or by MIDI.
 function press(i, velocity = 100) {
+  if (tuneOn()) { pickString(i); return; } // The tuner: the string becomes current and plays, no scoring.
   audio.pluck(tuning.strings[i].pitch, velocity);
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
@@ -277,7 +304,7 @@ function play() {
   else setPlaying(true);
 }
 function togglePlay() {
-  if (!lesson || modalOpen()) return;
+  if (!lesson || modalOpen() || tuneOn()) return;
   if (countin) { stopCountIn(); return; }
   if (playing) { setPlaying(false); return; }
   if (!$('summary').hidden || t >= range.end) seek(range.start);
@@ -532,7 +559,7 @@ let last = performance.now() / 1000;
 function frame(ts) {
   const now = ts / 1000, dt = Math.min(0.05, now - last);
   last = now;
-  if (lesson) {
+  if (lesson && !tuneOn()) {
     if (countin) tickCountIn(now);
     if (playing) {
       if (!listen) practiced += dt;
@@ -792,6 +819,11 @@ function escape() {
 }
 addEventListener('keydown', (e) => {
   if (isTextField(e.target) || e.ctrlKey || e.metaKey || e.altKey || modalOpen()) return;
+  if (tuneOn()) { // The tuner: no lesson shortcut. Escape closes the drawer or the help first, then ends the tuner.
+    if (e.key === 'Escape' && app.dataset.drawer === 'open') setDrawer(false);
+    else if (e.key === 'Escape' && !helpOpen()) closeTuner();
+    return;
+  }
   if (e.key === 'Escape') { escape(); return; }
   if (e.key === '?') { e.preventDefault(); $('keyhelp').togglePopover(); return; }
   if (!lesson) return;

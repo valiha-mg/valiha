@@ -52,6 +52,7 @@ try {
   <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
   <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-tuner" viewBox="0 0 24 24"><path d="M8 2v7a4 4 0 0 0 8 0V2"/><path d="M12 13v9"/></symbol>
 </svg>
 
 <div class="app">
@@ -72,6 +73,7 @@ try {
       <div class="tools">
         <button class="ibtn" id="pathbtn" type="button" aria-expanded="false" aria-controls="path" aria-label="Parcours" title="Parcours"><svg class="i"><use href="#i-list"/></svg></button>
         <button class="pill" id="midi" type="button" aria-label="Demander l'accès au clavier MIDI" title="Demander l'accès au clavier MIDI"><svg class="i"><use href="#i-keys"/></svg><span id="miditxt">Connecter un clavier MIDI</span><span class="dot" hidden></span></button>
+        <button class="ibtn" id="tunebtn" type="button" aria-pressed="false" aria-controls="tuner" aria-label="Accorder" title="Accorder"><svg class="i"><use href="#i-tuner"/></svg></button>
         <button class="ibtn fsbtn" id="fullscreen" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg class="i"><use href="#i-maximize"/></svg></button>
         <a class="ibtn" id="studio" href="studio.html" aria-label="Studio enseignant" title="Studio enseignant"><svg class="i"><use href="#i-studio"/></svg></a>
         <button class="ibtn" id="settingsbtn" type="button" aria-label="Réglages" title="Réglages"><svg class="i"><use href="#i-settings"/></svg></button>
@@ -136,6 +138,41 @@ try {
     </div>
   </section>
 
+  <section class="tuner" id="tuner" aria-labelledby="tun-ask">
+    <div class="tun-way" role="radiogroup" aria-label="Façon d'accorder">
+      <label><input type="radio" name="way" value="follow">L'appli suit mon valiha</label>
+      <label><input type="radio" name="way" value="tune">J'accorde mon valiha</label>
+    </div>
+    <div class="tun-head">
+      <h2 id="tun-ask">Pincez la corde 1 de votre valiha</h2>
+      <p><i class="tun-dot" id="tun-dot" aria-hidden="true"></i><span id="tun-name"></span></p>
+    </div>
+    <div class="tun-meter" id="tun-meter">
+      <p class="tun-heard"><b id="tun-note">Aucune note</b> <span id="tun-cents"></span></p>
+      <div class="tun-gauge" aria-hidden="true"><div class="tun-scale"><span>−50</span><span>+50 cents</span></div><i id="tun-needle"></i></div>
+      <div class="tun-micmsg"><p id="tun-micmsg"></p><button class="btn" id="tun-retry" type="button" data-act="mic">Réessayer</button></div>
+      <p class="tun-status" id="tun-status" role="status"></p>
+    </div>
+    <div class="tun-strings" id="tun-strings" role="group" aria-label="Cordes"></div>
+    <div class="tun-cur">
+      <button class="btn" type="button" data-act="play" aria-label="Écouter la note de l'appli" title="Écouter la note de l'appli"><svg class="i"><use href="#i-vol"/></svg><span>Écouter<span class="tun-long"> la note de l'appli</span></span></button>
+      <button class="btn" type="button" data-act="step" data-d="-1">−1/2 ton</button>
+      <button class="btn" type="button" data-act="step" data-d="1">+1/2 ton</button>
+      <div class="tun-fine"><label for="tun-fine">Réglage fin</label><input id="tun-fine" type="range" min="-50" max="50" step="1" title="Réglage fin, en cents"><output id="tun-fineout" for="tun-fine"></output></div>
+    </div>
+    <div class="tun-foot">
+      <div class="tun-all"><span class="tun-label">Tout décaler</span>
+        <button class="btn" type="button" data-act="all" data-d="-1" aria-label="Tout décaler de −1/2 ton">−1/2 ton</button>
+        <button class="btn" type="button" data-act="all" data-d="1" aria-label="Tout décaler de +1/2 ton">+1/2 ton</button></div>
+      <div class="tun-end">
+        <button class="btn" type="button" data-act="reset">Rétablir l'accordage standard</button>
+        <button class="btn" type="button" data-act="undo" hidden>Annuler</button>
+        <button class="btn primary" type="button" data-act="done">Terminer</button>
+      </div>
+    </div>
+    <p class="tun-help">Les leçons gardent les mêmes cordes. Seul le son change.</p>
+  </section>
+
   <section class="roll">
     <div class="transport">
       <button class="ibtn" id="restart" type="button" aria-label="Reprendre au début" title="Reprendre au début"><svg class="i"><use href="#i-back"/></svg></button>
@@ -158,7 +195,7 @@ try {
   </section>
 
   <footer class="modeline">
-    <span id="mllesson"><b>Leçon</b></span><span id="mlbpm">60 bpm</span><button class="mlbtn" id="mltuning" type="button" aria-haspopup="dialog" aria-label="Accordage : Valiha 16 cordes" title="Accorder l'appli sur mon valiha">Valiha 16 cordes</button><span class="offline" id="offline" hidden>Hors ligne</span>
+    <span id="mllesson"><b>Leçon</b></span><span id="mlbpm">60 bpm</span><button class="mlbtn" id="mltuning" type="button" aria-label="Accordage : Valiha 16 cordes" title="Accorder">Valiha 16 cordes</button><span class="offline" id="offline" hidden>Hors ligne</span>
     <button class="help" type="button" popovertarget="keyhelp" aria-label="Touches du clavier" title="Touches du clavier"><svg class="i"><use href="#i-help"/></svg></button>
   </footer>
 </div>

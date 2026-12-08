@@ -76,7 +76,7 @@ valiha. To tune a real valiha is often hard, so the app tunes to the valiha.
 | `tools/sync-library.mjs` | logic agent | Copies `lessons/` and `tunings/` of `../valiha-library` into `app/` (`npm run sync`) |
 | `app/src/tuning.js`, `lesson.js`, `score.js`, `progress.js` | logic agent | Pure logic, API below |
 | `app/src/settings.js`, `tour.js`, `calibrate.js`, `app/settings.css` | logic agent | Settings dialog, guided tour, latency calibration, hand palettes. `medianOffset` and the settings rules are pure |
-| `app/src/retune.js`, `pitch.js` | logic agent | Tuning of the learner: saved pitches, "Accordage" dialog, pitch detection on the microphone. `pitch.js` is pure |
+| `app/src/retune.js`, `pitch.js`, `mic.js` | logic agent | Tuning of the learner: saved pitches and way, tuner screen "Accorder", pitch detection, shared microphone input. `pitch.js` is pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
@@ -131,7 +131,7 @@ All data stays in `localStorage` on the device. Every read and write is in
 | `valiha.tour.v1` | `tour.js` | `'done'` when the guided tour was shown |
 | `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
 | `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`) |
-| `valiha.tuning.v1` | `retune.js` | Tuning of the learner: `{ base: 'valiha-16', pitches: [16 numbers] }`. Not a setting: the settings reset keeps it |
+| `valiha.tuning.v1` | `retune.js` | Tuning of the learner: `{ base: 'valiha-16', pitches: [16 numbers], way: 'follow' \| 'tune' }`. `way` is optional (missing or bad: `'follow'`). Each write keeps the other fields. Not a setting: the settings reset keeps it |
 
 ## Module API (ES modules, no dependency except `Midi`)
 
@@ -311,8 +311,9 @@ Progress object:
   réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
 - Fourth argument `tuneWith = null`: `{ tuning, open() }`. With it, the
   group "Accordage" shows "Standard" or "Personnalisé : n cordes changées"
-  and the button "Accorder l'appli sur mon valiha" (closes Réglages, then
-  calls `open()`). Without it, the group is hidden.
+  and the button "Accorder" (closes Réglages, then calls `open()` in the
+  same click, so that the microphone starts in the user gesture). Without
+  it, the group is hidden.
 
 ### `app/src/tour.js`
 
@@ -344,11 +345,11 @@ Progress object:
 
 ### `app/src/pitch.js`
 
-Pure. Pitch detection for the microphone of the "Accordage" dialog.
+Pure. Pitch detection for the microphone of the tuner screen.
 
 - `freqToPitch(f)` returns `69 + 12 * log2(f / 440)`.
-- `detectPitch(samples, sampleRate)`: YIN on one window (2048 samples from
-  `AnalyserNode.getFloatTimeDomainData`). Cumulative mean normalized
+- `detectPitch(samples, sampleRate)`: YIN on one window (any length; the
+  tuner gives the 4096 samples of `mic.read`). Cumulative mean normalized
   difference, threshold 0.15, parabolic interpolation, range 150 to
   1400 Hz. Returns `{ freq, clarity }` (clarity 0 to 1), or `null` for
   silence (RMS under 0.01) or no clear period.
@@ -364,43 +365,38 @@ Pure. Pitch detection for the microphone of the "Accordage" dialog.
 - `TUNING_KEY = 'valiha.tuning.v1'`.
 - `loadPitches(base, storage)`: the saved `pitches` when the saved `base`
   is `base` (for example `'valiha-16'`), else `null`. Never throws.
-- `savePitches(base, pitches, storage)`: never throws.
-- `openRetune(tuning, sound, onChange = () => {})`: opens the modal dialog
-  "Accordage". `tuning` is the tuning of the app (from `retune`), `sound`
-  the app audio object. Each change applies at once, is saved (pitches
-  rounded to whole cents), plays the string, then calls `onChange(next)`
-  with the new tuning. Keys stay inside the dialog.
-- Dialog, top: the help line "Les leçons gardent les mêmes cordes. Seul le
-  son change.", "Tout décaler" with "−1/2 ton" and "+1/2 ton" (all
-  strings), "Écouter mon valiha au micro".
-- One row per string, from low to high reference pitch (one scroll zone):
-  string number, hand dot, tuned name with octave and cents ("mi 4 +12"),
-  the reference name when the string is changed ("réf. ré 4"), "Écouter"
-  (icon button), "−1/2 ton", "+1/2 ton", and a fine slider from -50 to +50
-  cents with its value. A pitch stays within 12 semitones of the reference:
-  a button that would go further is inactive, its tooltip says why.
-- Footer: "Rétablir l'accordage standard" (asks to confirm, then "Annuler"
-  for 6 s; inactive when the tuning is standard).
-- Microphone (guided): `getUserMedia({ audio: { echoCancellation: false,
-  noiseSuppression: false, autoGainControl: false } })`, an own
-  `AudioContext` and an `AnalyserNode` (`fftSize` 2048), one detection per
-  frame. The row of the expected string is highlighted, with "Pincez la
-  corde n (réf. sol 3)". The live meter shows the heard note and its cents
-  (a dot on a bar, no motion with `prefers-reduced-motion`). The heard
-  pitch goes to `nearestOctave` of the reference `midi`. More than 6
-  semitones from it: "Note trop loin de ré 4 : vérifiez la corde". A pitch
-  that stays within 10 cents for 250 ms is saved for the string, then the
-  next string is expected. A pitch within half a tone of the string just
-  saved is that string, still ringing: it is ignored. Buttons: "Passer cette
-  corde", "Reprendre la corde précédente", "Arrêter". The app sound is off
-  while the microphone listens. At the end: "Accordage terminé : n cordes
-  réglées", the microphone stops (`track.stop()`). Errors (access refused,
-  no microphone, other) show a French message; the tuning by hand stays
-  possible. With no `navigator.mediaDevices` (http outside localhost) the
-  button is inactive and its tooltip says why.
-- Ways in: the tuning name in the status bar, and the group "Accordage" of
-  "Réglages". On a phone the status bar is hidden, so "Réglages" is the way
-  in. The guided tour does not change.
+- `savePitches(base, pitches, storage)`: never throws. Keeps `way`.
+- `loadWay(storage)`: `'tune'` when saved, else `'follow'`. Never throws.
+- `saveWay(way, storage)`: never throws. Keeps `base` and `pitches`.
+- `openTuner(tuning, sound, hooks)`: fills the tuner panel and starts the
+  microphone. Call it in a user gesture. `tuning` is the tuning of the app
+  (from `retune`), `sound` the app audio object. `hooks`: `change(next)`
+  (the new tuning, after each change), `mark(i)` (current string on the
+  ring, `-1` for none), `light(i)` (string `i` plays), `close()` (the
+  learner leaves). Each change applies at once and is saved (pitches
+  rounded to whole cents).
+- `pickString(i)`: a string played on the ring, a computer key or MIDI
+  while the tuner is open. It becomes the current string and plays.
+- `closeTuner()`: stops the microphone (`close()` of `mic.js`), then calls
+  `hooks.mark(-1)` and `hooks.close()`.
+
+### `app/src/mic.js`
+
+Shared microphone input (tuner screen, and later a lesson played on the
+microphone).
+
+- `openMic()` returns a promise of `{ ctx, analyser, sampleRate, read(buf),
+  close() }`. Call it in a user gesture: the `AudioContext` starts before
+  `getUserMedia`, in the gesture. Constraints: `echoCancellation`,
+  `noiseSuppression` and `autoGainControl` are `false`.
+  `analyser.fftSize` is 4096. `read(buf)` fills a `Float32Array` of 4096
+  samples (`getFloatTimeDomainData`). `close()` stops the tracks and closes
+  the context.
+- On failure the promise rejects with an `Error` whose `message` is a
+  short French text: access refused (`NotAllowedError`, `SecurityError`),
+  no microphone (`NotFoundError`), page not secure (no
+  `navigator.mediaDevices`: "Le micro demande une adresse https ou
+  localhost."), or any other error.
 
 ### `app/src/audio.js`
 
@@ -468,7 +464,9 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 ### `app/src/ring.js` and `app/src/lanes.js`
 
 - `createRing(svg, tuning)` returns `{ guide(group, targets, strum), light(i,
-  grade), wrong(i) }`. `strum: true` when the group is a strum.
+  grade), wrong(i), mark(i) }`. `strum: true` when the group is a strum.
+  `mark(i)`: string `i` is the current string of the tuner screen (class
+  `cur`, a still ring; `-1` for none).
   `grade: 'perfect'` gives a larger glow in the bamboo colour.
 - `createLanes(canvas, tuning, C, reduce)` returns `{ light(i, bad),
   spark(i, grade, noteId), draw(t, notes, gradeOf, now, opts) }`. `opts` is
@@ -506,7 +504,8 @@ Same visual identity as the mockup.
 - Title: "Leçon N · title" ("Aperçu · title" in the studio preview).
 - HUD: Précision ("-" before the first judged note or wrong press), Combo,
   Séance (+XP).
-- Tools: "Parcours" (phone only), MIDI pill, "Plein écran", "Studio
+- Tools: "Parcours" (phone only), MIDI pill, "Accorder" (tuner screen),
+  "Plein écran", "Studio
   enseignant" (link to `studio.html`), "Réglages", "Basculer clair ou
   sombre" (sets the `theme` setting to `light` or `dark` and saves it).
 - MIDI pill: a click asks for Web MIDI access. States and texts:
@@ -519,7 +518,7 @@ Same visual identity as the mockup.
   Changez l'octave dans les réglages."
 - Status bar: lesson number and title, current bpm, the tuning name as a
   quiet button ("Valiha 16 cordes", or "Mon accordage" when a string is
-  changed) that opens the "Accordage" dialog, "Hors
+  changed) that opens the tuner screen "Accorder", "Hors
   ligne" when the browser is offline, a (?) button that opens the keyboard
   help "Jouer au clavier".
 
@@ -682,6 +681,62 @@ Same visual identity as the mockup.
 - Full screen: "Plein écran" or "Quitter le plein écran", only where the
   browser allows it (`document.fullscreenEnabled`, not iOS Safari).
 
+### Tuner screen "Accorder"
+
+A mode of the main screen, as in a guitar tuner app. The root `.app` has
+`data-mode="tune"`. The ring stays. The tuner panel `#tuner` takes the
+place of the lanes (on a computer on the right, on a phone on top). The
+lesson pauses: the count-in stops, the transport buttons are inactive with
+the tooltip "Inactif pendant l'accordage", the overview is `inert`, the
+shortcuts do nothing, and the ring shows no guide. Escape or "Terminer"
+ends the mode, and the ring goes back to its normal role.
+
+- Ways in: the header button "Accorder" (tuning fork icon, next to the MIDI
+  pill, also on a phone; `aria-pressed`, a second click ends the mode), the
+  tuning name in the status bar, the button "Accorder" of the group
+  "Accordage" of "Réglages". The click is the user gesture: the microphone
+  starts at once.
+- Two ways, in a segmented control at the top, saved as `way`:
+  - "L'appli suit mon valiha" (`follow`, default): a pitch that stays
+    within 10 cents for 250 ms (`createStable`) becomes the pitch of the
+    current string. The status shows "Corde 3 réglée : ré 4 −18 cents".
+    After 700 ms the next string is current. A pitch within half a tone of
+    the string just recorded is that string, still ringing: it is ignored.
+  - "J'accorde mon valiha" (`tune`): a classic tuner. The target is the
+    pitch of the string in the app. The needle is green
+    (`--pal-default-left`) within ±5 cents, and the gauge shows this zone.
+    After 1 s in tune, the next string is current. Nothing is saved.
+  - The next string is the next one in pitch order that is not set yet.
+    When all are set: "Accordage terminé : n cordes réglées" and the
+    detection stops until the learner chooses a string.
+- Panel, top to bottom, with no scroll: the instruction "Pincez la corde 3
+  de votre valiha" and the name of the string in the app with the hand dot
+  ("ré 4", plus the cents and "réf. ré 4" when the string is changed); the
+  heard note and its cents ("ré 4 −18 cents"), "Aucune note" in silence,
+  "Trop loin de ré 4 : vérifiez la corde" more than 6 semitones from the
+  string; the gauge from −50 to +50 cents with a centre line and a needle;
+  the status line; 16 numbered string buttons (set, current, to do), a
+  click chooses the string; "Écouter la note de l'appli" ("Écouter" on a
+  phone), "−1/2 ton", "+1/2 ton" and "Réglage fin" (−50 to +50 cents, with
+  its value) for the current string; "Tout décaler" with "−1/2 ton" and
+  "+1/2 ton"; "Rétablir l'accordage standard" (asks to confirm, then
+  "Annuler" in its place for 6 s; inactive when the tuning is standard);
+  "Terminer"; the help line "Les leçons gardent les mêmes cordes. Seul le
+  son change.". A pitch stays within 12 semitones of the reference: a
+  button that would go further is inactive, its tooltip says why.
+- The heard pitch goes to `nearestOctave` of the reference `midi`
+  (`follow`) or of the target pitch (`tune`).
+- Ring: the current string has a still bamboo ring (class `cur`,
+  `ring.mark(i)`). A touch on a string, a computer key or a MIDI note
+  chooses the string and plays its note in the app. No score, no lesson.
+- App sound: the tuner never mutes the app. Its own plucks play also when
+  the valiha sound is off. After each sound of the app (Écouter, a half
+  tone, the fine slider, a string of the ring), the detection ignores the
+  microphone for 1.2 s and starts again from zero (`createStable` reset).
+  "Écouter la note de l'appli" lights the string on the ring.
+- Microphone errors: the message replaces the gauge, with "Réessayer"
+  (not on a page that is not secure). The tuning by hand stays possible.
+
 ### Reduced motion
 
 `prefers-reduced-motion`: no particles, ripples, vibration, fade or pulse,
@@ -701,6 +756,10 @@ no toast or count-in animation. Notes still move (they are the content).
   current lesson. Escape, the backdrop or a choice of lesson closes it.
 - Phone landscape (500 px high or less): ring on the left, lanes on the
   right, transport and overview on one row at the bottom.
+- Tuner screen on a phone: no transport and no overview. Portrait: header,
+  tuner panel, then the ring in the rest of the height. Landscape: a small
+  ring on the left, the panel on the right in two columns. Touch targets
+  are 44 px high.
 
 ## Studio preview
 

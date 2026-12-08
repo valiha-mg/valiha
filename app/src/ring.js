@@ -139,6 +139,9 @@ export function createRing(svg, tuning) {
   // Start position: each hand on its lowest string, so that the first move is short.
   for (const h of ['left', 'right']) if (byHand[h].length) place(h, byHand[h][0], null);
 
+  // The tuner screen: string i is the current string (-1: none).
+  const mark = (i) => strEls.forEach((g, k) => g.classList.toggle('cur', k === i));
+
   // grade 'perfect' gives a bigger glow in the bamboo colour.
-  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad') };
+  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), mark };
 }

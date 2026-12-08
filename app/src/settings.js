@@ -97,7 +97,7 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
   </section>
   <section class="set-group" data-tune hidden><h3 class="label">Accordage</h3>
     <div class="set-field"><p class="set-state"></p>
-      <button type="button" class="btn" data-act="tune">Accorder l'appli sur mon valiha</button></div>
+      <button type="button" class="btn" data-act="tune">Accorder</button></div>
   </section>
 </form>
 <footer>
@@ -206,7 +206,8 @@ function build() {
 
 // Opens the settings dialog. Each change applies at once and is saved; then onChange(next, key) runs.
 // sound: the app audio object (createAudio), for the latency calibration. Optional.
-// tuneWith: { tuning, open() }, the tuning of the learner and the function that opens the "Accordage" dialog.
+// tuneWith: { tuning, open() }, the tuning of the learner and the function that opens the tuner screen "Accorder".
+// open() runs in the click, so that the microphone starts in the user gesture.
 // Optional: with no value, the "Accordage" group is hidden. The tuning is not a setting: the reset keeps it.
 export function openSettings(s, onChange = () => {}, sound = null, tuneWith = null) {
   if (!dialog) build();

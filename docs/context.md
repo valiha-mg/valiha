@@ -9,6 +9,9 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | string | corde | One string. It has a note and a hand. |
 | tuning | accord | The list of strings of one valiha: count, note, hand and angle of each string. See `docs/learner-app.md`. |
 | learner tuning | accordage | The pitch of each string on the valiha of the learner (`pitch`, MIDI with cents). It changes only the sound and the name of a string, never the strings of a lesson. UI: "Accordage", "Mon accordage", "accordage standard". Key `valiha.tuning.v1`. |
+| tuner screen | écran Accorder | The mode of the main screen where the learner tunes: the tuner panel takes the place of the lanes, the ring stays, the lesson pauses. Header button "Accorder", root `data-mode="tune"`. |
+| follow | l'appli suit mon valiha | Way of the tuner screen: the app takes the pitch heard on the microphone as the pitch of the string. Default. `way: 'follow'`. |
+| tune | j'accorde mon valiha | Way of the tuner screen: a classic tuner, the learner tunes the valiha to the pitch of the string in the app. Nothing is saved. `way: 'tune'`. |
 | reference note | note de référence (réf.) | The note of a string in the tuning (`midi`). The lessons map to the strings by this note. |
 | hand | main | `left` or `right`. Neighbour notes alternate between the hands. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |

@@ -1,88 +1,63 @@
-// Tuning of the learner: the pitches saved on the device, and the "Accordage" dialog (by hand or with the microphone).
+// Tuning of the learner: the pitches saved on the device, and the tuner screen "Accorder" (microphone or by hand).
 // A lesson is a list of strings, not of pitches: a new pitch changes only the sound and the name of a string.
 import { noteName, retune, changedStrings } from './tuning.js';
 import { detectPitch, freqToPitch, nearestOctave, createStable } from './pitch.js';
+import { openMic } from './mic.js';
 
 export const TUNING_KEY = 'valiha.tuning.v1';
 
-// Returns the saved pitches of the tuning base (for example 'valiha-16'), or null. Never throws.
-export function loadPitches(base, storage) {
+// The saved object, or {} for no value, bad JSON or no storage. Never throws.
+function readSaved(storage) {
   try {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(TUNING_KEY));
-    return v?.base === base && Array.isArray(v.pitches) ? v.pitches : null;
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   } catch {
-    return null; // Bad JSON or no storage: the reference tuning.
+    return {};
   }
 }
 
-export function savePitches(base, pitches, storage) {
+// Merges patch into the saved object, so that the pitches and the way keep each other. Never throws.
+function writeSaved(patch, storage) {
   try {
-    (storage ?? globalThis.localStorage).setItem(TUNING_KEY, JSON.stringify({ base, pitches }));
+    (storage ?? globalThis.localStorage).setItem(TUNING_KEY, JSON.stringify({ ...readSaved(storage), ...patch }));
   } catch {
-    // No storage: the tuning lasts for this page only.
+    // No storage: the value lasts for this page only.
   }
 }
 
-/* ---------- Dialog ---------- */
-const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-const NO_MIC = 'Le micro demande une page sécurisée (adresse en https).';
-const MIC_ERRORS = {
-  NotAllowedError: "Accès au micro refusé. Autorisez-le dans les réglages du site, puis réessayez. Le réglage à la main reste possible.",
-  NotFoundError: 'Aucun micro détecté. Branchez un micro, puis réessayez. Le réglage à la main reste possible.',
-  other: "Le micro n'a pas pu démarrer. Réessayez. Le réglage à la main reste possible.",
-};
-const LIMIT = "Limite atteinte : une octave d'écart avec la corde de référence";
-const MIN_GAP = 0.5; // Semitones. A detection this near the string just recorded is that string, still ringing.
-
-const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
-const note = (m) => { const { name, octave } = noteName(m); return `${name} ${octave}`; };
-const signed = (c) => (c > 0 ? `+${c}` : `${c}`);
-const round2 = (p) => Math.round(p * 100) / 100; // Whole cents.
-
-const HTML = `<header><h2 id="tun-title">Accordage</h2>
-  <button type="button" class="ibtn" data-act="close" aria-label="Fermer" title="Fermer">${CLOSE_ICON}</button></header>
-<div class="tun-top">
-  <p class="set-help">Les leçons gardent les mêmes cordes. Seul le son change.</p>
-  <div class="tun-tools">
-    <span class="tun-label">Tout décaler</span>
-    <button type="button" class="btn" data-act="all" data-d="-1" aria-label="Tout décaler de −1/2 ton" title="Baisser toutes les cordes d'un demi-ton">−1/2 ton</button>
-    <button type="button" class="btn" data-act="all" data-d="1" aria-label="Tout décaler de +1/2 ton" title="Monter toutes les cordes d'un demi-ton">+1/2 ton</button>
-    <button type="button" class="btn" data-act="mic">Écouter mon valiha au micro</button>
-  </div>
-  <div class="tun-mic" hidden>
-    <div class="tun-meter"><span class="tun-heard"></span><div class="tun-gauge" aria-hidden="true"><i></i></div></div>
-    <div class="tun-micbtns">
-      <button type="button" class="btn" data-act="skip">Passer cette corde</button>
-      <button type="button" class="btn" data-act="back">Reprendre la corde précédente</button>
-      <button type="button" class="btn" data-act="stop">Arrêter</button>
-    </div>
-  </div>
-  <p class="tun-status" role="status" hidden></p>
-</div>
-<ol class="tun-list" aria-label="Cordes"></ol>
-<footer>
-  <button type="button" class="btn" data-act="reset">Rétablir l'accordage standard</button>
-  <div class="set-undo" role="status"><span hidden>Accordage standard rétabli.</span><button type="button" class="btn" data-act="undo" hidden>Annuler</button></div>
-</footer>`;
-
-function rowHtml(s) {
-  const n = s.index + 1;
-  return `<li class="tun-row" data-i="${s.index}">
-  <span class="tun-num">${n}</span><i class="tun-dot ${s.hand === 'left' ? 'lh' : 'rh'}" aria-hidden="true"></i>
-  <span class="tun-name"><b></b><small></small></span>
-  <button type="button" class="ibtn" data-act="play" aria-label="Écouter la corde ${n}" title="Écouter la corde ${n}"><svg class="i"><use href="#i-vol"/></svg></button>
-  <button type="button" class="btn" data-act="step" data-d="-1" aria-label="−1/2 ton, corde ${n}" title="Baisser la corde ${n} d'un demi-ton">−1/2 ton</button>
-  <button type="button" class="btn" data-act="step" data-d="1" aria-label="+1/2 ton, corde ${n}" title="Monter la corde ${n} d'un demi-ton">+1/2 ton</button>
-  <input type="range" min="-50" max="50" step="1" aria-label="Réglage fin de la corde ${n}, en cents" title="Réglage fin, en cents">
-  <output></output>
-</li>`;
+// Returns the saved pitches of the tuning base (for example 'valiha-16'), or null. Never throws.
+export function loadPitches(base, storage) {
+  const v = readSaved(storage);
+  return v.base === base && Array.isArray(v.pitches) ? v.pitches : null;
 }
+export const savePitches = (base, pitches, storage) => writeSaved({ base, pitches }, storage);
 
-let dialog = null, base = null, pitches = [], audio = null, onChangeFn = () => {};
-let order = []; // String indices from low to high reference pitch.
-let undoTimer = 0, beforeReset = null, mic = null;
-const $ = (s) => dialog.querySelector(s);
-const rowOf = (i) => dialog.querySelector(`.tun-row[data-i="${i}"]`);
+// The way of the tuner: 'follow' (the app takes the pitch of the valiha) or 'tune' (the learner tunes the valiha
+// to the app). A missing or bad value gives 'follow'.
+export const loadWay = (storage) => (readSaved(storage).way === 'tune' ? 'tune' : 'follow');
+export const saveWay = (way, storage) => writeSaved({ way }, storage);
+
+/* ---------- Tuner screen ---------- */
+const LIMIT = "Limite atteinte : une octave d'écart avec la corde de référence";
+const QUIET = 1200; // ms: after each sound of the app, the microphone is ignored, so that it does not hear the app.
+const NEXT = 700; // ms: "follow" way, time to read the result before the next string.
+const HOLD = 1000; // ms: "tune" way, time in tune before the next string.
+const IN_TUNE = 5; // cents.
+const FAR = 6; // semitones: a note further from the string is an other string.
+const MIN_GAP = 0.5; // semitones: a note this near the string just recorded is that string, still ringing.
+
+const note = (m) => { const { name, octave } = noteName(m); return `${name} ${octave}`; };
+const signed = (c) => (c > 0 ? `+${c}` : c < 0 ? `−${-c}` : '0');
+const cents = (c) => `${signed(c)} ${Math.abs(c) > 1 ? 'cents' : 'cent'}`;
+const round2 = (p) => Math.round(p * 100) / 100; // Whole cents.
+const $ = (id) => document.getElementById(id);
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; }; // The same text is not read again.
+
+let base = null, pitches = [], audio = null, ui = null, order = [], bound = false;
+let cur = 0, way = 'follow', done = new Set();
+let mic = null, micRun = 0, buf = null, raf = 0;
+const stable = createStable();
+let quietUntil = 0, inTuneSince = null, last = null, hold = false, holdTimer = 0, undoTimer = 0, beforeReset = null;
 
 function setDisabled(btn, off, why, label) {
   if (off) btn.setAttribute('aria-disabled', 'true');
@@ -90,199 +65,240 @@ function setDisabled(btn, off, why, label) {
   btn.title = off ? why : label;
 }
 
-function status(text) {
-  const p = $('.tun-status');
-  if (p.textContent !== text) p.textContent = text; // The same text again is not read again.
-  p.hidden = !text;
-}
+const status = (text) => setText($('tun-status'), text);
 
-// Writes the tuning into the rows. keepRange: string index whose slider is in a drag.
-function paint(keepRange = -1) {
-  const tuned = retune(base, pitches);
-  for (const s of tuned.strings) {
-    const row = rowOf(s.index), changed = s.pitch !== s.midi;
-    row.querySelector('b').textContent = `${s.name} ${s.octave}${s.cents ? ` ${signed(s.cents)}` : ''}`;
-    row.querySelector('small').textContent = changed ? `réf. ${note(s.midi)}` : '';
-    const range = row.querySelector('input');
-    if (s.index !== keepRange) { range.value = s.cents; range.dataset.m = Math.round(s.pitch); }
-    row.querySelector('output').textContent = `${signed(Number(range.value))} cents`;
-    const [down, up] = row.querySelectorAll('[data-act="step"]');
-    setDisabled(down, s.pitch - 1 < s.midi - 12, LIMIT, `Baisser la corde ${s.index + 1} d'un demi-ton`);
-    setDisabled(up, s.pitch + 1 > s.midi + 12, LIMIT, `Monter la corde ${s.index + 1} d'un demi-ton`);
+// Writes the tuning and the current string into the panel. keepRange: the fine slider is in a drag.
+function paint(keepRange = false) {
+  const tuned = retune(base, pitches), s = tuned.strings[cur], n = cur + 1;
+  setText($('tun-ask'), `Pincez la corde ${n} de votre valiha`);
+  $('tun-dot').className = `tun-dot ${s.hand === 'left' ? 'lh' : 'rh'}`;
+  setText($('tun-name'), `${s.name} ${s.octave}${s.cents ? ` ${cents(s.cents)}` : ''}${s.pitch !== s.midi ? ` (réf. ${note(s.midi)})` : ''}`);
+  for (const b of $('tun-strings').children) {
+    const i = Number(b.dataset.i), t = tuned.strings[i];
+    const state = i === cur ? 'courante' : done.has(i) ? 'réglée' : 'à faire';
+    b.dataset.state = i === cur ? 'cur' : done.has(i) ? 'done' : '';
+    b.toggleAttribute('aria-current', i === cur);
+    const label = `Corde ${i + 1}, ${t.name} ${t.octave}, ${state}`;
+    b.setAttribute('aria-label', label);
+    b.title = label;
   }
-  const [down, up] = dialog.querySelectorAll('[data-act="all"]');
-  setDisabled(down, tuned.strings.some((s) => s.pitch - 1 < s.midi - 12), LIMIT, "Baisser toutes les cordes d'un demi-ton");
-  setDisabled(up, tuned.strings.some((s) => s.pitch + 1 > s.midi + 12), LIMIT, "Monter toutes les cordes d'un demi-ton");
-  setDisabled($('[data-act="reset"]'), !changedStrings(tuned), "L'accordage est déjà standard", '');
+  const range = $('tun-fine');
+  if (!keepRange) { range.value = s.cents; range.dataset.m = Math.round(s.pitch); }
+  setText($('tun-fineout'), cents(Number(range.value)));
+  const [down, up] = document.querySelectorAll('#tuner [data-act="step"]');
+  setDisabled(down, s.pitch - 1 < s.midi - 12, LIMIT, `Baisser la corde ${n} d'un demi-ton`);
+  setDisabled(up, s.pitch + 1 > s.midi + 12, LIMIT, `Monter la corde ${n} d'un demi-ton`);
+  const [allDown, allUp] = document.querySelectorAll('#tuner [data-act="all"]');
+  setDisabled(allDown, tuned.strings.some((x) => x.pitch - 1 < x.midi - 12), LIMIT, "Baisser toutes les cordes d'un demi-ton");
+  setDisabled(allUp, tuned.strings.some((x) => x.pitch + 1 > x.midi + 12), LIMIT, "Monter toutes les cordes d'un demi-ton");
+  setDisabled(document.querySelector('#tuner [data-act="reset"]'), !changedStrings(tuned), "L'accordage est déjà standard", '');
   return tuned;
 }
 
-// Saves the new pitches, tells the app, then paints. play: string index to pluck, or -1.
-function commit(next, play = -1, keepRange = -1) {
-  pitches = next.map(round2);
-  savePitches(base.id, pitches);
-  const tuned = paint(keepRange);
-  onChangeFn(tuned);
-  if (play >= 0) audio?.pluck(pitches[play]);
+// The microphone ignores the next QUIET ms and the detection starts again.
+function restart(ms = 0) {
+  quietUntil = Math.max(quietUntil, performance.now() + ms);
+  stable.push(null);
+  inTuneSince = null;
 }
 
-const inRange = (p, i) => Math.abs(p - base.strings[i].midi) <= 12;
-function setPitch(i, p, play = true, keepRange = -1) {
-  if (!inRange(p, i)) return;
+// Plays string i with the app sound, also when the learner turned the valiha sound off: they asked for this note.
+function sound(i) {
+  const on = audio.on;
+  audio.on = true;
+  audio.pluck(pitches[i]);
+  audio.on = on;
+  ui.light(i);
+  restart(QUIET);
+}
+
+// Saves the new pitches, tells the app, then paints. play: string index to pluck, or -1.
+function commit(next, play = -1, keepRange = false) {
+  pitches = next.map(round2);
+  savePitches(base.id, pitches);
+  ui.change(paint(keepRange));
+  ui.mark(cur);
+  if (play >= 0) sound(play);
+}
+
+function setPitch(i, p, play = true, keepRange = false) {
+  if (Math.abs(p - base.strings[i].midi) > 12) return;
   commit(pitches.map((q, k) => (k === i ? p : q)), play ? i : -1, keepRange);
+}
+
+// Makes string i the current string. byUser: a choice of the learner, so the last result is old.
+function select(i, byUser) {
+  cur = i;
+  clearTimeout(holdTimer);
+  hold = false;
+  restart();
+  if (byUser) { last = null; status(''); }
+  paint();
+  ui.mark(i);
+}
+
+// The next string not yet set, after the current one in pitch order. When all are set, the detection stops.
+function advance() {
+  const k = order.indexOf(cur), next = [...order.slice(k + 1), ...order.slice(0, k)].find((i) => !done.has(i));
+  if (next !== undefined) { select(next, false); return; }
+  hold = true;
+  paint();
+  status(`Accordage terminé : ${done.size} ${done.size > 1 ? 'cordes réglées' : 'corde réglée'}`);
+}
+
+// Shows the heard pitch p (or null with a text), the needle at dev cents, green when ok.
+function show(p, text = 'Aucune note', dev = 0, ok = false) {
+  const m = $('tun-meter'), r = p === null ? 0 : Math.round(p);
+  m.toggleAttribute('data-on', p !== null);
+  m.toggleAttribute('data-ok', ok);
+  setText($('tun-note'), p === null ? text : note(r));
+  setText($('tun-cents'), p === null ? '' : cents(Math.round((p - r) * 100) || 0));
+  $('tun-needle').style.left = `${50 + Math.max(-50, Math.min(50, dev))}%`;
+}
+
+function listen() {
+  raf = requestAnimationFrame(listen);
+  const now = performance.now();
+  if (now < quietUntil) return;
+  mic.read(buf);
+  const r = detectPitch(buf, mic.sampleRate), ref = way === 'tune' ? pitches[cur] : base.strings[cur].midi;
+  if (!r) { show(null); restart(); return; }
+  const p = nearestOctave(freqToPitch(r.freq), ref);
+  if (Math.abs(p - ref) > FAR) { show(null, `Trop loin de ${note(Math.round(ref))} : vérifiez la corde`); restart(); return; }
+  const dev = Math.round(100 * (way === 'tune' ? p - ref : p - Math.round(p)));
+  show(p, '', dev, way === 'tune' && Math.abs(dev) <= IN_TUNE);
+  if (hold) return;
+  if (way === 'tune') {
+    // Classic tuner: nothing is saved. In tune for HOLD ms: the next string.
+    if (Math.abs(dev) > IN_TUNE) { inTuneSince = null; return; }
+    inTuneSince ??= now;
+    if (now - inTuneSince < HOLD) return;
+    done.add(cur);
+    status(`Corde ${cur + 1} juste`);
+    advance();
+    return;
+  }
+  // ponytail: two strings tuned less than a half tone apart cannot be set with the microphone; set them by hand.
+  if (last !== null && Math.abs(p - last) < MIN_GAP) { stable.push(null); return; }
+  const got = stable.push(p, now);
+  if (got === null) return;
+  last = got;
+  done.add(cur);
+  setPitch(cur, got, false);
+  const s = retune(base, pitches).strings[cur];
+  status(`Corde ${cur + 1} réglée : ${s.name} ${s.octave} ${cents(s.cents)}`);
+  hold = true;
+  holdTimer = setTimeout(advance, NEXT);
+}
+
+async function startMic() {
+  const run = ++micRun, meter = $('tun-meter');
+  meter.dataset.mic = 'wait';
+  setText($('tun-micmsg'), 'Autorisez le micro dans le navigateur.');
+  try {
+    const m = await openMic();
+    if (run !== micRun) { m.close(); return; } // The screen closed during the request.
+    mic = m;
+    buf = new Float32Array(m.analyser.fftSize);
+    delete meter.dataset.mic;
+    show(null);
+    restart();
+    listen();
+  } catch (e) {
+    if (run !== micRun) return;
+    meter.dataset.mic = 'error';
+    setText($('tun-micmsg'), `${e.message} Le réglage à la main reste possible.`);
+    $('tun-retry').hidden = !navigator.mediaDevices?.getUserMedia; // No retry on a page that is not secure.
+  }
 }
 
 function setUndo(on) {
   clearTimeout(undoTimer);
-  for (const el of $('.set-undo').children) el.hidden = !on;
+  document.querySelector('#tuner [data-act="reset"]').hidden = on;
+  document.querySelector('#tuner [data-act="undo"]').hidden = !on;
   if (on) undoTimer = setTimeout(() => setUndo(false), 6000);
 }
 
-/* ---------- Microphone: guided tuning, one string after the other, from low to high ---------- */
-function target() {
-  for (const r of dialog.querySelectorAll('.tun-row[aria-current]')) r.removeAttribute('aria-current');
-  const s = base.strings[order[mic.k]], row = rowOf(s.index);
-  row.setAttribute('aria-current', 'true');
-  row.scrollIntoView({ block: 'nearest' });
-  mic.ask = `Pincez la corde ${s.index + 1} (réf. ${note(s.midi)})`;
-  status(mic.ask);
-  setDisabled($('[data-act="back"]'), mic.k === 0, 'Aucune corde avant celle-ci', '');
-}
-
-function move(d) {
-  mic.k = Math.max(0, mic.k + d);
-  mic.stable.push(null);
-  if (mic.k < order.length) { target(); return; }
-  const n = mic.count;
-  stopMic();
-  status(`Accordage terminé : ${plural(n, 'corde')} ${n > 1 ? 'réglées' : 'réglée'}`);
-}
-
-function heard(p) {
-  const meter = $('.tun-meter');
-  if (p === null) { meter.removeAttribute('data-on'); $('.tun-heard').textContent = 'Aucune note'; return; }
-  const m = Math.round(p), c = Math.round((p - m) * 100) || 0;
-  meter.dataset.on = '';
-  $('.tun-heard').textContent = `${note(m)} ${signed(c)}`;
-  $('.tun-gauge i').style.left = `${50 + c}%`;
-}
-
-function listen() {
-  mic.raf = requestAnimationFrame(listen);
-  mic.an.getFloatTimeDomainData(mic.buf);
-  const r = detectPitch(mic.buf, mic.ctx.sampleRate), s = base.strings[order[mic.k]];
-  if (!r) { heard(null); mic.stable.push(null); return; }
-  const p = nearestOctave(freqToPitch(r.freq), s.midi);
-  heard(p);
-  if (Math.abs(p - s.midi) > 6) { status(`Note trop loin de ${note(s.midi)} : vérifiez la corde`); mic.stable.push(null); return; }
-  status(mic.ask);
-  // ponytail: two strings tuned less than a half tone apart cannot be set with the microphone; set them by hand.
-  if (mic.last !== null && Math.abs(p - mic.last) < MIN_GAP) { mic.stable.push(null); return; }
-  const got = mic.stable.push(p, performance.now());
-  if (got === null) return;
-  mic.count++;
-  mic.last = got;
-  setPitch(s.index, got, false);
-  move(1);
-}
-
-async function startMic() {
-  // The audio context starts here, in the click: some browsers start it only on a user gesture.
-  let ctx, stream;
-  try { ctx = new AudioContext(); } catch { status(MIC_ERRORS.other); return; }
-  status('Autorisez le micro dans le navigateur.');
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    if (!dialog.open || mic) throw new Error('closed'); // Closed or started again during the request.
-    const an = new AnalyserNode(ctx, { fftSize: 2048 });
-    ctx.createMediaStreamSource(stream).connect(an);
-    ctx.resume();
-    mic = { stream, ctx, an, buf: new Float32Array(2048), k: 0, count: 0, last: null, stable: createStable(), ask: '', soundOn: audio?.on };
-  } catch (e) {
-    stream?.getTracks().forEach((t) => t.stop());
-    ctx.close();
-    if (e.message !== 'closed') status(MIC_ERRORS[e.name] ?? MIC_ERRORS.other);
-    return;
-  }
-  if (audio) audio.on = false; // The app is silent while the microphone listens.
-  $('.tun-mic').hidden = false;
-  $('[data-act="mic"]').hidden = true;
-  heard(null);
-  target();
-  listen();
-}
-
-function stopMic() {
-  if (!mic) return;
-  cancelAnimationFrame(mic.raf);
-  mic.stream.getTracks().forEach((t) => t.stop());
-  mic.ctx.close();
-  if (audio) audio.on = mic.soundOn;
-  mic = null;
-  for (const r of dialog.querySelectorAll('.tun-row[aria-current]')) r.removeAttribute('aria-current');
-  $('.tun-mic').hidden = true;
-  $('[data-act="mic"]').hidden = false;
-  status('');
-}
-
-/* ---------- Actions ---------- */
 function act(name, el) {
   if (el.getAttribute('aria-disabled') === 'true') return;
-  const i = Number(el.closest('.tun-row')?.dataset.i), d = Number(el.dataset.d);
-  if (name === 'close') dialog.close();
-  if (name === 'play') audio?.pluck(pitches[i]);
-  if (name === 'step') setPitch(i, pitches[i] + d);
-  if (name === 'all') commit(pitches.map((p) => p + d), order[0]);
+  const d = Number(el.dataset.d);
+  if (name === 'pick') select(Number(el.dataset.i), true);
+  if (name === 'play') sound(cur);
+  if (name === 'step') setPitch(cur, pitches[cur] + d);
+  if (name === 'all') commit(pitches.map((p) => p + d), cur);
   if (name === 'reset' && confirm("Rétablir l'accordage standard ? Chaque corde reprend sa note de référence.")) {
     beforeReset = pitches;
     commit(base.strings.map((s) => s.midi));
     setUndo(true);
+    status('Accordage standard rétabli.');
   }
-  if (name === 'undo' && beforeReset) { commit(beforeReset); setUndo(false); }
+  if (name === 'undo' && beforeReset) { commit(beforeReset); setUndo(false); status(''); }
   if (name === 'mic') startMic();
-  if (name === 'skip') { mic.last = null; move(1); }
-  if (name === 'back') { mic.last = null; move(-1); }
-  if (name === 'stop') stopMic();
+  if (name === 'done') closeTuner();
 }
 
-function build() {
-  dialog = document.createElement('dialog');
-  dialog.className = 'settings tun';
-  dialog.setAttribute('aria-labelledby', 'tun-title');
-  dialog.innerHTML = HTML;
-  dialog.addEventListener('click', (e) => {
+function bind() {
+  bound = true;
+  const panel = $('tuner');
+  panel.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
-    if (el) act(el.dataset.act, el);
+    if (el && base) act(el.dataset.act, el);
   });
-  // Fine tuning: the sound follows the slider at once, the string plays when the slider stops.
-  dialog.addEventListener('input', (e) => {
-    const i = Number(e.target.closest('.tun-row').dataset.i);
-    setPitch(i, Number(e.target.dataset.m) + Number(e.target.value) / 100, false, i);
+  panel.addEventListener('input', (e) => {
+    if (e.target.id === 'tun-fine') setPitch(cur, Number(e.target.dataset.m) + Number(e.target.value) / 100, false, true);
   });
-  dialog.addEventListener('change', (e) => {
-    paint();
-    audio?.pluck(pitches[Number(e.target.closest('.tun-row').dataset.i)]);
+  panel.addEventListener('change', (e) => {
+    if (e.target.id === 'tun-fine') { paint(); sound(cur); }
+    if (e.target.name === 'way') {
+      way = e.target.value;
+      saveWay(way);
+      panel.dataset.way = way;
+      select(cur, true);
+    }
   });
-  dialog.addEventListener('close', stopMic);
-  // Keys stay in the dialog: Space on a button must not start the lesson behind it.
-  for (const type of ['keydown', 'keyup']) dialog.addEventListener(type, (e) => e.stopPropagation());
-  document.body.append(dialog);
+  // Space on a button of the panel clicks it: it must not reach the play shortcut of the lesson.
+  for (const type of ['keydown', 'keyup']) panel.addEventListener(type, (e) => { if (e.code === 'Space') e.stopPropagation(); });
 }
 
-// Opens the "Accordage" dialog. tuning: the tuning of the app (from retune). sound: the app audio object.
-// Each change applies at once and is saved; then onChange(next) runs with the new tuning.
-export function openRetune(tuning, sound, onChange = () => {}) {
-  if (!dialog) build();
-  if (dialog.open) return;
+// Opens the tuner panel and starts the microphone. Call it in a user gesture.
+// tuning: the tuning of the app (from retune). sound: the app audio object.
+// hooks: { change(next) new tuning, mark(i) current string on the ring (-1: none), light(i) string i plays, close() }.
+export function openTuner(tuning, sound, hooks) {
+  if (base) return;
+  if (!bound) bind();
   base = tuning;
   audio = sound;
-  onChangeFn = onChange;
+  ui = hooks;
   pitches = tuning.strings.map((s) => s.pitch ?? s.midi);
   order = [...tuning.strings].sort((a, b) => a.midi - b.midi).map((s) => s.index);
-  $('.tun-list').innerHTML = order.map((i) => rowHtml(tuning.strings[i])).join('');
-  paint();
+  done = new Set();
+  way = loadWay();
+  $('tuner').dataset.way = way;
+  for (const r of document.querySelectorAll('#tuner input[name="way"]')) r.checked = r.value === way;
+  $('tun-strings').innerHTML = order.map((i) => `<button type="button" class="tun-pill" data-act="pick" data-i="${i}"><span>${i + 1}</span></button>`).join('');
   setUndo(false);
-  status('');
-  setDisabled($('[data-act="mic"]'), !navigator.mediaDevices?.getUserMedia, NO_MIC, '');
-  dialog.showModal();
+  show(null);
+  select(order[0], true);
+  startMic();
+}
+
+// A string played on the ring, the computer keys or MIDI while the tuner is open: it becomes current and plays.
+export function pickString(i) {
+  if (!base) return;
+  select(i, true);
+  sound(i);
+}
+
+// Stops the microphone and leaves the tuner screen.
+export function closeTuner() {
+  if (!base) return;
+  micRun++;
+  cancelAnimationFrame(raf);
+  clearTimeout(holdTimer);
+  mic?.close();
+  mic = null;
+  setUndo(false);
+  base = null;
+  ui.mark(-1);
+  ui.close();
 }
