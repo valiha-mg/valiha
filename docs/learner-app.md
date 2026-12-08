@@ -86,7 +86,7 @@ Antemoro paper, typed labels). The redesign has 3 steps:
 
 1. The room and the layout (done): all the functions of the app stay.
 2. A shelf of discs in place of the path cards, a record player that turns,
-   no XP, stars and locks on the discs (to do).
+   no XP, stars and locks on the discs (done).
 3. Three ways for the notes to come: they fall on the sheet, from outside
    the ring, from the centre of the ring (to do).
 
@@ -100,7 +100,7 @@ Decisions of step 1:
   Courier Prime (typed labels, figures). They replace Unbounded, Figtree and
   JetBrains Mono, also in the studio.
 - Left: a bamboo cabinet with the path; on top a kraft notebook (streak,
-  time of today, the week), the oil lamp and a record player (still).
+  time of today, the week), the oil lamp and a record player.
 - Centre: the ring of `ring.js` with its membrane and hand pictures. Only
   its colours change (pigment tones). Its centre is empty: the sheet names
   the next string. The finger markers have no letter.
@@ -108,12 +108,25 @@ Decisions of step 1:
   title, instruction, the lanes, the next string.
 - Floor: section chips as kraft tags, the overview on a strip of paper with
   the section names above it, the time, round cream transport buttons.
-- No status bar, no Combo, no Séance XP, no Niveau in the interface. The
-  scorer still counts the combo (toasts, run summary) and the XP (run
-  summary); step 2 removes the XP.
+- No status bar, no Combo, no Séance XP, no Niveau in the interface.
 - The hit effects of the lanes keep their logic and their durations. Their
   colours follow the paper: the colour of the note, a warm lamp glow, ink
   grains (bamboo fibres for "Parfait"), the string as a thin blade.
+
+Decisions of step 2:
+
+- The path is a shelf of 78 rpm discs in their sleeves (section "Path: the
+  cabinet"). The record player on the cabinet holds the disc of the current
+  lesson; its platter turns while the lesson plays.
+- No gamification: no locks (all the lessons are open), no stars, no XP, no
+  level, no combo. The learner sees the record of each lesson ("Record N %")
+  and the figures of the run summary.
+- The section names are written once: the kraft tags above the overview
+  strip are the buttons of the sections. Left of the strip stay "Tout" and
+  "Sélection".
+- On a computer the room takes the full height of the window also on a 4:3
+  or 5:4 window (section "Scale on a computer"). No text under 10 px at
+  1024 x 768.
 
 ## Files and owners
 
@@ -257,6 +270,13 @@ All data stays in `localStorage` on the device. Every read and write is in
   `buildTuning(json)`.
 - `loadLesson(base, id, tuning)` fetches `lesson.json` and `song.mid`,
   returns `parseLesson(...)`. It throws on an HTTP error.
+- `roman(n)`: `n` (1 to 399) in roman numerals, the number of a lesson on
+  its sleeve. `roman(0)` is `''`.
+- `shortTitle(title, max)`: the short title on the edge of a sleeve. The
+  title before its first comma, then whole words while it is longer than
+  `max` characters; a small word (`à au aux de des du en et la le les un
+  une`) does not stay at the end. A first word longer than `max` stays.
+  Example: "Alternance des mains" with 19 gives "Alternance".
 
 ### `app/src/score.js`
 
@@ -279,8 +299,8 @@ Times are song seconds (base tempo).
     A press on the string of an open note of `held` hits that note at any
     `t`, with grade `'perfect'` and `offset: null` (the clock waits, so
     there is no timing error; no offset goes into `meanOffset`).
-  - `wrong()`: counts one wrong press (a press with no note near) and sets
-    combo to 0. The app calls it when `hit` returns `null` during a run.
+  - `wrong()`: counts one wrong press (a press with no note near). The app
+    calls it when `hit` returns `null` during a run.
   - `expire(t)`: grades as `'miss'` every unjudged note with
     `note.time + WINDOWS.good < t`. Returns the array of missed notes.
   - `nextGroup(t = -Infinity)`: the unjudged notes of the group of the
@@ -291,14 +311,13 @@ Times are song seconds (base tempo).
     the unjudged notes with `time <= t + ahead`; this includes the unjudged
     notes just before `t`, because the microphone hears a string late.
   - `reset(from = 0, to = Infinity)`: clears the grades and offsets of notes
-    with `from <= time < to`, sets combo and wrong presses to 0.
+    with `from <= time < to`, sets the wrong presses to 0.
   - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null`.
-  - `stats()`: `{ perfect, good, miss, wrong, judged, total, combo,
-    maxCombo, accuracy, meanOffset, xp }`.
+  - `stats()`: `{ perfect, good, miss, wrong, judged, total, accuracy,
+    meanOffset }`.
     `accuracy = (perfect + 0.7 * good) / max(1, judged + wrong)`.
     `meanOffset` is the mean `offset` of the hit notes in seconds, `null`
-    with no hit. `xp = 10 * perfect + 5 * good`. A miss or a wrong press
-    sets combo to 0.
+    with no hit.
 
 ### `app/src/progress.js`
 
@@ -306,8 +325,7 @@ Progress object:
 
 ```js
 {
-  xp: 0,
-  lessons: { [id]: { stars, best, plays, last } }, // best: accuracy 0 to 1, last: 'YYYY-MM-DD'
+  lessons: { [id]: { best, plays, last } }, // best: accuracy 0 to 1, last: 'YYYY-MM-DD'
   days: ['YYYY-MM-DD'],                           // days with practice
   time: { 'YYYY-MM-DD': seconds }                 // practice time per day
 }
@@ -317,15 +335,16 @@ Progress object:
 - `loadProgress(storage)`: returns the saved object, or a new empty one.
   Never throws (bad JSON included). A missing or bad `time` gives `{}`. Old
   lesson entries with no `plays` or `last` stay as they are: read
-  `plays ?? 0`.
+  `plays ?? 0`. Objects saved before 2026-12-08 have an `xp` key and lesson
+  `stars`: they load, the `xp` key is dropped, `stars` stays until the next
+  `recordRun` of the lesson. The key does not change.
 - `saveProgress(p, storage)`: never throws.
 - `storageOK(storage)`: writes and removes `valiha.progress.v1.test`.
   Returns `true` or `false`, never throws.
-- `starsFor(accuracy)`: `>= 0.95` gives 3, `>= 0.85` gives 2, `>= 0.7`
-  gives 1, else 0.
-- `recordRun(p, lessonId, stats, today)`: returns a new object. Adds
-  `stats.xp` to `p.xp`, keeps the best accuracy and the max stars, adds 1 to
-  `plays`, sets `last` to `today`, adds `today` to `days` once.
+- `recordRun(p, lessonId, stats, today)`: returns a new object. Keeps the
+  best accuracy (`stats.accuracy`), adds 1 to `plays`, sets `last` to
+  `today`, adds `today` to `days` once. The new entry is
+  `{ best, plays, last }`.
 - `practiceDay(p, today)`: returns a new object with `today` in `days` once
   (called on the first scored note of the day).
 - `addPracticeTime(p, today, seconds)`: returns a new object with
@@ -334,13 +353,9 @@ Progress object:
   yesterday if today is not in `days`.
 - `week(days, today)`: 7 entries Monday to Sunday of the week of `today`:
   `{ label, date, done, isToday }`, labels `L M M J V S D`.
-- `LEVELS`: `[{ name: 'Découverte', xp: 0 }, { name: 'Débutant', xp: 300 },
-  { name: 'Apprenti', xp: 800 }, { name: 'Joueur', xp: 1500 },
-  { name: 'Musicien', xp: 2500 }, { name: 'Virtuose', xp: 4000 }]`.
-- `level(xp)`: `{ index, name, from, to, next }` (`to` and `next` are null
-  at the last level).
-- `isUnlocked(p, path, id)`: the first lesson is always unlocked. Another
-  lesson is unlocked when the lesson before it has `stars >= 1`.
+- `firstToPlay(p, path)`: the lesson of the first view: the first lesson
+  of `path` with no record of 90 % or more (`best < 0.9`), else the first
+  lesson. All the lessons are open.
 
 `today` is a local date string `YYYY-MM-DD`.
 
@@ -798,7 +813,8 @@ left, the right hand on the right. They replace the old text legend.
   - `play(hand, finger, colour)`: class `hit` and `--note: colour` on the
     finger, removed after 0.2 s.
 - Place: viewBox units of the ring, left hand `translate(-6,440)
-  scale(1.05)`, 120 units high, caption at y 594. All its points are 285
+  scale(1.05)`, 120 units high, caption at y 594 (text 14 units, label 100
+  by 20 units, so that it is 10 px or more at 1024 x 768). All its points are 285
   units or more from the centre (finger markers end at 263, palm arcs at
   271, touch circles at 240), so a picture never covers the ring, the
   strings or the markers, at any size. A tall membrane bump (up to 291 for
@@ -901,6 +917,24 @@ beat 2 (two empty beats before the first note).
 
 Same visual identity as the mockup.
 
+### Scale on a computer
+
+- Wider than 960 px, `1rem = min(100vw / 128, 100dvh / 90)`: 10 px at
+  1440 x 900, 8 px at 1024 x 768 and 1280 x 720. The room has the full
+  height of the window: header 5.6 rem, floor 14.4 rem, the room between.
+- In the room the ring keeps its size (57 rem). The cabinet (32 rem) and the
+  lectern (44 rem) get narrower down to 27 rem and 36 rem on a narrow
+  window; at 3:2 or narrower the gaps of the room are 1.2 rem. In a room
+  taller than 70 rem (a 4:3 or 5:4 window) the cabinet and the lectern grow
+  taller (74 and 75 rem at most): no empty band of wall at the top.
+- Text is 10 px or more at 1024 x 768 (`max(10px, ...)` on the notebook,
+  the labels of the sleeves, the chips, the kickers). The notebook gets
+  wider than the cabinet top when it needs to (it stands over the wall).
+  Exceptions: the octave numbers in the ring (0.65 of the note name) and
+  the number on the record player (an illustration).
+- On the tuner screen of a narrow window the sheet uses the width of the
+  lectern; under 780 px high the tuner panel is 82 % of its size.
+
 ### Header
 
 - Left: "Valiha", then the name of the current valiha in italics with a
@@ -967,23 +1001,48 @@ Same visual identity as the mockup.
 ### Path: the cabinet
 
 - A bamboo cabinet on the left of the room (two poles, a woven back, raffia
-  lashings). On top: the kraft notebook, the record player (still for now)
-  and the oil lamp (its flame shows at night; app.js places the night light
-  on the flame, `--lx` and `--ly`).
+  lashings). On top: the kraft notebook, the record player and the oil lamp
+  (its flame shows at night; app.js places the night light on the flame,
+  `--lx` and `--ly`).
 - Notebook, a typed label, one line each (`nowrap`): "Série N jour" or
   "Série N jours"; "aujourd'hui N min" ("aujourd'hui moins d'1 min" under
   one minute); the week row L M M J V S D, small, a dot filled on a day of
   practice, today in bold (tooltip per day, for example "Mardi 1 déc. :
   8 min").
-- In the cabinet: the path from `index.json` as typed index cards (a later
-  step puts discs in their place). A card: number, title, stars; the
-  current lesson is dark with its run progress bar; a locked lesson has a
-  lock (tooltip "Obtenez une étoile à la leçon précédente pour l'ouvrir").
-  A played lesson has the tooltip "Jouée N fois, record N %". A click on an
-  unlocked lesson loads it. The instruction of the current lesson is on the
-  sheet, not on the card. The cards are paper: above the light layer, the
-  same in both themes.
-- No Niveau, no XP bar.
+- In the cabinet: the path from `index.json` as a shelf of 78 rpm discs
+  (`#lessons`, `renderPath` in app.js), from the mockup E. One sleeve per
+  lesson, on 2 levels or more, 8 sleeves at most per level: the lessons go
+  in equal parts on the levels (10 lessons: 5 and 5; 3 lessons: 2 and 1;
+  17 lessons: 3 levels of 6, 6 and 5). A bamboo bookend ends each level,
+  a rail is under each level. The sleeves take their height from the level
+  (container units), so that more levels give smaller sleeves.
+- A sleeve: flat board, kraft or paper (3 materials in turn), 7 colours in
+  turn, a height that varies a little, the black edge of the shellac disc
+  out of its top. Sleeves 3 and 8 lean on their right neighbour (never the
+  current one). The edge has a typed vertical label: the number in roman
+  numerals and the short title (`shortTitle`, 22 characters with the
+  number; CSS ends a longer word with an ellipsis).
+- Hover or keyboard focus: the disc comes out of the sleeve and turns
+  (`rotateY`, perspective, 0.35 s) to face the learner in the middle of its
+  level. Its face shows the grooves and a round paper label: the number,
+  the full title, then "Record N %" or "À découvrir". With
+  `prefers-reduced-motion` it turns with no transition.
+- The sleeve of the current lesson sticks out a little and has a silk
+  bookmark (`aria-current="step"`).
+- Each sleeve is a `button`. `aria-label`: "Leçon N, title, record N %" or
+  "Leçon N, title, à découvrir". A played lesson has the tooltip "Jouée N
+  fois, record N %". A click loads the lesson (and closes the phone
+  drawer). All the lessons are open: no lock, no star.
+- The sleeves are materials: under the light layer, as the cabinet (at
+  night the lamp lights them). The instruction of the current lesson is on
+  the sheet.
+- Record player: it holds the disc of the current lesson. Its label has the
+  roman number of the lesson (drawn in the perspective of the platter, too
+  small to read: an illustration) and the colour of its sleeve. The platter
+  turns slowly (3.6 s a turn) while the lesson plays, listens or counts in,
+  and stops at the pause. No rotation with `prefers-reduced-motion`.
+- No Niveau, no XP bar, no run progress bar (the playhead of the overview
+  shows the place in the lesson).
 
 ### Ring and lanes
 
@@ -1032,10 +1091,10 @@ Same visual identity as the mockup.
   the last note. The studio preview shows the same lines. While wait mode holds the clock,
   the waited notes have an outline and their bridges fill with the hand
   colour. A hit note fades on the bridge. Judgement text: "Parfait",
-  "Bien", "Raté". Toast at combo 10, 25, 50: "N notes justes d'affilée".
+  "Bien", "Raté".
 - Wrong press (a string with no note near during a run): the string flashes
   in the muted colour on the ring and in its column. It counts in the
-  accuracy and sets combo to 0.
+  accuracy.
 - Hit effects, in the column of the note: the string (a thin blade,
   `--blade`) vibrates, a warm lamp glow (`--glow`), a ripple in the colour
   of the note (two ripples for "Parfait"), ink grains in the colour of the
@@ -1073,12 +1132,16 @@ Same visual identity as the mockup.
 ### Overview
 
 - On the floor, a strip of Antemoro paper (`.ribbon`): notes in the ink of
-  their note, sections as bands, the selected range darker, playhead. The
-  names of the sections are typed above the strip (`#seclab`), so the
-  playhead never crosses them. Time "m:ss / m:ss" on the right.
-- Section chips: kraft tags with an eyelet, on the left of the strip.
-- Section chips: "Tout" plus one chip per section. A chip selects the range
-  and moves the playhead to its start.
+  their note, sections as bands, the selected range darker, playhead. Time
+  "m:ss / m:ss" on the right.
+- Chips: kraft tags with an eyelet. Left of the strip: "Tout" only (and
+  "Sélection" with a free range). Above the strip (`#seclab`, group
+  "Passages"): one chip per section, at the start of its section, so the
+  playhead never crosses them. The name of each section is written once.
+  A chip is never wider than its section: a longer name ends with an
+  ellipsis and has the full name in a tooltip. Each chip is a button with
+  `aria-pressed`. A chip selects the range and moves the playhead to its
+  start. Keys 0 to 9 select them as before.
 - A click moves the playhead. A click outside the selected range returns to
   "Tout".
 - Free loop: a drag of 4 px or more selects a range snapped to whole beats.
@@ -1088,27 +1151,27 @@ Same visual identity as the mockup.
 ### Runs and run summary
 
 - A run goes from the play position to the end of the range. Each run has a
-  new scorer. A move of the playhead ends the run and keeps its XP.
-- Stars and `recordRun` only for a complete run of the whole lesson (range
-  "Tout", started at or before the first note). Other runs add their XP
+  new scorer. A move of the playhead ends the run.
+- `recordRun` only for a complete run of the whole lesson (range "Tout",
+  started at or before the first note). Other runs save their practice time
   only.
 - End of the range with loop off: the run summary over the lanes.
   - Title: "Leçon terminée", "Passage terminé : name" or "Sélection
     terminée".
   - "Nouveau record" when a complete run beats an earlier record.
-  - Stars (whole lesson only), then Précision, Parfait, Bien, Raté,
-    "Fausses notes" (only when > 0), "Combo max", XP.
+  - Précision, Parfait, Bien, Raté, "Fausses notes" (only when > 0), on
+    one row. No stars, no combo, no XP.
   - "Record : N %", or "Ancien record : N %" with a new record.
   - One advice line, the first rule that applies: the weakest section under
     85 % ("À revoir : name", button "Travailler ce passage": loop on this
     section, tempo minus 8 bpm, play); wait mode off and a mean offset over
     40 ms ("Vous jouez en avance de N ms en moyenne." or "en retard");
-    3 stars below the base tempo ("Essayez au tempo de base (N bpm).",
-    button "Tempo de base").
-  - Buttons "Rejouer" and "Leçon suivante" (hidden at the last lesson and in
-    the preview; inactive with a tooltip when the next lesson stays
-    locked). Escape closes the summary and moves the playhead to the start
-    of the range.
+    the whole lesson with an accuracy of 95 % or more below the base tempo
+    ("Essayez au tempo de base (N bpm).", button "Tempo de base").
+  - Buttons "Rejouer" and "Leçon suivante" (always active; hidden at the
+    last lesson and in the preview). "Leçon suivante" has the focus when it
+    shows. Escape closes the summary and moves the playhead to the start of
+    the range.
 
 ### Keyboard
 
@@ -1149,7 +1212,8 @@ Same visual identity as the mockup.
 ### Progress
 
 - `practiceDay` on the first scored note of the day, `recordRun` at the end
-  of a complete run, saved with `saveProgress`.
+  of a complete run, saved with `saveProgress`. On `pagehide` only the
+  practice time is saved; the run goes on if the page comes back.
 - Practice time counts while the song plays (also while wait mode holds the
   clock), not while listening. It goes to `addPracticeTime` in whole
   seconds at pause, at the end of a run and on `pagehide`.
@@ -1159,8 +1223,8 @@ Same visual identity as the mockup.
 
 ### First view, states and help
 
-- First view: the current lesson (first unlocked lesson without 3 stars) is
-  loaded, paused at time 0, notes visible at the top of the lanes, the play
+- First view: the current lesson (`firstToPlay`: the first lesson with no
+  record of 90 % or more, else the first lesson) is loaded, paused at time 0, notes visible at the top of the lanes, the play
   button focused. No simulated data. On the first run the guided tour then
   starts (not in the preview).
 - States over the lanes: "Chargement de la leçon" (only after 200 ms);
@@ -1313,8 +1377,9 @@ ends the mode, and the ring goes back to its normal role.
 
 `prefers-reduced-motion`: no particles, ripples, vibration, fade or pulse,
 no toast or count-in animation. In the room: the flame of the lamp, its
-glow and the dust stop (no dust at all). Notes still move (they are the
-content).
+glow and the dust stop (no dust at all), the platter of the record player
+does not turn, the bookmark does not move, a disc turns to face the learner
+with no transition. Notes still move (they are the content).
 
 ### Phone layout (960 px wide or less)
 
@@ -1324,8 +1389,8 @@ content).
 - Portrait, top to bottom: header on two rows ("Valiha", the valiha,
   "Précision"; then "Parcours", "Entrée", "Accorder", "Réglages", the lamp,
   "Aide", 44 px targets), the sheet with the lanes on its bamboo ledge, the
-  ring (`min(88vw, 33dvh)`), the floor (chips, overview strip and time,
-  transport).
+  ring (`min(88vw, 33dvh)`), the floor ("Tout", "Sélection" and the time
+  on one row; the section chips and the overview strip; the transport).
 - Hidden on a phone: the header buttons "Studio enseignant", "Plein écran",
   MIDI and "Jouer au micro" (the button "Entrée" has both), the hand
   captions (the hand pictures stay), the sound button, the lectern legs,
@@ -1333,8 +1398,9 @@ content).
   Under 760 px high the instruction is hidden and the ring is
   `min(84vw, 29dvh)`.
 - Path drawer: the "Parcours" button opens the cabinet (notebook, lamp,
-  record player, the lesson cards) plus "Studio enseignant" and "Plein
-  écran". The focus goes to the current lesson. Escape, the backdrop or a
+  record player, the shelf of discs, levels 22 rem high) plus "Studio
+  enseignant" and "Plein écran". The drawer scrolls inside when it is
+  taller than the window (one scroll bar, no page scroll). The focus goes to the current lesson. Escape, the backdrop or a
   choice of lesson closes it.
 - Phone landscape (500 px high or less): header on one row, the ring on the
   left (as high as the room), the sheet on the right with no instruction,

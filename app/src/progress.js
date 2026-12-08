@@ -2,25 +2,16 @@
 
 export const KEY = 'valiha.progress.v1';
 
-export const LEVELS = [
-  { name: 'Découverte', xp: 0 },
-  { name: 'Débutant', xp: 300 },
-  { name: 'Apprenti', xp: 800 },
-  { name: 'Joueur', xp: 1500 },
-  { name: 'Musicien', xp: 2500 },
-  { name: 'Virtuose', xp: 4000 },
-];
-
-const empty = () => ({ xp: 0, lessons: {}, days: [], time: {} });
+const empty = () => ({ lessons: {}, days: [], time: {} });
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 // The localStorage getter throws when storage is blocked, so read it inside try.
+// Old saved objects can have an `xp` key and lesson `stars`: they load, `xp` is dropped.
 export function loadProgress(storage) {
   try {
     const p = JSON.parse((storage ?? globalThis.localStorage).getItem(KEY));
     if (!p || typeof p !== 'object') return empty();
     return {
-      xp: Number(p.xp) || 0,
       lessons: isObject(p.lessons) ? p.lessons : {},
       days: Array.isArray(p.days) ? p.days : [],
       time: isObject(p.time) ? p.time : {}, // 'YYYY-MM-DD' -> seconds of practice
@@ -50,26 +41,17 @@ export function storageOK(storage) {
   }
 }
 
-export function starsFor(accuracy) {
-  if (accuracy >= 0.95) return 3;
-  if (accuracy >= 0.85) return 2;
-  if (accuracy >= 0.7) return 1;
-  return 0;
-}
-
 export function practiceDay(p, today) {
   return { ...p, days: p.days.includes(today) ? p.days : [...p.days, today] };
 }
 
 export function recordRun(p, lessonId, stats, today) {
-  const prev = p.lessons[lessonId] ?? { stars: 0, best: 0 };
+  const prev = p.lessons[lessonId] ?? { best: 0 };
   return practiceDay({
     ...p,
-    xp: p.xp + stats.xp,
     lessons: {
       ...p.lessons,
       [lessonId]: {
-        stars: Math.max(prev.stars, starsFor(stats.accuracy)),
         best: Math.max(prev.best, stats.accuracy),
         plays: (prev.plays ?? 0) + 1,
         last: today,
@@ -108,14 +90,5 @@ export function week(days, today) {
   });
 }
 
-export function level(xp) {
-  const index = LEVELS.findLastIndex((l) => xp >= l.xp);
-  const next = LEVELS[index + 1];
-  return { index, name: LEVELS[index].name, from: LEVELS[index].xp, to: next?.xp ?? null, next: next?.name ?? null };
-}
-
-export function isUnlocked(p, path, id) {
-  const i = path.indexOf(id);
-  if (i === 0) return true;
-  return i > 0 && (p.lessons[path[i - 1]]?.stars ?? 0) >= 1;
-}
+// The lesson to open first: the first lesson of the path with no record of 90 % or more, else the first lesson.
+export const firstToPlay = (p, path) => path.find((id) => (p.lessons[id]?.best ?? 0) < 0.9) ?? path[0];

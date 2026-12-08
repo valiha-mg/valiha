@@ -8,7 +8,7 @@ const STOPS = [
   { sel: '.sheet', side: 'left', title: 'Les notes tombent sur la feuille du pupitre', text: 'Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.' },
   { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
   { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },
-  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Une étoile ouvre la leçon suivante. Votre progrès reste sur cet appareil.' },
+  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Chaque disque est une leçon. Choisissez-en un pour le jouer. Votre progrès reste sur cet appareil.' },
 ];
 
 let seen = false; // Memory copy, for a browser that blocks storage.

@@ -1,10 +1,9 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
 // header, path, sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
-import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson } from './lesson.js';
+import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD } from './score.js';
 import {
-  loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK,
-  starsFor, streak, week, isUnlocked,
+  loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay,
 } from './progress.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
@@ -22,8 +21,6 @@ import { createHearing, WEAK } from './hear.js';
 const BASE = '.';
 const TUNING = 'valiha-16';
 const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi: base64 of song.mid }.
-const TOASTS = [10, 25, 50];
-const LOCKED = "Obtenez une étoile à la leçon précédente pour l'ouvrir";
 const NO_LESSON = 'Aucune leçon chargée';
 const TUNING_ON = "Inactif pendant l'accordage";
 const WAIT_LABEL = 'Mode attente : le morceau attend la bonne corde';
@@ -39,7 +36,6 @@ const phone = matchMedia('(max-width: 960px)');
 const preview = new URLSearchParams(location.search).has('preview');
 // The localStorage getter throws when the browser blocks storage. Lot B functions get null then.
 const store = (() => { try { return localStorage; } catch { return null; } })();
-const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
 const pct = (x) => `${Math.round(100 * x)} %`;
 const mins = (s = 0) => (s > 0 && s < 60 ? "moins d'1 min" : `${Math.round(s / 60)} min`);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -342,7 +338,6 @@ $('instform').addEventListener('submit', (e) => {
 
 /* ---------- Small view helpers ---------- */
 const icon = (id, cls = '') => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>`;
-const starsHtml = (n) => [0, 1, 2].map((k) => icon('star', k < n ? '' : 'off')).join('');
 function setIcon(btn, id, label) {
   btn.querySelector('use').setAttribute('href', `#i-${id}`);
   if (label) { btn.setAttribute('aria-label', label); btn.title = label; }
@@ -381,11 +376,10 @@ helpTabs.addEventListener('keydown', (e) => {
   tab.focus();
 });
 
-// One toast at a time. Problems stay 5 s. award: the combo icon.
-function toast(text, ms = 2800, award = false) {
+// One toast at a time. Problems stay 5 s.
+function toast(text, ms = 2800) {
   const T = $('toast');
   $('toasttxt').textContent = text;
-  T.querySelector('svg').toggleAttribute('hidden', !award);
   T.hidden = true; void T.offsetWidth; T.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { T.hidden = true; }, ms);
@@ -444,16 +438,17 @@ function flushTime() {
   renderStreak();
 }
 
-// Banks the XP of the run. A complete run of the whole lesson also records the stars.
+// Ends the run. A complete run of the whole lesson goes to the record of the lesson.
 function closeRun(complete) {
   if (runClosed) return null;
   runClosed = true;
   flushTime();
   const s = scorer.stats();
-  if (!s.judged || preview) return s;
-  progress = complete && fullRun() ? recordRun(progress, lesson.id, s, today()) : { ...progress, xp: progress.xp + s.xp };
-  saveProgress(progress);
-  renderPath();
+  if (s.judged && !preview && complete && fullRun()) {
+    progress = recordRun(progress, lesson.id, s, today());
+    saveProgress(progress);
+    renderPath();
+  }
   renderHud();
   return s;
 }
@@ -473,7 +468,7 @@ function selectRange(k, r = null, at = null) {
   sel = k;
   range = r ?? (k === -1 ? { start: 0, end: lesson.duration } : lesson.sections[k]);
   shown = lesson.notes.filter((n) => n.time >= range.start && n.time < range.end);
-  for (const b of $('chips').querySelectorAll('[data-k]')) b.setAttribute('aria-pressed', b.dataset.k === String(sel));
+  for (const b of document.querySelectorAll('.track [data-k]')) b.setAttribute('aria-pressed', b.dataset.k === String(sel));
   $('custom').hidden = sel !== 'custom';
   seek(at ?? range.start);
 }
@@ -495,8 +490,6 @@ function onHit({ note, grade }) {
   }
   judge(grade);
   lanes.spark(note.string, grade, note.id);
-  const { combo } = scorer.stats();
-  if (TOASTS.includes(combo)) toast(`${combo} notes justes d'affilée`, 2800, true);
   renderHud();
 }
 
@@ -527,7 +520,10 @@ function setPlaying(value) {
   if (!value) flushTime();
   playing = value;
   setIcon($('play'), value ? 'pause' : 'play', value ? 'Pause' : 'Jouer');
+  spin();
 }
+// The platter of the record player turns while the lesson plays, listens or counts in (style.css, .spinning).
+function spin() { app.classList.toggle('spinning', playing || countin !== null); }
 // Start from pause. The count-in runs only when the song clock does not wait for the learner.
 function play() {
   if (settings.countIn > 0 && !wait && !listen) startCountIn();
@@ -550,11 +546,13 @@ function startCountIn() {
   const now = performance.now() / 1000, interval = 60 / bpm;
   countin = { at: audio.now + 0.05, real: now + 0.05, interval, n: settings.countIn * lesson.beatsPerBar, k: 0, shown: -1 };
   setIcon($('play'), 'pause', 'Arrêter le décompte');
+  spin();
 }
 function stopCountIn() {
   countin = null;
   $('countin').textContent = '';
   setIcon($('play'), 'play', 'Jouer');
+  spin();
 }
 function tickCountIn(now) {
   const c = countin;
@@ -622,7 +620,7 @@ function advice(s) {
   if (!wait && Math.abs(off) > 0.04) {
     return [`Vous jouez en ${off < 0 ? 'avance' : 'retard'} de ${Math.round(Math.abs(off) * 100) * 10} ms en moyenne.`];
   }
-  if (sel === -1 && starsFor(s.accuracy) === 3 && bpm < lesson.bpm) {
+  if (sel === -1 && s.accuracy >= 0.95 && bpm < lesson.bpm) {
     return [`Essayez au tempo de base (${Math.round(lesson.bpm)} bpm).`, 'Tempo de base', () => {
       setBpm(lesson.bpm);
       seek(range.start);
@@ -637,11 +635,8 @@ function showSummary(s, full, before) {
   $('sumtitle').textContent = whole ? 'Leçon terminée' : sel === 'custom' ? 'Sélection terminée' : `Passage terminé : ${lesson.sections[sel].name}`;
   const record = !preview && full && before != null && s.accuracy > before;
   $('sumrecord').hidden = !record;
-  $('sumstars').hidden = !whole;
-  $('sumstars').innerHTML = starsHtml(starsFor(s.accuracy));
   const figs = [['Précision', pct(s.accuracy)], ['Parfait', s.perfect], ['Bien', s.good], ['Raté', s.miss]];
   if (s.wrong > 0) figs.push(['Fausses notes', s.wrong]);
-  figs.push(['Combo max', `×${s.maxCombo}`], ['XP', `+${fmt(s.xp)}`]);
   $('sumfigs').replaceChildren(...figs.map(([dt, dd]) => {
     const d = document.createElement('div');
     d.append(Object.assign(document.createElement('dt'), { textContent: dt }), Object.assign(document.createElement('dd'), { textContent: dd }));
@@ -657,11 +652,10 @@ function showSummary(s, full, before) {
     $('advicebtn').textContent = a[1] ?? '';
     $('advicebtn').onclick = a[2] ?? null;
   }
-  const nextId = preview ? null : path[lessonIndex() + 1], next = $('next');
-  next.hidden = !nextId;
-  if (nextId) setDisabled(next, !isUnlocked(progress, path, nextId), 'Obtenez une étoile à cette leçon pour ouvrir la suivante', '');
+  const nextId = preview ? null : path[lessonIndex() + 1];
+  $('next').hidden = !nextId;
   $('summary').hidden = false;
-  (nextId && !disabled(next) ? next : $('again')).focus();
+  $(nextId ? 'next' : 'again').focus();
 }
 
 /* ---------- Tempo ---------- */
@@ -820,8 +814,6 @@ function frame(ts) {
 function renderHud() {
   const s = scorer.stats();
   $('acc').textContent = (s.judged || s.wrong) && !runClosed ? pct(s.accuracy) : '-';
-  const run = $('runprog');
-  if (run) run.style.width = `${s.total ? (100 * s.judged) / s.total : 0}%`;
 }
 
 function renderStreak() {
@@ -833,41 +825,75 @@ function renderStreak() {
     .map((w) => `<div class="${w.done ? 'ok' : ''} ${w.isToday ? 'today' : ''}" title="${dayLabel(w.date)} : ${mins(time[w.date])}"><i></i>${w.label}</div>`).join('');
 }
 
+/* ---------- The path: a shelf of discs ---------- */
+// One sleeve per lesson, on 2 levels or more, 8 sleeves at most per level. Material and colour in turn, a height that
+// varies a little (--h, style.css), sleeves 3 and 8 lean. The edge has a typed label: the roman number and the short
+// title. Hover or keyboard focus turns the disc to the middle of its level (--dx) and shows its face. The current
+// lesson sticks out with a bookmark, and its disc is on the record player.
+const SLEEVE_H = [19, 19.6, 19.1, 20.4, 19.3, 19.8, 20.2, 19, 20.6, 19.4];
+const LABEL = 22; // Characters on the edge label, number included: they fit at the smallest scale (style.css).
+const RAIL = '<div class="rail" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>';
+const SLEEVE = '<span class="turn"><span class="edge"><span class="t"><b></b> <span></span></span></span><span class="face" aria-hidden="true">'
+  + '<span class="vinyl"><span class="lab"><b></b><span></span><em></em></span></span></span></span>';
 function renderPath() {
   const ids = preview ? (lesson ? [lesson.id] : []) : path;
-  $('lessons').replaceChildren(...ids.map((id, k) => {
-    const li = document.createElement('li'), b = document.createElement('button');
-    const rec = preview ? null : progress.lessons[id];
-    const stars = rec?.stars ?? 0, open = preview || isUnlocked(progress, path, id), now = lesson?.id === id;
-    b.type = 'button';
-    b.className = `lesson${now ? ' now' : stars ? ' done' : ''}${open ? '' : ' locked'}`;
-    const st = !open ? icon('lock') : stars && !now ? icon('check') : k + 1;
-    b.innerHTML = `<span class="st">${st}</span><div><b></b>${stars ? `<small class="stars" aria-label="${stars} sur 3 étoiles">${starsHtml(stars)}</small>` : ''}${now ? '<span class="hint"></span><div class="prog"><i id="runprog"></i></div>' : ''}</div>`;
-    b.querySelector('b').textContent = titles[id] ?? `Leçon ${k + 1}`;
-    if (now) { b.setAttribute('aria-current', 'step'); b.querySelector('.hint').textContent = lesson.instruction; }
-    if (!open) { b.setAttribute('aria-disabled', 'true'); b.title = LOCKED; }
-    else if (rec?.plays) b.title = `Jouée ${rec.plays} fois, record ${pct(rec.best)}`;
-    b.onclick = () => {
-      if (!open) return;
-      setDrawer(false);
-      if (!now) openLesson(id);
-    };
-    li.append(b);
-    return li;
-  }));
+  const rows = Math.max(2, Math.ceil(ids.length / 8)), per = Math.ceil(ids.length / rows) || 1;
+  const shelf = $('lessons');
+  shelf.innerHTML = Array.from({ length: rows }, () => `<div class="level"><ol class="row"></ol></div>${RAIL}`).join('');
+  shelf.querySelectorAll('.row').forEach((ol, r) => {
+    ol.start = r * per + 1;
+    const end = Object.assign(document.createElement('li'), { className: 'end' });
+    end.setAttribute('aria-hidden', 'true');
+    ol.append(...ids.slice(r * per, (r + 1) * per).map((id, j) => sleeve(id, r * per + j)), end);
+  });
+  const k = lesson ? ids.indexOf(lesson.id) : -1;
+  $('playernum').textContent = k < 0 ? '' : roman(k + 1);
+  $('player').dataset.c = k < 0 ? '' : k % 7;
+}
+function sleeve(id, k) {
+  const rec = preview ? null : progress.lessons[id], now = lesson?.id === id, n = roman(k + 1);
+  const title = titles[id] ?? `Leçon ${k + 1}`, best = rec ? `Record ${pct(rec.best)}` : 'À découvrir';
+  const li = document.createElement('li'), b = document.createElement('button');
+  li.style.setProperty('--h', SLEEVE_H[k % SLEEVE_H.length]);
+  if (!now && (k === 2 || k === 7)) li.className = 'lean';
+  b.type = 'button';
+  b.className = `disc m${k % 3}${now ? ' on' : ''}`;
+  b.dataset.c = k % 7;
+  b.innerHTML = SLEEVE;
+  const [eb, es, fb, fs, fe] = b.querySelectorAll('.t b, .t span, .lab b, .lab span, .lab em');
+  eb.textContent = fb.textContent = n;
+  es.textContent = shortTitle(title, LABEL - n.length - 1);
+  fs.textContent = title;
+  fe.textContent = best;
+  if (now) {
+    b.querySelector('.edge').insertAdjacentHTML('afterbegin', '<span class="rib" aria-hidden="true"></span>');
+    b.setAttribute('aria-current', 'step');
+  }
+  b.setAttribute('aria-label', `Leçon ${k + 1}, ${title}, ${best.toLowerCase()}`);
+  if (rec?.plays) b.title = `Jouée ${rec.plays} fois, record ${pct(rec.best)}`;
+  const face = () => {
+    const lv = b.closest('.level').getBoundingClientRect(), r = b.getBoundingClientRect();
+    b.style.setProperty('--dx', `${(lv.left + lv.width / 2 - r.left).toFixed(1)}px`);
+  };
+  b.addEventListener('pointerenter', face);
+  b.addEventListener('focus', face);
+  b.onclick = () => {
+    setDrawer(false);
+    if (!now) openLesson(id);
+  };
+  li.append(b);
+  return li;
 }
 
+// "Tout" and the free range on the left of the strip. The sections are buttons above the strip, each at the start
+// of its section and never wider than it (8 px margins of the canvas, lanes.js).
 function renderChips() {
-  const names = ['Tout', ...lesson.sections.map((s) => s.name)];
-  const chips = names.map((name, k) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip';
-    b.textContent = name;
-    b.dataset.k = k - 1;
-    b.onclick = () => selectRange(k - 1);
+  const chip = (text, k) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: text });
+    b.dataset.k = k;
+    b.onclick = () => selectRange(k);
     return b;
-  });
+  };
   // The custom range from a drag on the overview: a pressed chip and a clear button.
   const custom = document.createElement('span');
   custom.className = 'custom';
@@ -875,15 +901,24 @@ function renderChips() {
   custom.innerHTML = `<button type="button" class="chip" aria-pressed="true">Sélection</button><button type="button" class="chipx" aria-label="Effacer la sélection" title="Effacer la sélection">${icon('x')}</button>`;
   custom.firstChild.onclick = () => seek(range.start);
   custom.lastChild.onclick = () => selectRange(-1, null, t);
-  $('chips').replaceChildren(...chips, custom);
-  // The names of the sections above the overview strip, at the x of the canvas (8 px margins, lanes.js).
-  $('seclab').replaceChildren(...lesson.sections.map((s) => {
-    const span = document.createElement('span');
-    span.textContent = s.name;
-    span.style.left = `calc(8px + (100% - 16px) * ${s.start / lesson.duration})`;
-    return span;
+  $('chips').replaceChildren(chip('Tout', -1), custom);
+  $('seclab').replaceChildren(...lesson.sections.map((sec, k) => {
+    const b = chip(sec.name, k);
+    b.style.left = `calc(8px + (100% - 16px) * ${sec.start / lesson.duration})`;
+    b.style.maxWidth = `calc((100% - 16px) * ${(sec.end - sec.start) / lesson.duration} - 2px)`;
+    return b;
   }));
+  sectionTips();
 }
+// A section name too long for its section ends with an ellipsis (style.css) and has the full name in a tooltip.
+function sectionTips() {
+  for (const b of $('seclab').children) {
+    if (b.scrollWidth > b.clientWidth) b.title = b.textContent;
+    else b.removeAttribute('title');
+  }
+}
+new ResizeObserver(sectionTips).observe($('seclab'));
+document.fonts?.ready.then(sectionTips);
 
 /* ---------- Path drawer (phone) ---------- */
 function setDrawer(open) {
@@ -978,8 +1013,7 @@ async function start() {
     // Titles for the path. A missing file only costs its title.
     await Promise.all(path.map((id) => fetch(`${BASE}/lessons/${id}/lesson.json`)
       .then((r) => r.json()).then((m) => { titles[id] = m.title; }).catch(() => {})));
-    const current = path.find((id) => isUnlocked(progress, path, id) && (progress.lessons[id]?.stars ?? 0) < 3) ?? path[0];
-    await openLesson(current);
+    await openLesson(firstToPlay(progress, path));
   }
   if (lesson) $('play').focus({ preventScroll: true }); // No jump to the transport on a phone.
   requestAnimationFrame(frame);
@@ -1300,9 +1334,7 @@ network();
 const unlock = () => { if (tuning) audio.unlock(tuning.strings.map((s) => s.pitch)); };
 addEventListener('pointerdown', unlock, true);
 addEventListener('keydown', unlock, true);
-// Bank the XP and the practice time when the page closes. A new run goes on if the page comes back.
-addEventListener('pagehide', () => {
-  if (lesson && !runClosed) { closeRun(false); newRun(t); } else flushTime();
-});
+// Save the practice time when the page closes. The run goes on if the page comes back.
+addEventListener('pagehide', flushTime);
 
 start();

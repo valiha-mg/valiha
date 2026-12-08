@@ -88,8 +88,8 @@ export function drawHands(svg) {
     }
     // Caption: a typed paper label (style.css, .handcap).
     const x = h === 'left' ? 48 : 552, cap = el(g, 'g', { class: 'handcap' });
-    el(cap, 'rect', { x: x - 46, y: 580, width: 92, height: 19, rx: 1.5 });
-    el(cap, 'text', { x, y: 593.5, 'text-anchor': 'middle' }).textContent = CAPTION[h];
+    el(cap, 'rect', { x: x - 50, y: 579, width: 100, height: 20, rx: 1.5 });
+    el(cap, 'text', { x, y: 593.8, 'text-anchor': 'middle' }).textContent = CAPTION[h];
   }
   return {
     // The fingers to play of hand h: list of fingers 1 to 5.

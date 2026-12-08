@@ -29,10 +29,13 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | lectern | pupitre | The bamboo stand on the right of the room. It holds the sheet. |
 | sheet | feuille | The sheet of Antemoro paper on the lectern: lesson number, title, instruction, lanes, next string. The tuner screen takes its place. The paper stays light in both themes. |
 | lamp | lampe | The oil lamp on the cabinet. The header button "Allumer la lampe (mode sombre)" or "Éteindre la lampe (mode clair)" sets the theme: at night the room falls into shadow around its flame. |
-| cabinet | meuble | The bamboo cabinet on the left of the room. It holds the path; on top the notebook (streak, time of today, week), the lamp and the record player. On a phone it is the path drawer. |
+| cabinet | meuble | The bamboo cabinet on the left of the room. It holds the path as a shelf of discs; on top the notebook (streak, time of today, week), the lamp and the record player. On a phone it is the path drawer. |
+| disc | disque | One lesson of the path, a 78 rpm disc in its sleeve on the shelf of the cabinet. Hover or focus turns it to show its label: number, title, "Record N %" or "À découvrir". A click opens the lesson. |
+| sleeve | pochette | The flat cardboard or kraft cover of a disc. Its edge has a typed label: the number in roman numerals and the short title. The sleeve of the current lesson sticks out, with a bookmark. |
+| record player | tourne-disque | The small record player on the cabinet. It holds the disc of the current lesson; its platter turns while the lesson plays. |
 | lesson | leçon | A song or exercise with its sections, tempo and short instruction. |
 | section | passage | A part of a lesson that the learner can loop. The teacher sets it in the studio ("Passages" tab). |
-| path | parcours | An ordered list of lessons. |
+| path | parcours | An ordered list of lessons. All the lessons are open: no lock. |
 | learner | élève | A person who learns. |
 | teacher | enseignant | A person who writes lessons and follows a class. |
 | class | classe | A group of learners that a teacher follows. Paid service. |
@@ -57,7 +60,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | lesson folder | dossier de leçon | `lessons/<id>/` with `lesson.json` and `song.mid`, as in `FORMAT.md`. |
 | preview | aperçu | The draft played in the learner app (`index.html?preview`). Saves no progress. In the studio: "Aperçu élève" panel and "Essayer dans l'appli élève". |
 | path drawer | tiroir du parcours | On a phone, the panel that the "Parcours" button opens: the cabinet. |
-| free range | sélection | A loop range that the learner drags on the overview. Chip "Sélection". |
+| free range | sélection | A loop range that the learner drags on the overview. Chip "Sélection", left of the overview strip with "Tout". The section chips are above the strip. |
 | loop | boucle | The range plays again at its end. |
 | listen mode | écouter | The app plays the lesson itself, with no scoring. Button "Écouter la leçon". |
 | base tempo | tempo de base | The `bpm` of the lesson. The learner sets 50 % to 150 % of it. |
@@ -66,8 +69,8 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | tempo trainer | accélérer à chaque boucle réussie | After a good loop, the tempo goes up 4 bpm, up to the base tempo. |
 | accuracy | précision | `(perfect + 0.7 * good) / max(1, judged + wrong)`. |
 | grade | Parfait, Bien, Raté | `perfect`, `good`, `miss`: the result of one note. |
-| wrong press | fausse note | A press on a string with no note near. It lowers the accuracy and ends the combo. |
-| run summary | bilan | The panel at the end of a range: "Leçon terminée", stars, figures, record, advice. |
+| wrong press | fausse note | A press on a string with no note near. It lowers the accuracy. |
+| run summary | bilan | The panel at the end of a range: "Leçon terminée", figures (Précision, Parfait, Bien, Raté, Fausses notes), record, advice. |
 | record | record | The best accuracy of a lesson (`best`). |
 | hit effects | effets à l'impact | Glow, ripple, particles and string vibration on a good hit, in the column of the note on the sheet. |
 | settings | réglages | The learner options, saved on the device (`valiha.settings.v1`). |

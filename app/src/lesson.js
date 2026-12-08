@@ -100,3 +100,20 @@ export async function loadLesson(base, id, tuning) {
   ]);
   return parseLesson(meta, bytes, tuning);
 }
+
+// The number of a lesson on its sleeve, in roman numerals (1 to 399).
+const ROMAN = [['C', 100], ['XC', 90], ['L', 50], ['XL', 40], ['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]];
+export function roman(n) {
+  let s = '';
+  for (const [r, v] of ROMAN) for (; n >= v; n -= v) s += r;
+  return s;
+}
+
+// The short title on the edge of a sleeve: the title before its first comma, then whole words up to `max`
+// characters. A small word does not stay at the end. A first word longer than `max` stays (CSS cuts it).
+const SMALL = new Set(['à', 'au', 'aux', 'de', 'des', 'du', 'en', 'et', 'la', 'le', 'les', 'un', 'une']);
+export function shortTitle(title, max) {
+  const words = title.split(',')[0].trim().split(/\s+/);
+  while (words.length > 1 && (words.join(' ').length > max || SMALL.has(words.at(-1).toLowerCase()))) words.pop();
+  return words.join(' ');
+}

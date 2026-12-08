@@ -15,9 +15,7 @@ export function firstGroup(notes) {
 export function createScorer(notes) {
   const grades = new Map(); // note id -> 'perfect' | 'good' | 'miss'
   const offsets = new Map(); // note id -> press time minus note time, for hits
-  let combo = 0;
   let wrong = 0; // Presses that match no note.
-  let maxCombo = 0;
   const open = (n) => !grades.has(n.id);
 
   return {
@@ -35,20 +33,17 @@ export function createScorer(notes) {
       const offset = waited ? null : t - best.time;
       grades.set(best.id, grade);
       if (!waited) offsets.set(best.id, offset);
-      maxCombo = Math.max(maxCombo, ++combo);
       return { note: best, grade, offset };
     },
 
-    // A press on a string with no note near. It lowers the accuracy and ends the combo.
+    // A press on a string with no note near. It lowers the accuracy.
     wrong() {
       wrong++;
-      combo = 0;
     },
 
     expire(t) {
       const missed = notes.filter((n) => open(n) && n.time + WINDOWS.good < t);
       for (const n of missed) grades.set(n.id, 'miss');
-      if (missed.length) combo = 0;
       return missed;
     },
 
@@ -72,7 +67,6 @@ export function createScorer(notes) {
       for (const n of notes) {
         if (n.time >= from && n.time < to) { grades.delete(n.id); offsets.delete(n.id); }
       }
-      combo = 0;
       wrong = 0;
     },
 
@@ -90,11 +84,8 @@ export function createScorer(notes) {
         wrong,
         judged,
         total: notes.length,
-        combo,
-        maxCombo,
         accuracy: (count.perfect + 0.7 * count.good) / Math.max(1, judged + wrong),
         meanOffset: offs.length ? offs.reduce((a, b) => a + b, 0) / offs.length : null,
-        xp: 10 * count.perfect + 5 * count.good,
       };
     },
   };

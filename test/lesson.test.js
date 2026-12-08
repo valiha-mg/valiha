@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { buildTuning } from '../app/src/tuning.js';
-import { parseLesson } from '../app/src/lesson.js';
+import { parseLesson, roman, shortTitle } from '../app/src/lesson.js';
 import { createScorer } from '../app/src/score.js';
 
 // app/vendor/package.json marks the UMD file as CommonJS.
@@ -84,4 +84,17 @@ test('notes with no string are removed and listed', () => {
   assert.equal(l.bpm, 120); // no tempo in the file
   assert.deepEqual(l.unplayable, [61]);
   assert.deepEqual(l.notes.map((n) => [n.midi, n.time]), [[60, 0.5]]);
+});
+
+test('roman numbers of the sleeves', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 8, 9, 10, 14, 19, 40, 49, 99].map(roman),
+    ['I', 'II', 'III', 'IV', 'V', 'VIII', 'IX', 'X', 'XIV', 'XIX', 'XL', 'XLIX', 'XCIX']);
+});
+
+test('shortTitle: before the comma, whole words up to max, no small word at the end', () => {
+  assert.equal(shortTitle('Ah ! vous dirai-je, maman', 20), 'Ah ! vous dirai-je');
+  assert.equal(shortTitle('Découvrir les cordes', 20), 'Découvrir les cordes');
+  assert.equal(shortTitle('Alternance des mains', 19), 'Alternance');
+  assert.equal(shortTitle('Deux cordes ensemble', 17), 'Deux cordes');
+  assert.equal(shortTitle('Arpèges', 3), 'Arpèges');
 });
