@@ -7,6 +7,7 @@ import { parseLesson } from '../app/src/lesson.js';
 import {
   newDraft, slugify, createHistory, addNotes, removeNotes, moveNotes, resizeNotes, setMeta, setSections,
   snap, copyNotes, paste, duplicate, sectionsOverlap, validate, draftToLesson, loadStore, saveStore, nextId, STORE_KEY,
+  quantize, strum, readView,
 } from '../app/src/studio-model.js';
 import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
 
@@ -105,6 +106,52 @@ test('snap to the grid', () => {
   assert.equal(snap(1.3, 0.5), 1.5);
   assert.equal(snap(1.3, 0), 1.3);
   assert.equal(snap(0.1 + 0.2, 0.125), 0.25);
+  // Grid 0 (no snap): the beat rounds to one tick (1/480 beat).
+  assert.equal(snap(1.0013, 0), 1.002083);
+  assert.equal(snap(0.1 + 0.2, 0), 0.3);
+  assert.equal(snap(0.3, 1 / 3), 0.333333);
+});
+
+test('quantize: start and length to the grid, one grid step at least, one undo step', () => {
+  const d = { ...draft(), notes: [{ id: 1, string: 1, beat: 1.1, length: 0.3 }, { id: 2, string: 2, beat: 0.9, length: 0.05 }, { id: 3, string: 3, beat: 0.3, length: 0.7 }] };
+  const q = quantize([1, 2], 0.25).apply(d);
+  assert.deepEqual(q.notes.slice(0, 2).map((n) => [n.beat, n.length]), [[1, 0.25], [1, 0.25]]);
+  assert.equal(q.notes[2], d.notes[2]);
+  assert.equal(quantize([1, 2], 0.25).label, 'aligner 2 notes');
+  assert.deepEqual(quantize([3], 1 / 3).apply(d).notes[2], { id: 3, string: 3, beat: 0.333333, length: 0.666667 });
+  assert.equal(quantize([1, 2], 0.25).apply(q), q); // already aligned: same draft
+  const h = createHistory(d);
+  h.push(quantize([1, 2, 3], 0.5));
+  h.undo();
+  assert.equal(h.draft, d);
+});
+
+test('strum: groups at 0.25 beat, pitch order up or down, the end stays', () => {
+  // Strings in pitch order: 1 C4 < 3 E4 < 5 G4. Notes 1 to 3 are one group; note 4 starts 0.3 beat after it.
+  const d = { ...draft(), notes: [
+    { id: 1, string: 5, beat: 2, length: 1 },
+    { id: 2, string: 1, beat: 2, length: 1 },
+    { id: 3, string: 3, beat: 2.1, length: 1 },
+    { id: 4, string: 2, beat: 2.3, length: 1 },
+  ] };
+  const ids = [1, 2, 3, 4], at = (x) => x.notes.map((n) => [n.id, n.beat, n.length]);
+  const up = strum(ids, 'up', 0.1, tuning).apply(d);
+  assert.deepEqual(at(up), [[1, 2.2, 0.8], [2, 2, 1], [3, 2.1, 1], [4, 2.3, 1]]);
+  const down = strum(ids, 'down', 0.1, tuning).apply(d);
+  assert.deepEqual(at(down), [[1, 2, 1], [2, 2.2, 0.8], [3, 2.1, 1], [4, 2.3, 1]]);
+  assert.equal(strum(ids, 'up', 0.1, tuning).label, 'gratter 4 notes');
+  // Strum again: the group starts at its smallest beat.
+  assert.deepEqual(strum(ids, 'up', 0.1, tuning).apply(down), up);
+  assert.equal(strum(ids, 'up', 0.1, tuning).apply(up), up);
+});
+
+test('strum keeps 1/16 beat at least and leaves single notes as they are', () => {
+  const d = { ...draft(), notes: [{ id: 1, string: 2, beat: 4, length: 0.1 }, { id: 2, string: 0, beat: 4, length: 1 }, { id: 3, string: 5, beat: 6, length: 1 }] };
+  const s = strum([1, 2], 'up', 0.2, tuning).apply(d);
+  assert.deepEqual(s.notes[0], { id: 1, string: 2, beat: 4.0375, length: 0.0625 }); // end stays at 4.1
+  assert.equal(s.notes[1], d.notes[1]);
+  assert.equal(strum([3], 'up', 0.2, tuning).apply(d), d);
+  assert.equal(strum([2, 3], 'down', 0.2, tuning).apply(d), d); // 2 beats apart: two single notes
 });
 
 test('copy, paste and duplicate keep relative beats and strings', () => {
@@ -167,14 +214,17 @@ test('draftToLesson equals parseLesson of the exported song.mid', () => {
 
 test('storage: never throws, keeps the drafts and the open draft', () => {
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
-  assert.deepEqual(loadStore(broken), { drafts: [], open: null });
+  assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView() });
   assert.equal(saveStore({ drafts: [] }, broken), false);
   const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(loadStore(storage), { drafts: [], open: null });
+  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', grid: 0.5, snap: true, strumMs: 40 } });
   assert.ok(saveStore({ drafts: [draft()], open: 'd-1' }, storage));
   const back = loadStore(storage);
   assert.deepEqual(back.drafts[0], draft());
   assert.equal(back.open, 'd-1');
+  saveStore({ drafts: [], open: null, view: { tool: 'strum', grid: 1 / 3, snap: false, strumMs: 60 } }, storage);
+  assert.deepEqual(loadStore(storage).view, { tool: 'strum', grid: 1 / 3, snap: false, strumMs: 60 });
+  assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50 }), readView());
   mem.set(STORE_KEY, '{bad');
   assert.deepEqual(loadStore(storage).drafts, []);
 });

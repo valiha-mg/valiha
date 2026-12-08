@@ -7,7 +7,7 @@ import { isTextField } from './input.js';
 import { createRoll } from './studio-roll.js';
 import {
   PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
-  sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore,
+  sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
 } from './studio-model.js';
 import {
   readMidi, bestShift, mapNotes, pitchLabel, draftToMidi, lessonJson, lessonMeta, lessonToDraft, zipStore, toBase64,
@@ -25,7 +25,8 @@ const BPM_ERROR = `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_
 /* ---------- State ---------- */
 let tuning = null, roll = null, lanes = null, hist = null, lessonMemo = null;
 let store = loadStore();
-let grid = 0.5, playing = false, loop = false, metro = false, playhead = 0, section = -1, previewOpen = false;
+const view = store.view; // { tool, grid, snap, strumMs }, kept in the store.
+let playing = false, loop = false, metro = false, playhead = 0, section = -1, previewOpen = false;
 let checks = { errors: [], warnings: [] }, warnIds = new Set();
 const touched = new Set(); // Form fields that show their error.
 let saveTimer = 0, saveFailed = false, lastStamp = 0;
@@ -347,7 +348,7 @@ function renderSections() {
   const focus = list.contains(active) ? { k: active.closest('li')?.dataset.k, name: active.name } : null;
   $('nosections').hidden = d.sections.length > 0;
   const num = (name, value, label) => {
-    const el = h('input', { type: 'number', name, value, min: 0, step: grid });
+    const el = h('input', { type: 'number', name, value, min: 0, step: view.grid });
     el.setAttribute('aria-label', label);
     return el;
   };
@@ -467,13 +468,26 @@ function setPreview(on) {
 }
 
 /* ---------- Toolbar ---------- */
+// Tool, grid, snap and strum spread. Saved with the drafts, with no "saved" message: they are not lesson data.
+function setView(patch) {
+  Object.assign(view, patch);
+  saveStore(store);
+  renderView();
+}
+function renderView() {
+  for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === view.tool));
+  $('grid').value = String(view.grid);
+  $('snap').setAttribute('aria-pressed', String(view.snap));
+  for (const el of $('seclist').querySelectorAll('input[type="number"]')) el.step = view.grid;
+  roll.refreshHint();
+  roll.invalidate();
+}
 $('undo').onclick = (e) => { if (!disabled(e.currentTarget)) undo(); };
 $('redo').onclick = (e) => { if (!disabled(e.currentTarget)) redo(); };
-$('grid').onchange = (e) => {
-  grid = Number(e.target.value);
-  for (const el of $('seclist').querySelectorAll('input[type="number"]')) el.step = grid;
-  roll.invalidate();
-};
+for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setView({ tool: b.dataset.tool });
+$('grid').onchange = (e) => setView({ grid: Number(e.target.value) });
+$('snap').onclick = () => setView({ snap: !view.snap });
+$('strumbtn').onclick = (e) => showStrumMenu(e.currentTarget);
 $('zoomin').onclick = (e) => { if (!disabled(e.currentTarget)) roll.zoom(1.25); };
 $('zoomout').onclick = (e) => { if (!disabled(e.currentTarget)) roll.zoom(0.8); };
 $('fit').onclick = () => roll.fit();
@@ -529,6 +543,13 @@ function menuItem(menu, label, key, off, why, fn) {
   if (off) { b.setAttribute('aria-disabled', 'true'); b.title = why; }
   return b;
 }
+const strumItems = (m) => {
+  const off = roll.selection.length < 2, why = 'Sélectionnez au moins deux notes.';
+  return [
+    menuItem(m, "Gratter vers l'aigu", 'S', off, why, () => roll.actions.strum('up')),
+    menuItem(m, 'Gratter vers le grave', 'Maj+S', off, why, () => roll.actions.strum('down')),
+  ];
+};
 function showRollMenu(x, y) {
   const m = $('ctxmenu'), none = !roll.selection.length, A = roll.actions, pick = 'Sélectionnez des notes.';
   m.replaceChildren(
@@ -538,10 +559,28 @@ function showRollMenu(x, y) {
     menuItem(m, 'Dupliquer', 'Ctrl+D', none, pick, A.duplicate),
     menuItem(m, 'Supprimer', 'Suppr', none, pick, A.remove),
     h('hr'),
+    menuItem(m, 'Aligner sur la grille', 'Q', none, pick, A.quantize),
+    ...strumItems(m),
+    h('hr'),
     menuItem(m, 'Annuler', 'Ctrl+Z', !hist.canUndo, 'Rien à annuler', undo),
     menuItem(m, 'Rétablir', 'Ctrl+Y', !hist.canRedo, 'Rien à rétablir', redo),
   );
   openMenu(m, x, y);
+}
+// Strum commands and the spread between two strings (also used by the strum tool).
+function showStrumMenu(btn) {
+  const m = $('strummenu');
+  const group = h('div', { role: 'group' }, h('p', { className: 'st-menu-label', textContent: 'Écart entre deux cordes' }), ...STRUM_MS.map((ms) => {
+    const on = view.strumMs === ms, b = menuItem(m, `${ms} ms`, '', false, '', () => setView({ strumMs: ms }));
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(on));
+    b.lastChild.replaceWith(on ? icon('check') : '');
+    return b;
+  }));
+  group.setAttribute('aria-label', 'Écart entre deux cordes');
+  group.firstChild.setAttribute('aria-hidden', 'true');
+  m.replaceChildren(...strumItems(m), h('hr'), group);
+  openMenuAt(m, btn);
 }
 $('importbtn').onclick = (e) => openMenuAt($('importmenu'), e.currentTarget);
 $('newbtn').onclick = (e) => openMenuAt($('newmenu'), e.currentTarget);
@@ -802,7 +841,11 @@ async function start() {
     tuning, C,
     draft: () => hist?.draft ?? EMPTY,
     run: commit,
-    grid: () => grid,
+    grid: () => view.grid,
+    snap: () => view.snap,
+    tool: () => view.tool,
+    strumBeats: () => (view.strumMs / 1000) * ((hist?.draft.bpm ?? 72) / 60),
+    setView,
     playhead: () => playhead,
     playing: () => playing,
     seek: (b) => { playhead = b; },
@@ -818,6 +861,7 @@ async function start() {
     view: renderZoom,
   });
   lanes = createLanes($('lanes'), tuning, C, reduce);
+  renderView();
   $('metro').hidden = typeof audio.click !== 'function';
   setPreview(innerWidth >= 1280);
   openDraft((store.drafts.find((d) => d.uid === store.open) ?? latest())?.uid);

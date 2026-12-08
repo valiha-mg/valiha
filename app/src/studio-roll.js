@@ -1,8 +1,8 @@
 // Studio piano roll on one canvas: one row per string in pitch order (high at the top), time in beats.
 // The roll edits the draft only through commands (o.run), so that each gesture is one undo step.
 import {
-  pitchOrder, snap, clean, songEnd, nextId, notesRange, addNotes, removeNotes, moveNotes, resizeNotes,
-  setSections, copyNotes, paste, duplicate,
+  MIN_LENGTH, TOOLS, pitchOrder, snap, clean, songEnd, nextId, notesRange, addNotes, removeNotes, moveNotes, resizeNotes,
+  setSections, copyNotes, paste, duplicate, quantize, strum,
 } from './studio-model.js';
 
 const HEAD = 88, RULER = 28, BAND = 20, TOP = RULER + BAND;
@@ -14,6 +14,9 @@ export const HINTS = {
     ? 'Touchez deux fois pour ajouter une note. Glissez pour sélectionner. Deux doigts pour défiler et zoomer.'
     : 'Double-cliquez pour ajouter une note. Glissez pour sélectionner. Maj+clic pour ajouter à la sélection.',
   note: 'Glissez pour déplacer. Clic droit pour le menu.',
+  pencil: 'Cliquez pour ajouter une note, glissez pour régler sa durée.',
+  pencilNote: 'Glissez pour déplacer. Clic droit pour supprimer.',
+  strum: 'Appuyez sur une corde et glissez vers le haut ou le bas pour gratter un accord.',
   edge: 'Glissez le bord pour changer la durée.',
   ruler: 'Cliquez pour placer la tête de lecture.',
   band: 'Glissez dans la bande pour créer un passage. Cliquez un passage pour le lire en boucle.',
@@ -24,7 +27,9 @@ export const HINTS = {
 let clipboard = []; // Shared by all drafts of the page.
 
 /* o: {
-  tuning, C (colour tokens), draft(), run(cmd) -> bool, grid(), playhead(), playing(), seek(beat),
+  tuning, C (colour tokens), draft(), run(cmd) -> bool, grid() (step in beats), snap() -> bool,
+  tool() -> 'select' | 'pencil' | 'strum', strumBeats() (strum spread in beats), setView(patch),
+  playhead(), playing(), seek(beat),
   section() -> index or -1, selectSection(k), loopRange() -> { start, end } | null, warnIds() -> Set,
   pluck(stringIndex), hint(text), menu(clientX, clientY), undo(), redo(), play(), view() (zoom changed)
 } */
@@ -52,7 +57,10 @@ export function createRoll(canvas, o) {
   const yOf = (row) => TOP + (N - 1 - row) * rowH;
   const rowAt = (y) => Math.min(N - 1, Math.max(0, N - 1 - Math.floor((y - TOP) / rowH)));
   const point = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const grid = (e) => (e?.altKey ? 0 : o.grid());
+  // Snap step of a gesture: the grid step, or 0 (free, one tick) when snap is off. Alt inverts snap.
+  const step = (e) => (o.snap() !== Boolean(e?.altKey) ? o.grid() : 0);
+  // Start of a new note: the grid step under the pointer, or the free beat.
+  const cell = (beat, g) => Math.max(0, g > 0 ? Math.floor(clean(beat / g)) * g : snap(beat, 0));
   const maxScroll = () => Math.max(0, Math.max(songEnd(o.draft()), o.playhead()) + 16 - (W - HEAD) / ppb);
   const setScroll = (b) => { scroll = Math.min(maxScroll(), Math.max(0, b)); dirty = true; };
 
@@ -82,9 +90,10 @@ export function createRoll(canvas, o) {
   }
 
   function setHint(text) { if (text !== hint) { hint = text; o.hint(text); } }
+  const idleHint = () => (o.tool() === 'select' ? HINTS.idle : HINTS[o.tool()]);
   function selectionHint() {
     const n = sel.size;
-    setHint(n ? `${n === 1 ? '1 note sélectionnée' : `${n} notes sélectionnées`}. Flèches pour déplacer, Suppr pour supprimer.` : HINTS.idle);
+    setHint(n ? `${n === 1 ? '1 note sélectionnée' : `${n} notes sélectionnées`}. Flèches pour déplacer, Suppr pour supprimer.` : idleHint());
   }
   function select(ids) { sel = new Set(ids); dirty = true; selectionHint(); }
   const selected = () => o.draft().notes.filter((n) => sel.has(n.id));
@@ -102,9 +111,9 @@ export function createRoll(canvas, o) {
   }
 
   /* ---------- Edit actions ---------- */
-  function add(string, beat) {
-    const g = o.grid(), d = o.draft(), id = nextId(d);
-    if (o.run(addNotes([{ string, beat: g > 0 ? Math.floor(clean(beat / g)) * g : beat, length: lastLength || g || 1 }]))) {
+  function add(string, beat, e) {
+    const id = nextId(o.draft());
+    if (o.run(addNotes([{ string, beat: cell(beat, step(e)), length: lastLength || o.grid() }]))) {
       select([id]);
       o.pluck(string);
       cursorRow = rank[string];
@@ -122,7 +131,7 @@ export function createRoll(canvas, o) {
     cut() { if (!sel.size) return; clipboard = copyNotes(o.draft(), [...sel]); o.run(removeNotes([...sel], `couper ${sel.size === 1 ? 'une note' : `${sel.size} notes`}`)); select([]); },
     paste() {
       if (!clipboard.length) return;
-      const id = nextId(o.draft()), at = snap(o.playhead(), o.grid());
+      const id = nextId(o.draft()), at = snap(o.playhead(), step());
       if (o.run(paste(clipboard, at))) { select(clipboard.map((_, k) => id + k)); reveal(at); }
     },
     duplicate() {
@@ -131,6 +140,8 @@ export function createRoll(canvas, o) {
       if (o.run(duplicate([...sel]))) { select(Array.from({ length: n }, (_, k) => id + k)); reveal(notesRange(o.draft(), [...sel]).start); }
     },
     remove() { if (sel.size && o.run(removeNotes([...sel]))) select([]); },
+    quantize() { if (sel.size) o.run(quantize([...sel], o.grid())); },
+    strum(direction) { if (sel.size > 1) o.run(strum([...sel], direction, o.strumBeats(), o.tuning)); },
     selectAll() { select(o.draft().notes.map((n) => n.id)); },
   };
 
@@ -151,21 +162,32 @@ export function createRoll(canvas, o) {
     drag = { x0: p.x, y0: p.y, moved: false, shift: e.shiftKey };
     if (p.y < RULER) {
       drag.kind = 'seek';
-      o.seek(Math.max(0, snap(beatAt(p.x), grid(e))));
+      o.seek(Math.max(0, snap(beatAt(p.x), step(e))));
     } else if (p.y < TOP) {
       const hit = sectionAt(p.x);
       if (hit?.edge) Object.assign(drag, { kind: 'edge', ...hit });
       else if (hit) Object.assign(drag, { kind: 'section', k: hit.k });
       else drag.kind = 'newsection';
     } else if (p.x < HEAD) {
-      const row = rowAt(p.y);
-      o.pluck(order[row]);
-      flash[order[row]] = performance.now();
-      cursorRow = row;
+      cursorRow = rowAt(p.y);
+      pluckRow(cursorRow);
       drag = null;
+    } else if (o.tool() === 'strum') {
+      // Strum tool: one note per row that the pointer crosses, the k-th one k * spread later.
+      const g = step(e), row = rowAt(p.y);
+      Object.assign(drag, { kind: 'strumdraw', beat: cell(beatAt(p.x), g), length: g || 0.5, rows: [row] });
+      pluckRow(row);
+      newNotes();
     } else {
       const hit = noteAt(p.x, p.y);
-      if (!hit) {
+      if (!hit && o.tool() === 'pencil') {
+        // Pencil tool: a new note at the pointer, the drag sets its length.
+        const string = order[rowAt(p.y)];
+        Object.assign(drag, { kind: 'draw', beat: cell(beatAt(p.x), step(e)), length: lastLength || o.grid(), rows: [rank[string]] });
+        o.pluck(string);
+        cursorRow = rank[string];
+        newNotes();
+      } else if (!hit) {
         Object.assign(drag, { kind: 'marquee', base: e.shiftKey ? new Set(sel) : new Set() });
       } else if (e.shiftKey) {
         const next = new Set(sel);
@@ -183,6 +205,16 @@ export function createRoll(canvas, o) {
     dirty = true;
   });
 
+  function pluckRow(row) { o.pluck(order[row]); flash[order[row]] = performance.now(); }
+
+  // Preview and command of the notes that the pencil or the strum tool creates.
+  function newNotes() {
+    const spread = drag.kind === 'strumdraw' ? o.strumBeats() : 0;
+    const notes = drag.rows.map((r, k) => ({ string: order[r], beat: snap(drag.beat + k * spread, 0), length: drag.length }));
+    drag.cmd = addNotes(notes, notes.length > 1 ? `gratter ${notes.length} notes` : undefined);
+    drag.preview = drag.cmd.apply(o.draft());
+  }
+
   canvas.addEventListener('pointermove', (e) => {
     const p = point(e);
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
@@ -198,7 +230,7 @@ export function createRoll(canvas, o) {
     if (!drag.moved && Math.hypot(p.x - drag.x0, p.y - drag.y0) < DRAG) return;
     drag.moved = true;
     dirty = true;
-    const d = o.draft(), g = grid(e);
+    const d = o.draft(), g = step(e);
     if (drag.kind === 'seek') {
       o.seek(Math.max(0, snap(beatAt(p.x), g)));
     } else if (drag.kind === 'move') {
@@ -207,8 +239,16 @@ export function createRoll(canvas, o) {
       drag.preview = drag.cmd.apply(d);
       const s = drag.preview.notes.find((n) => n.id === a.id).string;
       if (s !== drag.string) { drag.string = s; o.pluck(s); }
+    } else if (drag.kind === 'draw') {
+      drag.length = lastLength = clean(Math.max(drag.beat + (g || MIN_LENGTH), snap(beatAt(p.x), g)) - drag.beat);
+      newNotes();
+    } else if (drag.kind === 'strumdraw') {
+      // Adds each row between the last row and the pointer row, so that a fast drag skips no string.
+      const row = rowAt(p.y), dir = Math.sign(row - drag.rows.at(-1));
+      for (let r = drag.rows.at(-1) + dir; dir && r !== row + dir; r += dir) if (!drag.rows.includes(r)) { drag.rows.push(r); pluckRow(r); }
+      newNotes();
     } else if (drag.kind === 'resize') {
-      const a = drag.anchor, end = Math.max(a.beat + (g || 1 / 16), snap(beatAt(p.x), g));
+      const a = drag.anchor, end = Math.max(a.beat + (g || MIN_LENGTH), snap(beatAt(p.x), g));
       drag.cmd = resizeNotes(drag.ids, end - a.beat - a.length);
       drag.preview = drag.cmd.apply(d);
       lastLength = drag.preview.notes.find((n) => n.id === a.id).length;
@@ -255,9 +295,11 @@ export function createRoll(canvas, o) {
       return setHint(hit?.edge ? HINTS.secedge : HINTS.band);
     }
     if (p.x < HEAD) { canvas.style.cursor = 'pointer'; return setHint(HINTS.head); }
+    const tool = o.tool();
+    if (tool === 'strum') { canvas.style.cursor = 'ns-resize'; return setHint(HINTS.strum); }
     const hit = noteAt(p.x, p.y);
-    canvas.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'grab') : 'default';
-    if (hit) setHint(hit.edge ? HINTS.edge : HINTS.note);
+    canvas.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'grab') : tool === 'pencil' ? 'crosshair' : 'default';
+    if (hit) setHint(hit.edge ? HINTS.edge : tool === 'pencil' ? HINTS.pencilNote : HINTS.note);
     else selectionHint();
   }
 
@@ -269,12 +311,17 @@ export function createRoll(canvas, o) {
     drag = null;
     dirty = true;
     if (e.type === 'pointercancel') return;
+    if (g.kind === 'draw' || g.kind === 'strumdraw') {
+      const id = nextId(o.draft());
+      if (o.run(g.cmd)) select(g.rows.map((_, k) => id + k));
+      return;
+    }
     if (!g.moved) {
       if (g.kind === 'marquee') {
         const now = performance.now(), p = point(e);
         if (now - lastClick.t < DOUBLE && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) < 8) {
           lastClick.t = 0;
-          add(order[rowAt(p.y)], Math.max(0, beatAt(p.x)));
+          add(order[rowAt(p.y)], beatAt(p.x), e);
         } else {
           lastClick = { t: now, x: p.x, y: p.y };
           if (!g.shift) select([]);
@@ -293,11 +340,12 @@ export function createRoll(canvas, o) {
   }
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('pointerleave', () => { if (!drag) setHint(sel.size ? hint : HINTS.idle); });
+  canvas.addEventListener('pointerleave', () => { if (!drag) setHint(sel.size ? hint : idleHint()); });
 
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const p = point(e), hit = p.y >= TOP && p.x >= HEAD ? noteAt(p.x, p.y) : null;
+    if (hit && o.tool() === 'pencil') { o.run(removeNotes([hit.note.id])); return; }
     if (hit && !sel.has(hit.note.id)) select([hit.note.id]);
     o.menu(e.clientX, e.clientY);
   });
@@ -312,6 +360,7 @@ export function createRoll(canvas, o) {
   /* ---------- Keyboard (roll focused) ---------- */
   canvas.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey, key = e.key.length === 1 ? e.key.toLowerCase() : e.key, g = o.grid();
+    const digit = Number(/^(?:Digit|Numpad)([1-3])$/.exec(e.code)?.[1]); // Key code, so that AZERTY needs no Shift.
     if (mod && key === 'z') { if (e.shiftKey) o.redo(); else o.undo(); }
     else if (mod && key === 'y') o.redo();
     else if (mod && key === 'a') actions.selectAll();
@@ -321,6 +370,10 @@ export function createRoll(canvas, o) {
     else if (mod && key === 'd') actions.duplicate();
     else if (mod) return;
     else if (key === 'Delete' || key === 'Backspace') actions.remove();
+    else if (digit) o.setView({ tool: TOOLS[digit - 1] });
+    else if (key === 'g') o.setView({ snap: !o.snap() });
+    else if (key === 'q') actions.quantize();
+    else if (key === 's') actions.strum(e.shiftKey ? 'down' : 'up');
     else if (key === 'Escape') { if (!sel.size) return; select([]); }
     else if (key === ' ') o.play();
     else if (key === 'Home') { o.seek(0); setScroll(0); }
@@ -333,7 +386,7 @@ export function createRoll(canvas, o) {
     } else if (key === 'ArrowUp' || key === 'ArrowDown') {
       const dir = key === 'ArrowUp' ? 1 : -1;
       if (sel.size) moveBy(0, dir);
-      else { cursorRow = Math.min(N - 1, Math.max(0, cursorRow + dir)); o.pluck(order[cursorRow]); flash[order[cursorRow]] = performance.now(); }
+      else { cursorRow = Math.min(N - 1, Math.max(0, cursorRow + dir)); pluckRow(cursorRow); }
     } else return;
     e.preventDefault();
     e.stopPropagation();
@@ -374,7 +427,7 @@ export function createRoll(canvas, o) {
     ctx.beginPath(); ctx.rect(HEAD, 0, W - HEAD, H); ctx.clip();
     if (g < 1 && g * ppb >= 12) {
       ctx.fillStyle = C.line; ctx.globalAlpha = 0.4;
-      for (let b = Math.ceil(scroll / g) * g; b <= b1; b = clean(b + g)) if (!Number.isInteger(b)) ctx.fillRect(Math.round(xOf(b)), TOP, 1, H - TOP);
+      for (let k = Math.ceil(scroll / g); k * g <= b1; k++) if (!Number.isInteger(clean(k * g))) ctx.fillRect(Math.round(xOf(k * g)), TOP, 1, H - TOP);
       ctx.globalAlpha = 1;
     }
     for (let b = b0; b <= b1; b++) {
@@ -460,6 +513,7 @@ export function createRoll(canvas, o) {
     get selection() { return [...sel]; },
     get hasClip() { return clipboard.length > 0; },
     select(ids) { select(ids); },
+    refreshHint() { if (!drag) selectionHint(); },
     zoom(f) { zoomAt(f); },
     canZoom(f) { return f > 1 ? ppb < ZOOM.max : ppb > ZOOM.min; },
     fit() {

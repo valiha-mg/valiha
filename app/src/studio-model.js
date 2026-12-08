@@ -9,6 +9,11 @@ export const ID_MAX = 40;
 export const INSTRUCTION_MAX = 160;
 export const BPM_MIN = 30;
 export const BPM_MAX = 240;
+export const TICK = 1 / 480; // Beat resolution of song.mid. Free placement rounds to it.
+export const GRIDS = [1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 3, 1 / 6, 1 / 12];
+export const TOOLS = ['select', 'pencil', 'strum'];
+export const STRUM_MS = [20, 40, 60, 90];
+export const STRUM_GAP = 0.25; // Notes that start less than this many beats after the first note of a group are one chord.
 
 // Removes float noise (0.1 + 0.2), so that beats compare and export cleanly.
 export const clean = (x) => Math.round(x * 1e6) / 1e6;
@@ -124,18 +129,53 @@ export function moveNotes(ids, dBeat, dRow, tuning) {
   });
 }
 
+// Applies fn(note) -> { beat, length } to the notes in set. Returns the same draft when no note changes.
+function editNotes(d, set, fn) {
+  let changed = false;
+  const notes = d.notes.map((n) => {
+    if (!set.has(n.id)) return n;
+    const v = { ...n, ...fn(n) };
+    if (v.beat === n.beat && v.length === n.length) return n;
+    changed = true;
+    return v;
+  });
+  return changed ? withNotes(d, notes) : d;
+}
+
 export function resizeNotes(ids, dLength) {
   const set = new Set(ids);
-  return cmd(`changer la durée ${set.size === 1 ? "d'une note" : `de ${set.size} notes`}`, (d) => {
-    let changed = false;
-    const notes = d.notes.map((n) => {
-      if (!set.has(n.id)) return n;
-      const length = clean(Math.max(MIN_LENGTH, n.length + dLength));
-      if (length === n.length) return n;
-      changed = true;
-      return { ...n, length };
-    });
-    return changed ? withNotes(d, notes) : d;
+  return cmd(`changer la durée ${set.size === 1 ? "d'une note" : `de ${set.size} notes`}`,
+    (d) => editNotes(d, set, (n) => ({ length: clean(Math.max(MIN_LENGTH, n.length + dLength)) })));
+}
+
+// Start and length go to the nearest grid step. The length keeps one grid step at least.
+export function quantize(ids, grid) {
+  const set = new Set(ids);
+  return cmd(`aligner ${many(set.size)}`,
+    (d) => editNotes(d, set, (n) => ({ beat: snap(n.beat, grid), length: Math.max(clean(grid), snap(n.length, grid)) })));
+}
+
+// Strum: in each group of 2 notes or more (see STRUM_GAP), the k-th note in pitch order starts k * spread
+// beats after the group start (its first note). direction 'up' starts on the lowest string, 'down' on the highest.
+// The end of each note does not move; a note keeps MIN_LENGTH at least.
+export function strum(ids, direction, spread, tuning) {
+  const set = new Set(ids);
+  return cmd(`gratter ${many(set.size)}`, (d) => {
+    const { rank } = pitchOrder(tuning), side = direction === 'down' ? -1 : 1, next = new Map();
+    const groups = [];
+    for (const n of d.notes.filter((x) => set.has(x.id)).sort((a, b) => a.beat - b.beat)) {
+      const g = groups.at(-1);
+      if (g && n.beat - g[0].beat < STRUM_GAP) g.push(n); else groups.push([n]);
+    }
+    for (const g of groups) {
+      if (g.length < 2) continue;
+      const start = g[0].beat;
+      g.sort((a, b) => side * (rank[a.string] - rank[b.string])).forEach((n, k) => {
+        const end = n.beat + n.length, beat = snap(Math.min(start + k * spread, end - MIN_LENGTH), 0);
+        next.set(n.id, { beat, length: clean(Math.max(MIN_LENGTH, end - beat)) });
+      });
+    }
+    return editNotes(d, new Set(next.keys()), (n) => next.get(n.id));
   });
 }
 
@@ -162,7 +202,11 @@ export function setSections(list) {
   });
 }
 
-export const snap = (beat, grid) => clean(grid > 0 ? Math.round(beat / grid) * grid : beat);
+// Grid 0 means free placement: the beat rounds to one tick.
+export const snap = (beat, grid) => {
+  const g = grid > 0 ? grid : TICK;
+  return clean(Math.round(beat / g) * g);
+};
 
 // Clipboard: the notes with beats relative to the first note.
 export function copyNotes(d, ids) {
@@ -267,17 +311,27 @@ export function draftToLesson(d, tuning) {
 
 /* ---------- Storage ---------- */
 
-// { drafts: [draft], open: uid | null }. Never throws: no storage gives an empty store.
+// Roll options of the page: tool, grid step, snap to grid, strum spread in ms. Invalid values give the default.
+export function readView(v) {
+  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40 };
+  if (TOOLS.includes(v?.tool)) view.tool = v.tool;
+  if (GRIDS.includes(v?.grid)) view.grid = v.grid;
+  if (typeof v?.snap === 'boolean') view.snap = v.snap;
+  if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;
+  return view;
+}
+
+// { drafts: [draft], open: uid | null, view }. Never throws: no storage gives an empty store.
 export function loadStore(storage) {
   try {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
     if (v && Array.isArray(v.drafts)) {
       const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
         .map((d) => ({ ...newDraft(0), ...d }));
-      return { drafts, open: typeof v.open === 'string' ? v.open : null };
+      return { drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view) };
     }
   } catch { /* No storage or bad JSON: start empty. */ }
-  return { drafts: [], open: null };
+  return { drafts: [], open: null, view: readView() };
 }
 
 // Returns false when the storage refuses the write (full, blocked).

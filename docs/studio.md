@@ -61,9 +61,29 @@ undo restores the previous state exactly. One gesture is one command.
 | `removeNotes(ids)` | supprimer ... (`couper ...` for cut) |
 | `moveNotes(ids, dBeat, dRow, tuning)` | déplacer ... The block stays in the rows and at beat 0 or later. |
 | `resizeNotes(ids, dLength)` | changer la durée ... |
+| `quantize(ids, grid)` | aligner ... The start goes to the nearest grid step. The length goes to the nearest grid step, one step at least. |
+| `strum(ids, direction, spreadBeats, tuning)` | gratter ... See "Strum". |
 | `setMeta(key, value)` | modifier le titre, l'identifiant, ... |
 | `setSections(list)` | modifier les passages (sorted by start) |
 | `paste(clip, atBeat)`, `duplicate(ids)` | coller ..., dupliquer ... |
+
+`snap(beat, grid)` rounds to the nearest grid step. Grid 0 (snap off) rounds
+to one tick (`TICK`, 1/480 beat, the resolution of `song.mid`), so that free
+placement gives no float noise.
+
+### Strum
+
+`strum` sorts the chosen notes by start. A note joins the current group when
+it starts less than 0.25 beat (`STRUM_GAP`) after the first note of the
+group. In each group of 2 notes or more, the notes go in pitch order
+(`pitchOrder`): from the lowest string for `'up'` ("vers l'aigu"), from the
+highest string for `'down'` ("vers le grave"). The k-th note starts at
+group start + k × `spreadBeats`, rounded to one tick. The group start is the
+smallest start, so a strum on a strummed group gives a clean strum again. The
+end of each note does not move: the length gets shorter, 1/16 beat at least
+(the start moves back when necessary). A single note does not change. The UI
+converts the spread from ms with the bpm of the draft:
+`ms / 1000 * bpm / 60`.
 
 `validate(draft, tuning)` returns `{ errors, warnings }`. Errors block the
 export: empty title, bad id (`^[a-z0-9]+(-[a-z0-9]+)*$`, 40 characters),
@@ -80,7 +100,7 @@ two notes that overlap on one string. Each warning has `ids` and `beat`.
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null }`. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs } }`. `view` keeps the roll options: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | Read only: theme and hand palette of the learner app. |
 
@@ -124,14 +144,47 @@ Ruler (bar numbers, playhead), section band (drag to create, drag edges, click
 to loop), grid lines, notes in hand colour, selected outline in `--fg`,
 warning outline dashed in `--bamboo`.
 
-Pointer: click selects and plucks, Shift+click toggles, drag moves (4 px
-threshold, grid snap, Alt for no snap), right 6 px resizes, drag on empty
-space selects by rectangle, double click or double tap adds a note, right
-click opens the menu, Ctrl+wheel zooms, wheel scrolls, two fingers scroll and
-zoom. Keys (roll focused): Enter adds a note at the playhead, arrows move by
-one grid step or one string (playhead and keyboard row when nothing is
-selected), Shift+arrows change the length, Delete, Ctrl+A, C, X, V, D, Z, Y,
-Ctrl+Shift+Z, Escape, Space, Home.
+Grid ("Grille"): 1, 1/2, 1/4, 1/8 or 1/16 beat, and the triplets
+("Triolets") 1/3, 1/6 or 1/12 beat. The grid lines show each step that is
+12 px apart or more. Snap ("Aimanter à la grille", magnet button, key G): on
+by default. When snap is off, move, resize, create and playhead go to the
+pointer, rounded to one tick. Alt during a drag inverts the snap state. The
+minimum note length stays 1/16 beat.
+
+Tools (button group, keys 1, 2, 3; ruler, section band and header column
+work the same with each tool):
+
+- "Sélection": click selects and plucks, Shift+click toggles, drag moves
+  (4 px threshold), right 6 px resizes, drag on empty space selects by
+  rectangle, double click or double tap adds a note, right click opens the
+  menu. Cursor: default, `grab` on a note.
+- "Crayon": a click on empty space adds a note at the grid step under the
+  pointer (or at the pointer when snap is off), with the last length used
+  (else one grid step). A horizontal drag sets its length. A click on a note
+  selects and plucks it; drag moves or resizes as with "Sélection". Right
+  click on a note removes it. Cursor: `crosshair`.
+- "Grattage": press on a row, then drag up or down across the rows. Each
+  row crossed gets one note, in the order of the gesture (rows skipped by a
+  fast drag are added), the k-th one k × strum spread later. Length: one
+  grid step (1/2 beat when snap is off). Start: the grid step under the
+  first press (the pointer when snap is off). Each string sounds when the
+  pointer crosses it. The roll shows a preview; the release adds the notes
+  as one command ("gratter n notes"). Cursor: `ns-resize`.
+
+A gesture is one command. The strum button ("Gratter : sens et écart")
+opens a menu: "Gratter vers l'aigu", "Gratter vers le grave" (active with 2
+notes or more selected) and the spread between two strings: 20, 40, 60 or
+90 ms (default 40). The roll menu also has "Aligner sur la grille" and the
+two strum commands. Below 900 px of toolbar width, the clock and the
+"Grille" label hide; below 720 px, the toolbar buttons are 28 px.
+
+Ctrl+wheel zooms, wheel scrolls, two fingers scroll and zoom. Keys (roll
+focused): Enter adds a note at the playhead, arrows move by one grid step or
+one string (playhead and keyboard row when nothing is selected), Shift+arrows
+change the length, Delete, Ctrl+A, C, X, V, D, Z, Y, Ctrl+Shift+Z, Escape,
+Space, Home, 1, 2, 3 (tool, by key position, so AZERTY needs no Shift), G
+(snap), Q (align the selection to the grid), S (strum up), Shift+S (strum
+down). The keyboard help ("Raccourcis du studio") lists them.
 
 ## Layout
 

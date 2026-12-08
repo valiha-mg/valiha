@@ -45,6 +45,12 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="i-strum" viewBox="0 0 24 24"><path d="M3 19h7"/><path d="M8.5 12h7"/><path d="M14 5h7"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></symbol>
+  <symbol id="i-magnet" viewBox="0 0 24 24"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
 </svg>
 
 <div class="st-app nodraft" id="app">
@@ -93,14 +99,28 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <button class="ibtn" id="undo" type="button" aria-label="Annuler" title="Annuler"><svg class="i"><use href="#i-undo"/></svg></button>
       <button class="ibtn" id="redo" type="button" aria-label="Rétablir" title="Rétablir"><svg class="i"><use href="#i-redo"/></svg></button>
       <span class="st-sep"></span>
-      <label class="st-field-inline">Grille
-        <select id="grid">
+      <div class="st-group" role="group" aria-label="Outil">
+        <button class="ibtn" type="button" data-tool="select" aria-pressed="true" aria-keyshortcuts="1" aria-label="Sélection" title="Sélection"><svg class="i"><use href="#i-pointer"/></svg></button>
+        <button class="ibtn" type="button" data-tool="pencil" aria-pressed="false" aria-keyshortcuts="2" aria-label="Crayon" title="Crayon"><svg class="i"><use href="#i-pencil"/></svg></button>
+        <button class="ibtn" type="button" data-tool="strum" aria-pressed="false" aria-keyshortcuts="3" aria-label="Grattage" title="Grattage"><svg class="i"><use href="#i-strum"/></svg></button>
+      </div>
+      <button class="ibtn" id="strumbtn" type="button" aria-haspopup="menu" aria-label="Gratter : sens et écart" title="Gratter : sens et écart"><svg class="i"><use href="#i-updown"/></svg></button>
+      <span class="st-sep"></span>
+      <label class="st-field-inline"><span class="st-gridlabel">Grille</span>
+        <select id="grid" aria-label="Grille" title="Grille">
           <option value="1">1 temps</option>
           <option value="0.5" selected>1/2 temps</option>
           <option value="0.25">1/4 de temps</option>
           <option value="0.125">1/8 de temps</option>
+          <option value="0.0625">1/16 de temps</option>
+          <optgroup label="Triolets">
+            <option value="0.3333333333333333">1/3 de temps</option>
+            <option value="0.16666666666666666">1/6 de temps</option>
+            <option value="0.08333333333333333">1/12 de temps</option>
+          </optgroup>
         </select>
       </label>
+      <button class="ibtn" id="snap" type="button" aria-pressed="true" aria-keyshortcuts="G" aria-label="Aimanter à la grille" title="Aimanter à la grille"><svg class="i"><use href="#i-magnet"/></svg></button>
       <span class="st-sep"></span>
       <button class="ibtn" id="zoomout" type="button" aria-label="Zoom arrière" title="Zoom arrière"><svg class="i"><use href="#i-zoomout"/></svg></button>
       <button class="ibtn" id="zoomin" type="button" aria-label="Zoom avant" title="Zoom avant"><svg class="i"><use href="#i-zoomin"/></svg></button>
@@ -175,6 +195,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <button type="button" role="menuitem" id="m-newmidi">Importer un fichier MIDI</button>
 </div>
 <div id="ctxmenu" class="st-menu" role="menu" popover></div>
+<div id="strummenu" class="st-menu" role="menu" aria-label="Gratter" popover></div>
 
 <div id="keyhelp" class="popover st-keyhelp" popover>
   <h2>Raccourcis du studio</h2>
@@ -189,6 +210,10 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <dt><kbd>Suppr</kbd></dt><dd>Supprimer</dd>
       <dt><kbd>Ctrl</kbd>+<kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd></dt><dd>Couper, copier, coller</dd>
       <dt><kbd>Ctrl</kbd>+<kbd>D</kbd></dt><dd>Dupliquer</dd>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Outil Sélection, Crayon, Grattage</dd>
+      <dt><kbd>Q</kbd></dt><dd>Aligner sur la grille</dd>
+      <dt><kbd>S</kbd></dt><dd>Gratter vers l'aigu</dd>
+      <dt><kbd>Maj</kbd>+<kbd>S</kbd></dt><dd>Gratter vers le grave</dd>
     </dl>
     <dl>
       <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Annuler</dd>
@@ -196,7 +221,8 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Déplacer d'un pas de grille</dd>
       <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Changer de corde</dd>
       <dt><kbd>Maj</kbd>+<kbd>←</kbd> <kbd>→</kbd></dt><dd>Changer la durée</dd>
-      <dt><kbd>Alt</kbd> en glissant</dt><dd>Sans grille</dd>
+      <dt><kbd>G</kbd></dt><dd>Aimanter à la grille ou non</dd>
+      <dt><kbd>Alt</kbd> en glissant</dt><dd>Inverser l'aimantation</dd>
       <dt><kbd>Espace</kbd></dt><dd>Écouter ou arrêter</dd>
       <dt><kbd>Début</kbd></dt><dd>Tête de lecture au début</dd>
       <dt><kbd>Ctrl</kbd>+molette</dt><dd>Zoom</dd>
