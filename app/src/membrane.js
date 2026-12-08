@@ -16,14 +16,19 @@ const TOKEN = { do: 'do', sol: 'sol', ré: 're', la: 'la', mi: 'mi', si: 'si', f
 // The colour of a note name of SOLFEGE (tuning.js). A sharp takes the colour of its letter name.
 export const noteColor = (name) => `var(--note-${TOKEN[name.replace('♯', '')]})`;
 
-// Half width of a bump in degrees: the bump is 0 from this distance. Half height at 0.75 string spacing:
-// a clear bump, which still merges with the bump of a neighbour string.
-export const reach = (n) => 1.5 * 360 / n;
-// Bump profile at d degrees from the string (any sign, any turn), for a valiha of n strings: 1 at the string, 0 from reach(n).
+// Half width of a bump in degrees: the bump is 0 from this distance, and it still merges with the bump of a
+// neighbour string.
+export const reach = (n) => 1.6 * 360 / n;
+// Bump profile at d degrees from the string (any sign, any turn), for a valiha of n strings: 1 at the string,
+// 0 from reach(n). A pointed tip: (1 - x)^2.2, a spike more than a dome.
 export function bell(d, n) {
   const w = reach(n), x = Math.abs(((d % 360) + 540) % 360 - 180);
-  return x >= w ? 0 : Math.cos((Math.PI / 2) * (x / w)) ** 2;
+  return x >= w ? 0 : (1 - x / w) ** 2.2;
 }
+
+// Height of a bump for a strength s (0 to 1, linear). A log scale, and any heard string rises at least 0.35:
+// a low-cost microphone gives strengths of 0.03 to 0.6 (hear.js), which a linear scale shows as almost flat.
+export const lift = (s) => (s > 0 ? 0.35 + 0.65 * Math.min(1, Math.max(0, 1 + Math.log10(s) / 2)) : 0);
 
 // Attack: up in ATTACK seconds to 1.1 (elastic overshoot), then back to 1.
 export const attack = (t) => (t < ATTACK ? 1.1 * (1 - (1 - Math.max(0, t) / ATTACK) ** 3) : 1 + 0.1 * Math.exp(-(t - ATTACK) / 0.06));
@@ -60,8 +65,11 @@ export function createMembrane(svg, tuning) {
 
   const levelOf = (b, t) => (b.follow ? b.level : Math.exp(-(t - b.t0) / TAU));
   const heightOf = (b, t) => b.from + (b.s * levelOf(b, t) - b.from) * attack(t - b.t0);
-  // Subtle ripple of a sounding bump: 6 to 9 Hz, with a small wave along the lobe.
-  const wobble = (i, b, t, d) => 1 + 0.04 * Math.sin(2 * Math.PI * ((6 + (i * 0.37 % 1) * 3) * (t - b.t0) + d / w));
+  // Vibration of a sounding bump, 6 to 9 Hz, stronger while the string is loud: the height ripples (12 %, with a
+  // small wave along the lobe) and the tip sways sideways (up to 0.15 string spacing).
+  const hz = (i) => 6 + (i * 0.37 % 1) * 3;
+  const wobble = (i, b, t, d) => 1 + 0.12 * levelOf(b, t) * Math.sin(2 * Math.PI * (hz(i) * (t - b.t0) + d / w));
+  const sway = (i, b, t) => 0.15 * (360 / n) * levelOf(b, t) * Math.sin(2 * Math.PI * hz(i) * 0.5 * (t - b.t0));
 
   function frame(ts) {
     const t = ts / 1000, dt = Math.min(0.05, t - last);
@@ -78,13 +86,13 @@ export function createMembrane(svg, tuning) {
         paths.delete(i);
       } else live.push([i, b, heightOf(b, t), tuning.strings[i].angle]);
     }
-    const r = (a) => REST + RISE * live.reduce((sum, [i, b, h, sa]) => sum + h * bell(a - sa, n) * wobble(i, b, t, a - sa), 0);
+    const r = (a) => REST + RISE * live.reduce((sum, [i, b, h, sa]) => sum + h * bell(a - sa - sway(i, b, t), n) * wobble(i, b, t, a - sa), 0);
     base.setAttribute('d', `M${Array.from({ length: BASE_POINTS }, (_, k) => pt(r((360 * k) / BASE_POINTS), (360 * k) / BASE_POINTS)).join('L')}Z`);
     for (const [i, b, h, sa] of live) {
       const out = [], back = [];
       for (let k = 0; k <= LOBE_POINTS; k++) {
         const d = -w + (2 * w * k) / LOBE_POINTS;
-        out.push(pt(REST + RISE * h * bell(d, n) * wobble(i, b, t, d), sa + d));
+        out.push(pt(REST + RISE * h * bell(d - sway(i, b, t), n) * wobble(i, b, t, d), sa + d));
         back.unshift(pt(REST, sa + d));
       }
       paths.get(i).setAttribute('d', `M${out.join('L')}L${back.join('L')}Z`);
@@ -105,7 +113,7 @@ export function createMembrane(svg, tuning) {
         g.append(p);
         paths.set(i, p);
       }
-      bumps.set(i, { s: strength, t0: t, from: old ? heightOf(old, t) : 0, follow, level: 1, target: 1, ref: 0, at: t });
+      bumps.set(i, { s: lift(strength), t0: t, from: old ? heightOf(old, t) : 0, follow, level: 1, target: 1, ref: 0, at: t });
       if (!raf) { last = t; raf = requestAnimationFrame(frame); }
     },
     // One block of the microphone, after its gain. The height of a heard string is its amplitude now

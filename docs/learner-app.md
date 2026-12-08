@@ -697,8 +697,11 @@ while the sound dies.
   `--note-sol`, `--note-re`, `--note-la`, `--note-mi`, `--note-si`,
   `--note-fa` in each theme block of `style.css`.
 - `bell(d, n)` (pure): bump profile at `d` degrees from the string, for `n`
-  strings. `cos²`, 1 at the string, half height at 0.75 string spacing, 0
-  from `reach(n) = 1.5 * 360 / n` degrees. Neighbour bumps merge.
+  strings. `(1 - x)^2.2` (a pointed tip), 1 at the string, 0 from
+  `reach(n) = 1.6 * 360 / n` degrees. Neighbour bumps merge.
+- `lift(s)` (pure): height of a bump for a strength `s` (0 to 1). Log
+  scale, at least 0.35 for any string: a low-cost microphone gives
+  strengths of 0.03 to 0.6, which a linear scale shows as almost flat.
 - `attack(t)`, `tapLevel(t)` (pure): the attack rises to 1.1 in 40 ms, then
   settles to 1 (elastic overshoot). A tap then falls as `exp(-t / 0.45)`:
   under 5 % after 1.5 s, close to the sound of the app.
@@ -711,8 +714,9 @@ while the sound dies.
   strength 1 rises 44. A thin base line (`--tube-deep`, opacity 0.4) is
   the rest circle plus all bumps. Each sounding string adds a lobe
   between the rest circle and its bump, fill at opacity 0.45. The lobes of
-  a chord blend. A sounding bump ripples a little (4 %, 6 to 9 Hz, with a
-  small wave along the lobe). The `requestAnimationFrame` loop runs only
+  a chord blend. A sounding bump vibrates at 6 to 9 Hz while it is loud:
+  its height ripples (12 %, with a small wave along the lobe) and its tip
+  sways sideways (up to 0.15 string spacing). The `requestAnimationFrame` loop runs only
   while a bump is up. Returns:
   - `pluck(i, strength, follow = false)`: string `i` sounds, strength 0
     to 1. A new pluck of a sounding string starts from its current height.
