@@ -524,8 +524,11 @@ h.reset()
   HOLD, hop grid). `time` stays the attack.
 - `expect(strings)`: these strings need less level (EXPECTED instead of
   UNEXPECTED), less evidence over a lower string (SMOOTH_EXPECTED) and
-  their peaks can be farther from the pitch (TOLERANCE_EXPECTED): a real
-  string is sharp at the attack, then drifts.
+  their peaks can be farther from the pitch (TOLERANCE_EXPECTED, but at
+  most NEIGHBOUR times the interval to the nearest other string: else ré 4
+  + fa 4 is taken for mi 4): a real string is sharp at the attack, then
+  drifts. In a chord, an expected string needs only RELATIVE_EXPECTED of
+  the largest salience: one string is often much softer.
 - Free play (no string expected): a string is also reported under
   UNEXPECTED when its salience is CLEAR times the noise floor. This is the
   normalization for a low-cost microphone: the noise floor, not a fixed
@@ -544,21 +547,26 @@ h.reset()
   to m + 2 (twelfth guard: one very strong harmonic 3 of mi 4 is not a si 5);
   a string found at two onsets less than 60 ms apart is kept once.
 - Main constants (each one is commented in the file): `TOLERANCE` 30 cents,
-  `TOLERANCE_EXPECTED` 60 cents, `CLEAR` 300,
+  `TOLERANCE_EXPECTED` 60 cents, `NEIGHBOUR` 0.45 (45 cents next to a
+  semitone), `RELATIVE_EXPECTED` 0.2, `CLEAR` 300,
   `FLUX_MARGIN` 0.15, `MIN_GAP` 0.04 s, `HOLD` 0.06 s, `RISE` 0.017 s,
   `SPREAD` 0.2, `SMOOTH` 3, `SMOOTH_EXPECTED` 0.3, `RELATIVE` 0.35,
   `EXPECTED` 0.002 (-54 dB), `UNEXPECTED` 0.02 (-34 dB), `NOISE` 20,
   `LOUD` 0.1 (-20 dB).
 - Real recording (`test/fixtures/valiha-scale-lowcost-mic.wav`, strings 1
   to 16 through a low-cost microphone, plucks at -45 to -25 dB, noise at
-  -45 dB): wait mode 16 of 16 with the app tuning from 25 cents flat to 40
-  cents sharp, free play 16 of 16 with no string too many.
+  -45 dB): wait mode 16 of 16 with the app tuning from 20 cents flat to 20
+  cents sharp, free play 16 of 16 with no string too many. Chords mixed
+  from its plucks (strings i - 1 and i + 1): both strings in 12 of 14 when
+  expected; string i expected is never reported.
 - Limits (tests of lots E1 and G, three synthetic sounds only):
   - A chord of an octave or a twelfth that is not expected (sol 3 + sol 4,
     mi 4 + si 5) loses the high string (octave 0/80, twelfth 0/90).
     Expected, it is found (octave 72/80, twelfth 90/90).
   - Free play with the app tuning 25 cents or more from the valiha gives
     wrong strings: tune the app first (screen "Accorder").
+  - A chord that is not expected (free play) loses its softer string in
+    half of the real chords: a chord lesson must expect its chords.
   - `reset()` does not remove an attack that comes after the call: the app
     also ignores the strings heard just after its own sounds.
   - Not yet checked on a real valiha (inharmonicity, tube resonance, finger

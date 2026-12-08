@@ -87,6 +87,10 @@ Low-cost microphone (recording of Donovan, 2026-12-08): plucks at -45 to
 up to 30 cents from the standard tuning. Done: expected strings accept 60
 cents, free play uses a threshold over the noise floor, 80 Hz high-pass
 before the tuner and the engine. The recording is a test of `hear.js`.
+Chords (Donovan, 2026-12-08: two strings around a string gave that
+string): the tolerance of an expected string stops before the next string,
+a soft string of an expected chord counts. Chords mixed from the
+recording are tests.
 
 Bugs found, not fixed (outside the scope of the feedback):
 

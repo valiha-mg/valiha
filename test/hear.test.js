@@ -206,8 +206,10 @@ const REAL = (() => {
   return { sr, x, times: [0.56, 1.22, 1.85, 2.37, 2.94, 3.48, 4.0, 4.53, 5.06, 5.61, 6.39, 6.86, 7.4, 7.87, 8.27, 8.69] };
 })();
 
-test('real recording, wait mode: 16 of 16 in order, with the app tuning 25 cents flat to 40 cents sharp', () => {
-  for (const cents of [-25, 0, 25, 40]) {
+// Over 20 cents, a string of this valiha can be nearer to the next string of the app (mi 4 is 28 cents sharp,
+// fa 4 is 20 cents flat): the screen Accorder must tune the app first.
+test('real recording, wait mode: 16 of 16 in order, with the app tuning 20 cents flat to 20 cents sharp', () => {
+  for (const cents of [-20, 0, 20]) {
     const h = createHearing({ sampleRate: REAL.sr, pitches: STD.map((p) => p + cents / 100) });
     let next = 0;
     const wrong = [];
@@ -226,4 +228,35 @@ test('real recording, wait mode: 16 of 16 in order, with the app tuning 25 cents
 test('real recording, free play (nothing expected): 16 of 16 strings, nothing more', () => {
   const e = hear(REAL.sr, REAL.x);
   assert.ok(same(e, REAL.times.map((time, string) => ({ string, time }))), show(e));
+});
+
+// A chord of strings a and b from the real recording: each pluck with the 0.3 s before it (the previous string
+// still rings), added at 0.8 s over the quiet start of the recording. Returns the events near 0.8 s.
+function realChord(a, b, expect) {
+  const { sr, x } = REAL, at = Math.round(0.5 * sr), length = Math.round(1.05 * sr);
+  const signal = new Float32Array(at + length);
+  signal.set(x.subarray(0, Math.round(0.4 * sr)));
+  for (const s of [a, b]) {
+    const from = Math.round((REAL.times[s] - 0.3) * sr);
+    for (let j = 0; j < length; j++) signal[at + j] += x[from + j];
+  }
+  return hear(sr, signal, { expect }).filter((e) => Math.abs(e.time - 0.8) < 0.02);
+}
+
+test('real chords of strings i - 1 and i + 1, expected: both strings in 12 of 14 chords or more', () => {
+  const bad = [];
+  for (let i = 1; i <= 14; i++) {
+    const got = new Set(realChord(i - 1, i + 1, [i - 1, i + 1]).map((e) => e.string));
+    if (!got.has(i - 1) || !got.has(i + 1)) bad.push(`${i - 1}+${i + 1}: ${[...got]}`);
+  }
+  assert.ok(bad.length <= 2, bad.join(' | '));
+});
+
+test('real chords of strings i - 1 and i + 1, string i expected: string i is not reported', () => {
+  const bad = [];
+  for (let i = 1; i <= 14; i++) {
+    const e = realChord(i - 1, i + 1, [i]);
+    if (e.some((x) => x.string === i)) bad.push(`${i - 1}+${i + 1}: ${show(e)}`);
+  }
+  assert.deepEqual(bad, []);
 });

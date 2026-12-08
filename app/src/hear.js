@@ -12,6 +12,8 @@
 const TOLERANCE = 30; // Cents. A harmonic peak must be this near to h * f.
 const TOLERANCE_EXPECTED = 60; // Cents, for an expected string. A real string is sharp at the attack, then drifts
                                // (up to 100 cents in a test recording): the app tuning is never exact.
+const NEIGHBOUR = 0.45; // The tolerance of an expected string stays under this part of the interval to the nearest
+                        // other string: else ré 4 + fa 4 (a semitone over mi 4, played flat) is taken for mi 4.
 const WEIGHTS = [1, 1 / 2, 1 / 3, 1 / 4]; // Weight of harmonics 1 to 4 in the salience of a string.
 const FLOOR_PERCENTILE = 0.2; // The noise floor is the lowest value, over FLUX_FRAMES frames, of this percentile of the amplitudes.
 const MIN_FLOOR = 1e-6; // Lowest noise floor (-120 dB), for digital silence.
@@ -29,6 +31,7 @@ const SMOOTH = 3; // A heard string explains, at its harmonic m, up to SMOOTH ti
                   // A higher string that is not expected keeps there at most SMOOTH times its own largest part at m - 2 to m + 2.
 const SMOOTH_EXPECTED = 0.3; // The same, when the higher string is expected: it needs less evidence.
 const RELATIVE = 0.35; // A reported string has at least this part of the largest salience of the onset.
+const RELATIVE_EXPECTED = 0.2; // The same for an expected string: in a chord, one string is often much softer.
 const EXPECTED = 0.002; // Lowest level of an expected string (about -54 dB).
 const UNEXPECTED = 0.02; // Lowest level of a string that is not expected (about -34 dB).
 const NOISE = 20; // Lowest salience of a heard string, as a multiple of the noise floor.
@@ -76,6 +79,11 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
   // covers[i]: for each higher string with one of its harmonics 1 to 3 on the harmonics 1 to 4 of string i,
   // the bit mask of these harmonics of string i.
   const near = (f, g) => Math.abs(cents(f, g)) <= TOLERANCE;
+  // Tolerance of each string when it is expected: wide, but not into the nearest other string.
+  const wide = freqs.map((f, i) => {
+    const nearest = Math.min(Infinity, ...freqs.filter((_, j) => j !== i).map((g) => Math.abs(cents(f, g))));
+    return Math.max(TOLERANCE, Math.min(TOLERANCE_EXPECTED, NEIGHBOUR * nearest));
+  });
   const covers = freqs.map((f) => freqs.filter((g) => g > f)
     .map((g) => WEIGHTS.reduce((mask, _, j) => ([1, 2, 3].some((k) => near((j + 1) * f, k * g)) ? mask | (1 << j) : mask), 0))
     .filter((mask) => mask));
@@ -114,7 +122,7 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
     const explained = []; // [frequency, rise, largest of the 4 neighbours] for each harmonic of a lower heard string.
     const heard = [];
     for (const i of order) {
-      const f = freqs[i], smooth = expected.has(i) ? SMOOTH_EXPECTED : SMOOTH, tol = expected.has(i) ? TOLERANCE_EXPECTED : TOLERANCE;
+      const f = freqs[i], smooth = expected.has(i) ? SMOOTH_EXPECTED : SMOOTH, tol = expected.has(i) ? wide[i] : TOLERANCE;
       const raw = [0], own = [0]; // raw[m]: rise at harmonic m. own[m]: the part that no lower heard string explains.
       const shared = []; // Harmonics on a harmonic of a lower heard string.
       for (let m = 1; m * f <= top; m++) {
@@ -142,7 +150,7 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
     }
     const most = Math.max(0, ...heard.map((s) => s.salience));
     return heard
-      .filter((s) => s.report && s.salience >= RELATIVE * most)
+      .filter((s) => s.report && s.salience >= (expected.has(s.string) ? RELATIVE_EXPECTED : RELATIVE) * most)
       .map((s) => ({ string: s.string, time, strength: Math.min(1, s.level / LOUD), salience: s.salience }));
   }
 
