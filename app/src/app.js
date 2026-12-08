@@ -9,7 +9,7 @@ import {
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
-import { createMembrane } from './membrane.js';
+import { createMembrane, lift } from './membrane.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createAudio } from './audio.js';
 import { buildInstrument } from './tuning.js';
@@ -58,9 +58,14 @@ const dayLabel = (date) => {
 let reference = null, tuning = null, ring, lanes, overview, keys;
 // membrane: the layer around the ring that a sounding string pushes out (membrane.js). None with reduced motion.
 // bump: string i sounds, strength 0 to 1, follow for a string heard on the microphone. Nothing with effects off.
-// The setting membraneGain multiplies the strength.
+// The setting membraneGain multiplies the strength. The note name inside the ring pulses with the same height.
 let membrane = null;
-const bump = (i, strength, follow = false) => { if (settings.effects) membrane?.pluck(i, Math.min(1, strength * settings.membraneGain), follow); };
+const bump = (i, strength, follow = false) => {
+  if (!settings.effects) return;
+  const s = Math.min(1, strength * settings.membraneGain);
+  membrane?.pluck(i, s, follow);
+  if (!reduce) ring.pulse(i, lift(s));
+};
 const TAP = 100 / 127; // Strength of an app note with the default velocity (listen mode, step).
 const codes = new Map(), keyLabel = new Map(); // keyLabel: string index -> printed computer key
 let instruments = loadInstruments(store); // { current, list, way }: the valihas of the learner.

@@ -700,7 +700,12 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   `light` and `wrong` also flash the finger of the string on its hand
   picture, and `guide` shows the fingers to play on the hand pictures
   (`hands.js`): only the fingers of the group to play now, so a hand whose
-  next note comes later shows no finger. `finger(i)` flashes only the
+  next note comes later shows no finger. `pulse(i, h)`: the note name of
+  string i inside the ring grows (up to 1.6 times), moves 9 units at most
+  towards its string and takes the colour of its note, then comes back in
+  0.5 s (Web Animations); `h` is the membrane height (`lift`), so the pulse
+  follows the volume. The app calls it with the membrane (`bump`), never
+  with reduced motion or with effects off. `finger(i)` flashes only the
   finger: the app calls it for a weak string on the microphone (shown on
   the membrane, not scored), so the finger and the membrane always go
   together. With no `method`, `guide` keeps the last method (the tuner
