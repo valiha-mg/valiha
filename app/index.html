@@ -53,6 +53,7 @@ try {
   <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-tuner" viewBox="0 0 24 24"><path d="M8 2v7a4 4 0 0 0 8 0V2"/><path d="M12 13v9"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
 </svg>
 
 <div class="app">
@@ -73,6 +74,8 @@ try {
       <div class="tools">
         <button class="ibtn" id="pathbtn" type="button" aria-expanded="false" aria-controls="path" aria-label="Parcours" title="Parcours"><svg class="i"><use href="#i-list"/></svg></button>
         <button class="pill" id="midi" type="button" aria-label="Demander l'accès au clavier MIDI" title="Demander l'accès au clavier MIDI"><svg class="i"><use href="#i-keys"/></svg><span id="miditxt">Connecter un clavier MIDI</span><span class="dot" hidden></span></button>
+        <button class="pill" id="micbtn" type="button" aria-pressed="false" aria-label="Jouer au micro" title="Jouer au micro"><svg class="i"><use href="#i-mic"/></svg><span id="mictxt">Jouer au micro</span><span class="dot" hidden></span></button>
+        <button class="ibtn" id="inputbtn" type="button" popovertarget="inputmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Entrée : micro ou clavier MIDI" title="Entrée : micro ou clavier MIDI"><svg class="i"><use href="#i-mic"/></svg><span class="dot" hidden></span></button>
         <button class="ibtn" id="tunebtn" type="button" aria-pressed="false" aria-controls="tuner" aria-label="Accorder" title="Accorder"><svg class="i"><use href="#i-tuner"/></svg></button>
         <button class="ibtn fsbtn" id="fullscreen" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg class="i"><use href="#i-maximize"/></svg></button>
         <a class="ibtn" id="studio" href="studio.html" aria-label="Studio enseignant" title="Studio enseignant"><svg class="i"><use href="#i-studio"/></svg></a>
@@ -176,6 +179,8 @@ try {
       <div class="tun-end">
         <button class="btn" type="button" data-act="reset">Rétablir l'accordage standard</button>
         <button class="btn" type="button" data-act="undo" hidden>Annuler</button>
+        <button class="btn" id="tun-rec" type="button" data-act="record" hidden>Enregistrer 20 s (WAV)</button>
+        <button class="btn" id="tun-try" type="button" data-act="try" hidden><svg class="i"><use href="#i-mic"/></svg>Essayer au micro</button>
         <button class="btn primary" type="button" data-act="done">Terminer</button>
       </div>
     </div>
@@ -213,6 +218,7 @@ try {
   <h2>Jouer les cordes</h2>
   <p>Chaque touche joue une corde. Plusieurs touches ensemble jouent un accord. Les autres touches pilotent la lecture.</p>
   <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
+  <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend.</p>
   <p id="keysnone" hidden></p>
   <div class="keys">
     <div><p class="label">Main gauche</p><ul id="keysleft"></ul></div>
@@ -234,6 +240,7 @@ try {
 
 <div id="instmenu" class="menu" role="menu" aria-label="Valihas" popover></div>
 <div id="managemenu" class="menu" role="menu" aria-label="Gérer les valihas" popover></div>
+<div id="inputmenu" class="menu" role="menu" aria-label="Entrée" popover></div>
 
 <dialog class="settings instdlg" id="instdlg" aria-labelledby="instdlgtitle">
   <header><h2 id="instdlgtitle">Nouveau valiha</h2></header>

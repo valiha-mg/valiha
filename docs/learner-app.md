@@ -91,7 +91,8 @@ a real valiha is often hard, so the app tunes to the valiha.
 | `app/src/tuning.js`, `lesson.js`, `score.js`, `progress.js` | logic agent | Pure logic, API below |
 | `app/src/settings.js`, `tour.js`, `calibrate.js`, `app/settings.css` | logic agent | Settings dialog, guided tour, latency calibration, hand palettes. `medianOffset` and the settings rules are pure |
 | `app/src/instruments.js` | logic agent | Valihas of the learner: storage, check, migration, new valiha |
-| `app/src/retune.js`, `pitch.js`, `mic.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input. `pitch.js` is pure |
+| `app/src/retune.js`, `pitch.js`, `mic.js`, `mic-worklet.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input and its AudioWorklet. `pitch.js` is pure |
+| `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `lanes.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
@@ -247,6 +248,10 @@ Times are song seconds (base tempo).
   - `nextGroup(t = -Infinity)`: the unjudged notes of the group of the
     first unjudged note with time `>= t - WINDOWS.good`. Returns an array
     (empty at the end). Used by wait mode.
+  - `expect(t, wait, ahead = 0)`: the strings that the microphone waits for,
+    each once. `wait`: the strings of `nextGroup(t)`. Else the strings of
+    the unjudged notes with `time <= t + ahead`; this includes the unjudged
+    notes just before `t`, because the microphone hears a string late.
   - `reset(from = 0, to = Infinity)`: clears the grades and offsets of notes
     with `from <= time < to`, sets combo and wrong presses to 0.
   - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null`.
@@ -306,7 +311,8 @@ Progress object:
 - `SETTINGS_KEY = 'valiha.settings.v1'`.
 - `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
-  effects: true, latencyMs: 0, midiOctave: 0, trainer: false }`.
+  effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
+  micLatencyMs: 0 }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -321,6 +327,8 @@ Progress object:
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
+| `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
+| `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off) |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
   are valid. Numbers are clamped to their range, integers rounded. A bad
@@ -339,7 +347,10 @@ Progress object:
   "Affichage" (Thème, Texte sur les notes, Couleurs des mains, Effets à
   l'impact), "Son" (Volume de la valiha, Volume du métronome), "Jeu"
   (Décompte avant de jouer, Accélérer à chaque boucle réussie, Décalage de
-  latence with "Calibrer"), "Clavier MIDI" (Décaler les notes du clavier).
+  latence with "Calibrer"), "Micro" (Sensibilité, Décalage du micro with the
+  help "Avancez si vos notes au micro sont notées en retard."), "Clavier
+  MIDI" (Décaler les notes du clavier). On a computer, "Affichage" spans two
+  rows of the left column and "Micro" is under it.
   Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
   réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
 - Fourth argument `tuneWith = null`: `{ tuning, open() }`. With it, the
@@ -435,24 +446,106 @@ The tuner screen. The app owns and saves the valihas.
   while the tuner is open. It becomes the current string and plays.
 - `closeTuner()`: stops the microphone (`close()` of `mic.js`), then calls
   `hooks.mark(-1)` and `hooks.close()`.
+- `hooks.micPlay()`: "Essayer au micro" closes the tuner, then calls it in the
+  same click, so that "Jouer au micro" starts in the user gesture.
+- `expectedPitch(i, ref, heard)` (pure): the pitch that the microphone should
+  hear for string `i` in the `follow` way, and the tolerance:
+  `{ pitch, tol }`. `ref`: the reference pitch of each string. `heard`: a
+  `Map` string -> pitch of the strings set with the microphone in this
+  tuning session (a new valiha or a new screen starts empty). With no other
+  string in `heard` (string `i` itself is left out): `{ pitch: ref[i], tol: 6 }`.
+  Else the median of `heard pitch - ref` over the other strings is the
+  offset of the valiha: `{ pitch: ref[i] + median, tol: 0.8 }`.
 
 ### `app/src/mic.js`
 
-Shared microphone input (tuner screen, and later a lesson played on the
-microphone).
+Shared microphone input (tuner screen and "Jouer au micro").
 
-- `openMic()` returns a promise of `{ ctx, analyser, sampleRate, read(buf),
-  close() }`. Call it in a user gesture: the `AudioContext` starts before
-  `getUserMedia`, in the gesture. Constraints: `echoCancellation`,
-  `noiseSuppression` and `autoGainControl` are `false`.
+- `openMic({ onSamples } = {})` returns a promise of `{ ctx, analyser,
+  sampleRate, read(buf), close() }`. Call it in a user gesture: the
+  `AudioContext` starts before `getUserMedia`, in the gesture. Constraints:
+  `echoCancellation`, `noiseSuppression` and `autoGainControl` are `false`.
   `analyser.fftSize` is 4096. `read(buf)` fills a `Float32Array` of 4096
   samples (`getFloatTimeDomainData`). `close()` stops the tracks and closes
   the context.
+- `onSamples(block, first)` (optional): the continuous stream. The
+  AudioWorklet `mic-worklet.js` (processor `mic-blocks`, no output, one
+  channel: a stereo microphone is mixed down) collects the render quanta of
+  128 samples into `Float32Array` blocks of 1024 samples, with no gap and no
+  overlap, and posts each block (transferred) with `first`, the index of
+  its first sample in the stream of the context (`currentFrame`). So
+  `first / sampleRate` is a time on the audio clock of `ctx`. The block
+  belongs to the caller. Reason: `getFloatTimeDomainData` gives windows
+  that overlap or leave gaps, and `hear.js` needs each sample once.
 - On failure the promise rejects with an `Error` whose `message` is a
   short French text: access refused (`NotAllowedError`, `SecurityError`),
   no microphone (`NotFoundError`), page not secure (no
   `navigator.mediaDevices`: "Le micro demande une adresse https ou
-  localhost."), or any other error.
+  localhost."), no AudioWorklet with `onSamples` ("Ce navigateur ne permet
+  pas de jouer au micro. Utilisez un navigateur récent."), or any other
+  error.
+- `micProblem(samples = false)`: the message above for a page that is not
+  secure, or (with `samples`) a browser with no `AudioWorkletNode`, else
+  `''`. The app uses it to make "Jouer au micro" inactive.
+- `micPerf(index, sampleRate, clock)` (pure): `performance.now()` in ms of
+  sample `index` of the stream. `clock: { audio, perf }` is a time of the
+  audio clock of the microphone (s) and the `performance.now()` of the same
+  instant: `clock.perf + (index / sampleRate - clock.audio) * 1000`.
+- `attackSongTime(index, sampleRate, clock, frame, rate, latencyMs)`
+  (pure): the song time of an attack. `frame: { perf, song }` is the song
+  time of the last frame and its `performance.now()`. `rate` is song
+  seconds per second (`bpm / base bpm`, 0 when paused). Result:
+  `frame.song + (micPerf(...) - latencyMs - frame.perf) / 1000 * rate`.
+- `encodeWav(samples, sampleRate)` (pure): an `ArrayBuffer` with a mono
+  16-bit PCM WAV file (44-byte header). Samples are clipped to -1..1 and
+  scaled by 32767.
+
+### `app/src/hear.js`
+
+Pure: no browser API, no training. It hears the strings of a real valiha in
+the microphone stream.
+
+```js
+import { createHearing } from './hear.js';
+const h = createHearing({ sampleRate, pitches, window = 4096, hop = 512 });
+h.push(samples)   // Float32Array of any size -> [{ string, time, strength }]
+h.expect(strings) // indices of the strings that the app waits for, [] for none
+h.reset()
+```
+
+- `pitches[i]`: the pitch of string `i` (MIDI with a fraction,
+  `tuning.strings.map((s) => s.pitch)`). The app makes a new hearing when
+  the valiha or its tuning changes.
+- `time`: seconds from the first sample pushed, the instant of the attack
+  (error at most half a hop, 6 ms). `strength`: `min(1, level / LOUD)`.
+- Latency: an event comes about 140 ms after the attack (half window, RISE,
+  HOLD, hop grid). `time` stays the attack.
+- `expect(strings)`: these strings need less level (EXPECTED instead of
+  UNEXPECTED) and less evidence over a lower string (SMOOTH_EXPECTED).
+- `reset()`: forgets the onsets in progress, the events not yet given and
+  the flux history. The samples stay (a sound that still rings is not a new
+  onset). The time goes on.
+- `window` must be a power of 2 and a multiple of `hop`.
+- Method: onsets by positive spectral flux of log amplitudes in a short
+  window (1024 samples) over a moving median plus a margin; at each onset,
+  the rise of the amplitude at harmonics 1 to 4 of each string between a
+  frame 17 ms before and a frame 17 ms after the attack; from the lowest
+  string up, a heard string explains a part of its harmonics (octave guard);
+  a string found at two onsets less than 60 ms apart is kept once.
+- Main constants (each one is commented in the file): `TOLERANCE` 30 cents,
+  `FLUX_MARGIN` 0.15, `MIN_GAP` 0.04 s, `HOLD` 0.06 s, `RISE` 0.017 s,
+  `SPREAD` 0.2, `SMOOTH` 3, `SMOOTH_EXPECTED` 0.3, `RELATIVE` 0.35,
+  `EXPECTED` 0.002 (-54 dB), `UNEXPECTED` 0.02 (-34 dB), `NOISE` 20,
+  `LOUD` 0.1 (-20 dB).
+- Limits (tests of lot E1, two synthetic sounds only):
+  - An octave chord that is not expected (sol 3 + sol 4) loses the high
+    string almost always (2/80). Expected, it is found (72/80).
+  - The levels suppose a normal pluck near -23 dB RMS. A quiet microphone
+    needs a higher "Sensibilité".
+  - `reset()` does not remove an attack that comes after the call: the app
+    also ignores the strings heard just after its own sounds.
+  - Not yet checked on a real valiha (inharmonicity, tube resonance, finger
+    attack). `?debug` records the microphone for a real test.
 
 ### `app/src/audio.js`
 
@@ -465,6 +558,9 @@ microphone).
   `AudioContext({ latencyHint: 'interactive' })`, the master gain and a
   peaking filter (800 Hz, Q 1, +4 dB) for the body of the tube, then builds
   one Karplus-Strong buffer per whole MIDI note (`Math.round(pitch)`).
+- `pluckSamples(midi, sampleRate, length, random = Math.random)` (exported,
+  pure): the Karplus-Strong samples of one whole MIDI note. The test sounds
+  of `hear.js` use it.
 - `pluck(pitch, velocity = 100)`: `pitch` is a MIDI number, a fraction
   gives the cents. The buffer of `Math.round(pitch)` plays at
   `playbackRate(pitch, sampleRate)`. Gain `0.15 + 0.55 * velocity / 127`.
@@ -563,7 +659,8 @@ Same visual identity as the mockup.
 - Title: "Leçon N · title" ("Aperçu · title" in the studio preview).
 - HUD: Précision ("-" before the first judged note or wrong press), Combo,
   Séance (+XP).
-- Tools: "Parcours" (phone only), MIDI pill, "Accorder" (tuner screen),
+- Tools: "Parcours" (phone only), MIDI pill, "Jouer au micro" (below),
+  "Entrée" (phone only, below), "Accorder" (tuner screen),
   "Plein écran", "Studio
   enseignant" (link to `studio.html`), "Réglages", "Basculer clair ou
   sombre" (sets the `theme` setting to `light` or `dark` and saves it).
@@ -575,6 +672,21 @@ Same visual identity as the mockup.
   (inactive, the tooltip says to use Chrome or Edge). After 5 notes with no
   string, one toast per page: "Ces touches ne correspondent à aucune corde.
   Changez l'octave dans les réglages."
+- "Jouer au micro" (`#micbtn`): a pill with the microphone icon, the same
+  look as the MIDI pill, `aria-pressed`. A click starts or stops the
+  microphone play (section "Play on the microphone"). Text "Jouer au
+  micro", then "Micro actif" while the microphone is open, with a dot in
+  `--left` whose opacity follows the input level. With
+  `prefers-reduced-motion` the dot stays still. The errors of `openMic` show
+  in a toast for 5 s. When `micProblem(true)` is not empty, the pill is
+  inactive and its tooltip gives the reason.
+- "Entrée" (`#inputbtn`, phone only): the phone header has room for 4
+  buttons, not 5, so the MIDI pill and "Jouer au micro" are one icon button
+  with the microphone icon and a menu (`#inputmenu`, the look of the menus
+  of the valihas): "Jouer au micro" or "Arrêter le micro", then the MIDI
+  item with the text of the MIDI pill (inactive with its reason when MIDI
+  is not available). A dot shows when the microphone is on or a MIDI
+  keyboard is connected; its label says which ("Entrée : micro actif").
 - Status bar: lesson number and title, current bpm, the name of the current
   valiha as a quiet button (menu of the valihas, below), "Hors ligne" when
   the browser is offline, a (?) button that opens the keyboard help "Jouer
@@ -767,6 +879,59 @@ Same visual identity as the mockup.
 - Full screen: "Plein écran" or "Quitter le plein écran", only where the
   browser allows it (`document.fullscreenEnabled`, not iOS Safari).
 
+### Play on the microphone
+
+The learner plays a real valiha and the app hears it ("Jouer au micro"). No
+other valiha and no teacher are needed: the instrument of the learner and
+its tuning (tuner screen) are the only setting. Tune first.
+
+- Stream: `openMic({ onSamples })`. Each block: gain `micGain`, input
+  level for the dot, clock, then `hear.push`. A new hearing
+  (`createHearing({ sampleRate, pitches })`) starts at the next block after
+  a change of valiha or tuning; its times count from the first sample of
+  that block (`hearBase`).
+- Clock: at each block, `now - (first + 1024) / sampleRate * 1000` is the
+  `performance.now()` of audio time 0 seen through this block. The app
+  keeps the smallest value (the block with the shortest delay to the main
+  thread); the kept value may rise by 0.01 ms per block, so that a drift of
+  the two clocks shows.
+- Each string heard goes to `press(i, velocity, at)`, the path of the touch
+  and the keys, with `at` (a song time) and `velocity = 40 + 87 *
+  strength`. With `at` there is no app sound (the real valiha sounds
+  already, so no headphones are needed), and no `latencyMs`.
+  - Wait mode: `hearing.expect(scorer.expect(t, true))` at each frame (the
+    group that wait mode holds or goes to). `at` is the song time now: the
+    score takes the held group at any time.
+  - Wait mode off: `expect` gets the strings of the unjudged notes up to
+    0.4 s (`EXPECT_AHEAD`, in song seconds at the current tempo) ahead.
+    `at = attackSongTime(index, sampleRate, clock, frame, bpm / base bpm,
+    micLatencyMs)`: sample index of the attack, audio clock of the
+    microphone, `performance.now()`, then song time from the last frame,
+    minus the input latency `micLatencyMs`. A note is a miss later, at
+    `t - (0.25 s + max(0, micLatencyMs))` in song seconds (`HEAR_DELAY`),
+    because the event comes about 0.2 s after the attack.
+  - Out of a run (pause, no lesson, count-in): the string lights on the
+    ring and in its column, with no score ("essai libre"). The learner
+    checks that the app hears each string.
+- App sounds: all go through `audio.pluck` or `audio.click` (touch, keys,
+  MIDI, listen mode, step, count-in, metronome, calibration). The app wraps
+  the two functions. A pluck (when the valiha sound is on): the strings
+  heard with an attack in the 0.5 s (`APP_SOUND`) after its start are
+  ignored, and `hearing.reset()` runs. A click (1000 or 1400 Hz, possibly
+  planned ahead on the audio clock): only the strings with a harmonic 1 to 4
+  within 50 cents of the click frequency are ignored in the 0.5 s after it,
+  and there is no reset, so that a string played on the beat still counts.
+  The attack time of a string heard comes from `micPerf` (with no
+  `micLatencyMs`).
+- Listen mode, while it plays: the strings heard are ignored.
+- Tuner screen: it opens its own microphone, so the play on the microphone
+  stops when it opens and starts again when it closes ("Terminer", Escape
+  or the header button are user gestures). "Essayer au micro" starts it.
+- Settings: group "Micro" ("Sensibilité", "Décalage du micro").
+- Help "Jouer les cordes" (`#keyhelp`): "Avec « Jouer au micro », l'appli
+  entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
+  l'appli ne joue pas les cordes qu'elle entend."
+
 ### Tuner screen "Accorder"
 
 A mode of the main screen, as in a guitar tuner app. The root `.app` has
@@ -789,13 +954,21 @@ ends the mode, and the ring goes back to its normal role.
     current string. The status shows "Corde 3 réglée : ré 4 −18 cents".
     After 700 ms the next string is current. A pitch within half a tone of
     the string just recorded is that string, still ringing: it is ignored.
+    A wrong string is not taken (`expectedPitch`): the first string set in
+    the session may be up to 6 semitones from its reference; each next one
+    must be within 0.8 semitone of its reference plus the median offset of
+    the strings already set. Else the panel shows "Est-ce bien la corde 5 ?
+    On attend environ ré 4" and nothing is saved. A string tuned more than
+    0.8 semitone away from the others (another mode) is set by hand.
   - "J'accorde mon valiha" (`tune`): a classic tuner. The target is the
     pitch of the string in the app. The needle is green
     (`--pal-default-left`) within ±5 cents, and the gauge shows this zone.
     After 1 s in tune, the next string is current. Nothing is saved.
   - The next string is the next one in pitch order that is not set yet.
-    When all are set: "Accordage terminé : n cordes réglées" and the
-    detection stops until the learner chooses a string.
+    When all are set: "Accordage terminé : n cordes réglées", the button
+    "Essayer au micro" (`#tun-try`, next to "Terminer") shows, and the
+    detection stops until the learner chooses a string. "Essayer au micro"
+    closes the screen and starts "Jouer au micro" (free try on the ring).
 - Top of the panel: "Valiha" with a list of the valihas (a choice changes
   the valiha at once, the microphone stays on) and the menu button
   "Gérer": "Nouveau valiha…", "Renommer…" (the same dialog with the name
@@ -809,8 +982,9 @@ ends the mode, and the ring goes back to its normal role.
   sets the hand of the current string (it goes under the name when the line
   is short); the
   heard note and its cents ("ré 4 −18 cents"), "Aucune note" in silence,
-  "Trop loin de ré 4 : vérifiez la corde" more than 6 semitones from the
-  string; the gauge from −50 to +50 cents with a centre line and a needle;
+  "Est-ce bien la corde 5 ? On attend environ ré 4" out of the tolerance
+  (`follow`), "Trop loin de ré 4 : vérifiez la corde" more than 6 semitones
+  from the string (`tune`); the gauge from −50 to +50 cents with a centre line and a needle;
   the status line; one numbered button per string (set, current, to do),
   in pitch order, in one row up to 12 strings, else in two rows; a click
   chooses the string; "Écouter la note de l'appli" ("Écouter" on a
@@ -823,8 +997,14 @@ ends the mode, and the ring goes back to its normal role.
   son change.". A pitch stays within 12 semitones of the standard pitch of
   its string, and in 36 to 96: a button that would go further is inactive,
   its tooltip says why.
-- The heard pitch goes to `nearestOctave` of the standard pitch of the
-  string (`follow`) or of the target pitch (`tune`).
+- The heard pitch goes to `nearestOctave` of the expected pitch of the
+  string (`expectedPitch`, `follow`) or of the target pitch (`tune`).
+- Debug: with `?debug` in the URL, the button "Enregistrer 20 s (WAV)"
+  (`#tun-rec`) shows in the panel. The tuner then opens the microphone with
+  `onSamples`. A click records 20 s of the raw input (no gain), then
+  downloads `valiha-micro.wav` (`encodeWav`, mono, 16 bits). The text is
+  "Enregistrement en cours" meanwhile. Use: a real recording of a valiha
+  becomes a test of `hear.js`.
 - Ring: the current string has a still bamboo ring (class `cur`,
   `ring.mark(i)`). A touch on a string, a computer key or a MIDI note
   chooses the string and plays its note in the app. No score, no lesson.
@@ -847,8 +1027,10 @@ no toast or count-in animation. Notes still move (they are the content).
 - Portrait, top to bottom: header (48 px), lanes (at least 140 px), ring
   (square, `min(100vw - 16px, 42dvh)`), overview, transport.
 - Hidden on a phone: Séance, the theme button, the header links "Studio
-  enseignant" and "Plein écran", the text of the MIDI pill (icon and dot
-  stay), the hand legend, the status bar, the sound button. Under 390 px
+  enseignant" and "Plein écran", the MIDI pill and "Jouer au micro" (the
+  button "Entrée" has both), the hand legend, the status bar, the sound
+  button. The header keeps 4 buttons: "Parcours", "Entrée", "Accorder",
+  "Réglages". Under 390 px
   the "bpm" unit is hidden (the tooltip keeps it).
 - Path drawer: the "Parcours" button opens the path, the streak and the
   level, plus "Studio enseignant" and "Plein écran". The focus goes to the

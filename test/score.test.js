@@ -152,3 +152,29 @@ test('wait mode off: the 6th note of a strum keeps its own window', () => {
   assert.equal(s.hit(5, 1), null);
   assert.equal(s.hit(5, 1.18).grade, 'perfect');
 });
+
+test('expect: wait mode gives the strings of the next group', () => {
+  const s = createScorer([note(0, 1, 3), note(1, 1.02, 5), note(2, 2, 3), note(3, 3, 7)]);
+  assert.deepEqual(s.expect(0, true), [3, 5]); // A chord before the clock reaches it.
+  assert.deepEqual(s.expect(1, true), [3, 5]); // The held group.
+  s.hit(3, 1, s.nextGroup(1));
+  assert.deepEqual(s.expect(1, true), [5]); // Only the open note of the group.
+  s.hit(5, 1, s.nextGroup(1));
+  assert.deepEqual(s.expect(1, true), [3]); // The next group.
+  s.hit(3, 2, s.nextGroup(2));
+  s.hit(7, 3, s.nextGroup(3));
+  assert.deepEqual(s.expect(3, true), []); // The end.
+});
+
+test('expect: without wait mode, the open notes up to the time ahead, recent open notes included', () => {
+  const s = createScorer([note(0, 1, 0), note(1, 1.3, 1), note(2, 1.5, 2), note(3, 1.5, 1), note(4, 3, 4)]);
+  assert.deepEqual(s.expect(0.5, false, 0.4), []);
+  assert.deepEqual(s.expect(0.9, false, 0.4), [0, 1]);
+  assert.deepEqual(s.expect(1.1, false, 0.4), [0, 1, 2]); // Note 0 is open: it is heard late.
+  s.hit(0, 1);
+  s.hit(1, 1.3);
+  assert.deepEqual(s.expect(1.4, false, 0.4), [2, 1]); // One entry per string.
+  s.expire(2);
+  assert.deepEqual(s.expect(2, false, 0.4), []); // Missed notes are not open.
+  assert.deepEqual(s.expect(2.7, false, 0.4), [4]);
+});

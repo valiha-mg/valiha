@@ -40,3 +40,37 @@ test('retune: invalid values give midi', () => {
   assert.deepEqual(retune(base, [60, 61]).strings.map((s) => s.pitch), midis); // Bad length.
   assert.deepEqual(retune(base, { 0: 56 }).strings.map((s) => s.pitch), midis); // Not an array.
 });
+
+test('expectedPitch: the first string set has a tolerance of 6 semitones around the reference', async () => {
+  const { expectedPitch } = await import('../app/src/retune.js');
+  const ref = [55, 60, 62, 64, 65];
+  assert.deepEqual(expectedPitch(2, ref, new Map()), { pitch: 62, tol: 6 });
+  // Only the same string set before: it can be set again, as the first one.
+  assert.deepEqual(expectedPitch(2, ref, new Map([[2, 63]])), { pitch: 62, tol: 6 });
+});
+
+test('expectedPitch: then the median offset of the strings set, with a tolerance of 0.8 semitone', async () => {
+  const { expectedPitch } = await import('../app/src/retune.js');
+  const ref = [55, 60, 62, 64, 65, 67];
+  // One string 0.3 above its reference.
+  assert.deepEqual(expectedPitch(4, ref, new Map([[0, 55.3]])), { pitch: 65.3, tol: 0.8 });
+  // Offsets 0.2, 0.4 and 2 (a wrong string): the median 0.4 keeps the wrong one out.
+  const e = expectedPitch(4, ref, new Map([[0, 55.2], [1, 60.4], [2, 64]]));
+  assert.ok(Math.abs(e.pitch - 65.4) < 1e-9);
+  assert.equal(e.tol, 0.8);
+  // Two offsets: the mean of the two middle ones.
+  assert.ok(Math.abs(expectedPitch(5, ref, new Map([[0, 55.2], [1, 60.6]])).pitch - 67.4) < 1e-9);
+});
+
+test('expectedPitch: a neighbour string is out of the tolerance', async () => {
+  const { expectedPitch } = await import('../app/src/retune.js');
+  const ref = [55, 60, 62, 64, 65]; // String 5 (index 4) is fa 4, its neighbour string 4 (index 3) is mi 4.
+  const { pitch, tol } = expectedPitch(4, ref, new Map([[0, 54.8], [1, 59.8], [2, 61.8]])); // All 20 cents low.
+  const inside = (p) => Math.abs(p - pitch) <= tol;
+  assert.ok(inside(64.8)); // fa 4 - 20 cents: the right string.
+  assert.ok(!inside(63.8)); // mi 4 - 20 cents: the neighbour string, one semitone lower.
+  assert.ok(!inside(66.8)); // sol 4 - 20 cents: two semitones higher.
+  // With no string set, the neighbour is still taken: the first string has a wide tolerance.
+  const first = expectedPitch(4, ref, new Map());
+  assert.ok(Math.abs(63.8 - first.pitch) <= first.tol);
+});

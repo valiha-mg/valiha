@@ -1,5 +1,5 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
-// HUD, path, summary, progress, settings, shortcuts and the studio preview.
+// HUD, path, summary, progress, settings, shortcuts, the microphone play and the studio preview.
 import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD } from './score.js';
 import {
@@ -15,6 +15,8 @@ import { buildInstrument } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.js';
 import { loadInstruments, saveInstruments, makeInstrument, copyName } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
+import { openMic, micProblem, micPerf, attackSongTime } from './mic.js';
+import { createHearing } from './hear.js';
 
 const BASE = '.';
 const TUNING = 'valiha-16';
@@ -25,6 +27,10 @@ const NO_LESSON = 'Aucune leçon chargée';
 const TUNING_ON = "Inactif pendant l'accordage";
 const WAIT_LABEL = 'Mode attente : le morceau attend la bonne corde';
 const TRANSPORT = ['restart', 'play', 'loop', 'wait', 'listen', 'metro', 'slower', 'faster', 'bpm'];
+const APP_SOUND = 500; // ms. The microphone ignores a string that starts this long after the start of an app sound.
+const EXPECT_AHEAD = 0.4; // s. Without wait mode, the microphone waits for the strings of the open notes this far ahead.
+const HEAR_DELAY = 0.25; // s. A string heard on the microphone comes about this late (hear.js, blocks): misses wait for it.
+const CLICK_HZ = [1000, 1400]; // Frequencies of the metronome clicks (audio.js).
 const $ = (id) => document.getElementById(id);
 const app = document.querySelector('.app');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -108,6 +114,8 @@ function openTuning() {
   if (countin) stopCountIn();
   setPlaying(false);
   setDrawer(false);
+  micResume = micState !== 'off'; // The tuner opens its own microphone. Play on the microphone comes back after it.
+  stopMicPlay();
   app.dataset.mode = 'tune';
   $('tunebtn').setAttribute('aria-pressed', 'true');
   document.querySelector('.map').inert = true;
@@ -115,6 +123,7 @@ function openTuning() {
   ring.guide([], { left: [], right: [] });
   openTuner(currentInst(), instruments.way, audio, {
     change: tunerChange, way: (way) => saveState({ way }), mark: (i) => ring.mark(i), light: (i) => ring.light(i), close: endTuning,
+    micPlay: startMicPlay,
   });
 }
 function endTuning() {
@@ -125,6 +134,8 @@ function endTuning() {
   setReady(ready);
   if (focus) $('tunebtn').focus();
   if (laterToast) { toast(laterToast, 5000); laterToast = ''; }
+  if (micResume) startMicPlay(); // Escape, "Terminer" and the header button are user gestures.
+  micResume = false;
 }
 $('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
 
@@ -132,6 +143,7 @@ $('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
 // valiha, and places the notes of the lesson again. announce: tell the notes that move or go.
 function applyInstrument(announce) {
   tuning = Object.assign(tuning ?? {}, buildInstrument(currentInst()));
+  hearing = null; // The microphone hears the new strings from the next block.
   ring = createRing($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
   overview = createOverview($('map'), tuning, C);
@@ -155,6 +167,7 @@ function tunerChange(next) {
   const built = buildInstrument(currentInst());
   if (shape(built.strings) !== shape(tuning.strings)) { applyInstrument(false); return; }
   built.strings.forEach((s, i) => Object.assign(tuning.strings[i], s));
+  hearing = null;
 }
 // Makes the valiha `id` current: the lesson pauses and its notes go on the new strings.
 function useInstrument(id) {
@@ -431,14 +444,16 @@ function onHit({ note, grade }) {
   renderHud(true);
 }
 
-// A string is played: by touch, by the computer keyboard or by MIDI.
-function press(i, velocity = 100) {
+// A string is played: by touch, by the computer keyboard, by MIDI, or heard on the microphone.
+// at: the song time of a string heard on the microphone, else null. The real valiha sounds already, so no app
+// sound, and at has its own latency (micLatencyMs) out already.
+function press(i, velocity = 100, at = null) {
   if (tuneOn()) { pickString(i); return; } // The tuner: the string becomes current and plays, no scoring.
-  audio.pluck(tuning.strings[i].pitch, velocity);
+  if (at === null) audio.pluck(tuning.strings[i].pitch, velocity);
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
-  const lag = scoring && !wait ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
-  const r = scoring ? scorer.hit(i, t - lag, heldGroup()) : null;
+  const lag = scoring && !wait && at === null ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
+  const r = scoring ? scorer.hit(i, (at ?? t) - lag, heldGroup()) : null;
   if (scoring && !r) {
     scorer.wrong(t);
     ring.wrong(i);
@@ -685,7 +700,9 @@ function advance(dt) {
   if (beat > lastBeat && settings.metronome) audio.click(beat % lesson.beatsPerBar === 0);
   lastBeat = Math.max(lastBeat, beat);
   if (!listen && !wait && !runClosed) {
-    const missed = scorer.expire(t);
+    // With the microphone on, a note is a miss later: the microphone hears a string late.
+    const late = mic ? ((HEAR_DELAY + Math.max(0, settings.micLatencyMs) / 1000) * bpm) / lesson.bpm : 0;
+    const missed = scorer.expire(t - late);
     if (missed.length) { judge('miss'); renderHud(); }
   }
   if (t >= range.end) endRange();
@@ -724,6 +741,7 @@ function frame(ts) {
       if (!listen) practiced += dt;
       advance(dt);
     }
+    frameAt = { perf: ts, song: t };
     // Listen mode draws at the time the learner hears.
     const at = listen ? Math.max(0, t - (audio.latency * bpm) / lesson.bpm) : t;
     updateGuide(at);
@@ -737,6 +755,8 @@ function frame(ts) {
     overview.draw(t, lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     $('clock').textContent = `${mmss(t)} / ${mmss(lesson.duration)}`;
   }
+  // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
+  hearing?.expect(lesson && playing && !listen && !runClosed ? scorer.expect(t, wait, (EXPECT_AHEAD * bpm) / lesson.bpm) : []);
   requestAnimationFrame(frame);
 }
 
@@ -932,7 +952,127 @@ function midiState(state, names) {
   else if (state === 'none') toast(midiPrev === 'connected' ? 'Clavier MIDI débranché.' : 'Aucun clavier MIDI détecté. Branchez un clavier, puis réessayez.', 5000);
   else if (connected && midiPrev !== 'connected') toast(`Clavier connecté : ${names}.`);
   midiPrev = state;
+  showInputs();
 }
+
+/* ---------- Play on the microphone ---------- */
+// The microphone hears the real valiha (hear.js). A string heard goes to press() with its song time and no app sound.
+// Out of a run (pause, no lesson) it only lights: the learner checks that the app hears each string.
+// micState: 'off', 'wait' (the browser asks for the microphone) or 'on'.
+let mic = null, micRun = 0, micState = 'off', micResume = false, hearing = null, hearBase = 0, clock = null, micLevel = 0;
+let frameAt = { perf: 0, song: 0 }; // The song time of the last frame, and its performance.now() in ms.
+let sounds = []; // App sounds: { at: performance.now() of the start, strings: the strings that it looks like, null for all }.
+const MIC_OFF = micProblem(true); // Why this browser cannot play on the microphone, or ''.
+const levelDots = document.querySelectorAll('#micbtn .dot, #inputbtn .dot');
+
+function setMic(state) {
+  micState = state;
+  const b = $('micbtn'), label = state === 'on' ? 'Micro actif' : 'Jouer au micro';
+  b.setAttribute('aria-pressed', state !== 'off');
+  $('mictxt').textContent = label;
+  b.title = MIC_OFF || label;
+  b.setAttribute('aria-label', MIC_OFF || label);
+  if (state !== 'on') { micLevel = 0; for (const d of levelDots) d.style.opacity = ''; }
+  showInputs();
+}
+// Phone: one header button "Entrée" for the microphone and the MIDI keyboard, as the header has no room for both.
+// Its dot shows when one of them is on.
+function showInputs() {
+  const on = [micState === 'on' && 'micro actif', midiPrev === 'connected' && 'clavier MIDI connecté'].filter(Boolean);
+  const b = $('inputbtn'), label = `Entrée : ${on.join(', ') || 'micro ou clavier MIDI'}`;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.querySelector('.dot').hidden = !on.length;
+  $('micbtn').querySelector('.dot').hidden = micState !== 'on';
+}
+
+// Call in a user gesture: the microphone starts in it.
+async function startMicPlay() {
+  if (MIC_OFF) { toast(MIC_OFF, 5000); return; }
+  if (micState !== 'off') return;
+  const run = ++micRun;
+  setMic('wait');
+  try {
+    const m = await openMic({ onSamples: (block, first) => { if (run === micRun && mic) onSamples(block, first); } });
+    if (run !== micRun) { m.close(); return; } // Stopped during the request.
+    mic = m;
+    hearing = clock = null;
+    setMic('on');
+  } catch (e) {
+    if (run !== micRun) return;
+    setMic('off');
+    toast(e.message, 5000);
+  }
+}
+function stopMicPlay() {
+  micRun++;
+  mic?.close();
+  mic = hearing = clock = null;
+  setMic('off');
+}
+const toggleMic = () => (micState === 'off' ? startMicPlay() : stopMicPlay());
+
+// One block of the microphone (1024 samples, no gap): gain, level, clock, then the strings heard.
+function onSamples(block, first) {
+  const now = performance.now(), sr = mic.sampleRate;
+  let sum = 0;
+  for (let j = 0; j < block.length; j++) { block[j] *= settings.micGain; sum += block[j] * block[j]; }
+  // performance.now() at audio time 0, from the block that came to the main thread with the shortest delay.
+  // ponytail: it may rise by 0.01 ms per block (about 0.5 ms/s), so that a drift of the two clocks does not stay hidden.
+  const off = now - ((first + block.length) / sr) * 1000;
+  clock = { audio: 0, perf: clock ? Math.min(off, clock.perf + 0.01) : off };
+  if (!reduce) { // Reduced motion: a still dot, and the text "Micro actif" says it.
+    const db = 20 * Math.log10(Math.sqrt(sum / block.length) + 1e-9);
+    micLevel = Math.max(Math.min(1, Math.max(0, (db + 60) / 45)), micLevel * 0.85);
+    for (const d of levelDots) d.style.opacity = (0.15 + 0.85 * micLevel).toFixed(2);
+  }
+  if (!hearing) {
+    hearing = createHearing({ sampleRate: sr, pitches: tuning.strings.map((s) => s.pitch) });
+    hearBase = first; // Times of hear.js count from this sample.
+  }
+  for (const e of hearing.push(block)) heard(e.string, e.strength, hearBase + Math.round(e.time * sr));
+}
+
+// String `string` heard on the microphone, strength 0 to 1, its attack at sample `index` of the stream.
+function heard(string, strength, index) {
+  if (tuneOn() || (listen && playing)) return; // Listen mode: the app plays the lesson, the microphone pauses.
+  const at = micPerf(index, mic.sampleRate, clock);
+  if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
+  // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
+  const rate = playing ? bpm / lesson.bpm : 0;
+  press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));
+}
+
+// Every sound of the app goes through pluck or click: the microphone must not take it for the valiha.
+// A pluck: each string heard in the next APP_SOUND ms is ignored, and hear.js forgets its onsets in progress.
+// A click: only the strings that look like a click are ignored and there is no reset, so that a string played
+// on the beat still counts.
+const { pluck, click } = audio;
+audio.pluck = function (...args) {
+  if (this.on && mic) { addSound(performance.now(), null); hearing?.reset(); }
+  return pluck.apply(this, args);
+};
+audio.click = function (accent = false, when = 0) {
+  const osc = click.call(this, accent, when);
+  if (osc && mic) addSound(performance.now() + Math.max(0, when - this.now) * 1000, clickStrings());
+  return osc;
+};
+const addSound = (at, strings) => { sounds = [...sounds.filter((s) => s.at > at - 2000), { at, strings }]; };
+// Strings with one of their harmonics 1 to 4 within 50 cents of a click frequency.
+const clickStrings = () => new Set(tuning.strings.filter((s) => CLICK_HZ.some((f) => [1, 2, 3, 4].some((h) => {
+  return Math.abs(1200 * Math.log2(f / (h * 440 * 2 ** ((s.pitch - 69) / 12)))) < 50;
+}))).map((s) => s.index));
+
+if (MIC_OFF) $('micbtn').setAttribute('aria-disabled', 'true');
+setMic('off');
+on('micbtn', toggleMic);
+bindMenu($('inputmenu'), $('inputbtn'), () => {
+  const m = $('inputmenu'), midi = $('midi');
+  m.replaceChildren(
+    menuItem(m, micState === 'off' ? 'Jouer au micro' : 'Arrêter le micro', toggleMic, { why: MIC_OFF }),
+    menuItem(m, $('miditxt').textContent, () => midi.click(), { why: disabled(midi) ? midi.title : '' }),
+  );
+});
 
 // The computer keys of the strings: 8 keys per hand at most (keyMap). The other strings have no key.
 function setKeys() {

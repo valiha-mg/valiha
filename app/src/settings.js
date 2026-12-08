@@ -8,7 +8,7 @@ export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true,
-  latencyMs: 0, midiOctave: 0, trainer: false,
+  latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0,
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -27,8 +27,10 @@ const RULES = {
   latencyMs: num(-200, 200, true),
   midiOctave: num(-2, 2, true),
   trainer: bool,
+  micGain: num(0.5, 4),
+  micLatencyMs: num(-200, 300, true),
 };
-const PERCENT = ['volume', 'metronomeVolume']; // Shown 0 to 100 in the dialog.
+const PERCENT = ['volume', 'metronomeVolume', 'micGain']; // Shown in % in the dialog.
 
 // The localStorage getter throws when storage is blocked, so read it inside try.
 export function loadSettings(storage) {
@@ -90,6 +92,13 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <div class="set-field"><label for="set-latency">Décalage de latence</label>
       <div class="set-row"><input id="set-latency" type="number" name="latencyMs" min="-200" max="200" step="10"><span class="set-unit">ms</span>
       <button type="button" class="btn" data-act="calibrate">Calibrer</button></div></div>
+  </section>
+  <section class="set-group"><h3 class="label">Micro</h3>
+    <div class="set-field"><label for="set-micgain">Sensibilité</label>
+      <div class="set-row"><input id="set-micgain" type="range" name="micGain" min="50" max="400" step="10"><output for="set-micgain"></output></div></div>
+    <div class="set-field"><label for="set-miclatency">Décalage du micro</label>
+      <div class="set-row"><input id="set-miclatency" type="number" name="micLatencyMs" min="-200" max="300" step="10" aria-describedby="set-miclatency-help"><span class="set-unit">ms</span></div>
+      <p class="set-help" id="set-miclatency-help">Avancez si vos notes au micro sont notées en retard.</p></div>
   </section>
   <section class="set-group"><h3 class="label">Clavier MIDI</h3>
     <div class="set-field"><label for="set-octave">Décaler les notes du clavier</label>

@@ -30,6 +30,8 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | library | bibliothèque | The open content repository `valiha-library`. |
 | streak | série | Consecutive days of practice. UI: "12 jours". |
 | wait mode | mode attente | The song stops until the learner plays the right string. |
+| mic play | jouer au micro | The app hears the strings of the real valiha of the learner on the microphone (`hear.js`) and scores them like a touch, with no app sound. Header button "Jouer au micro", "Micro actif" while on. On a phone, in the menu of the button "Entrée". |
+| free try | essai libre | Mic play out of a run (pause or no lesson): each string heard lights on the ring, with no score. The learner checks that the app hears each string. "Essayer au micro" at the end of the tuning starts it. |
 | learner app | appli élève | The page `index.html`, where a learner plays the lessons. |
 | teacher studio | studio enseignant | The page `studio.html`, where a teacher writes a lesson on the device. |
 | draft | brouillon | A lesson in progress in the studio, saved on the device. |

@@ -60,6 +60,14 @@ export function createScorer(notes) {
       return firstGroup(notes.slice(k)).filter(open);
     },
 
+    // The strings that the microphone waits for at song time t. wait: the strings of the next group (the group that
+    // wait mode holds, or goes to). Else the strings of the open notes up to `ahead` song seconds after t. This
+    // includes the open notes just before t: the microphone hears a string late, and they are not expired yet.
+    expect(t, wait, ahead = 0) {
+      const list = wait ? this.nextGroup(t) : notes.filter((n) => open(n) && n.time <= t + ahead);
+      return [...new Set(list.map((n) => n.string))];
+    },
+
     reset(from = 0, to = Infinity) {
       for (const n of notes) {
         if (n.time >= from && n.time < to) { grades.delete(n.id); offsets.delete(n.id); }
