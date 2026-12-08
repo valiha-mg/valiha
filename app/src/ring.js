@@ -91,14 +91,16 @@ export function createRing(svg, tuning) {
 
   // fingers: string index -> finger of the current guide. method: the last fingering method of the guide.
   let fingers = new Map(), method = 'courante';
+  // The finger of string i flashes on its hand picture, in the colour of the note.
+  const finger = (i) => pics.play(strings[i].hand, playedFinger(i, fingers, tuning, method), noteColor(strings[i].name));
   // A string sounds: its point flashes, and its finger on the hand picture flashes in the colour of its note.
   const flash = (i, cls, perfect = false) => {
-    const g = strEls[i], s = strings[i];
+    const g = strEls[i];
     g.classList.remove('lit', 'bad', 'perfect');
     void g.getBoundingClientRect(); // Restart the CSS animation.
     g.classList.add(cls);
     if (perfect) g.classList.add('perfect');
-    pics.play(s.hand, playedFinger(i, fingers, tuning, method), noteColor(s.name));
+    finger(i);
   };
 
   let lastKey = '';
@@ -135,9 +137,10 @@ export function createRing(svg, tuning) {
     nextHand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'} · ${hands}`
       : `${hands} · ${FINGER_NAMES[fingers.get(group[0]) - 1]}`;
 
-    // A hand with no next string keeps its markers where they are. Its picture shows no finger to play.
+    // A hand with no next string keeps its markers where they are. The pictures light only the fingers of the
+    // group to play now: the next note of the other hand comes later, so its picture shows no finger.
     for (const h of ['left', 'right']) {
-      pics.show(h, play[h]);
+      pics.show(h, targets[h].filter((i) => group.includes(i)).map((i) => fingers.get(i)));
       const list = targets[h].slice(0, 3);
       if (list.length) place(h, list.map((i) => [strings[i], fingers.get(i)]));
     }
@@ -171,5 +174,6 @@ export function createRing(svg, tuning) {
   const mark = (i) => strEls.forEach((g, k) => g.classList.toggle('cur', k === i));
 
   // grade 'perfect' gives a bigger glow in the bamboo colour.
-  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), mark };
+  // finger(i): only the finger flash, for a string that sounds but does not count (a weak string on the microphone).
+  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), finger, mark };
 }

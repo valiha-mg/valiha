@@ -1075,7 +1075,7 @@ function heard(string, strength, index, weak = false) {
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
   bump(string, strength, true);
-  if (weak) return;
+  if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
   press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));
