@@ -465,7 +465,9 @@ Shared microphone input (tuner screen and "Jouer au micro").
   sampleRate, read(buf), close() }`. Call it in a user gesture: the
   `AudioContext` starts before `getUserMedia`, in the gesture. Constraints:
   `echoCancellation`, `noiseSuppression` and `autoGainControl` are `false`.
-  `analyser.fftSize` is 4096. `read(buf)` fills a `Float32Array` of 4096
+  A high-pass filter at 80 Hz comes first: the hum of a low-cost microphone
+  hides the period of the string from the tuner (10 to 18 notes of 32 found
+  in the test recording). `analyser.fftSize` is 4096. `read(buf)` fills a `Float32Array` of 4096
   samples (`getFloatTimeDomainData`). `close()` stops the tracks and closes
   the context.
 - `onSamples(block, first)` (optional): the continuous stream. The
@@ -521,7 +523,13 @@ h.reset()
 - Latency: an event comes about 140 ms after the attack (half window, RISE,
   HOLD, hop grid). `time` stays the attack.
 - `expect(strings)`: these strings need less level (EXPECTED instead of
-  UNEXPECTED) and less evidence over a lower string (SMOOTH_EXPECTED).
+  UNEXPECTED), less evidence over a lower string (SMOOTH_EXPECTED) and
+  their peaks can be farther from the pitch (TOLERANCE_EXPECTED): a real
+  string is sharp at the attack, then drifts.
+- Free play (no string expected): a string is also reported under
+  UNEXPECTED when its salience is CLEAR times the noise floor. This is the
+  normalization for a low-cost microphone: the noise floor, not a fixed
+  level, sets the threshold.
 - `reset()`: forgets the onsets in progress, the events not yet given and
   the flux history. The samples stay (a sound that still rings is not a new
   onset). The time goes on.
@@ -536,16 +544,21 @@ h.reset()
   to m + 2 (twelfth guard: one very strong harmonic 3 of mi 4 is not a si 5);
   a string found at two onsets less than 60 ms apart is kept once.
 - Main constants (each one is commented in the file): `TOLERANCE` 30 cents,
+  `TOLERANCE_EXPECTED` 60 cents, `CLEAR` 300,
   `FLUX_MARGIN` 0.15, `MIN_GAP` 0.04 s, `HOLD` 0.06 s, `RISE` 0.017 s,
   `SPREAD` 0.2, `SMOOTH` 3, `SMOOTH_EXPECTED` 0.3, `RELATIVE` 0.35,
   `EXPECTED` 0.002 (-54 dB), `UNEXPECTED` 0.02 (-34 dB), `NOISE` 20,
   `LOUD` 0.1 (-20 dB).
+- Real recording (`test/fixtures/valiha-scale-lowcost-mic.wav`, strings 1
+  to 16 through a low-cost microphone, plucks at -45 to -25 dB, noise at
+  -45 dB): wait mode 16 of 16 with the app tuning from 25 cents flat to 40
+  cents sharp, free play 16 of 16 with no string too many.
 - Limits (tests of lots E1 and G, three synthetic sounds only):
   - A chord of an octave or a twelfth that is not expected (sol 3 + sol 4,
     mi 4 + si 5) loses the high string (octave 0/80, twelfth 0/90).
     Expected, it is found (octave 72/80, twelfth 90/90).
-  - The levels suppose a normal pluck near -23 dB RMS. A quiet microphone
-    needs a higher "Sensibilité".
+  - Free play with the app tuning 25 cents or more from the valiha gives
+    wrong strings: tune the app first (screen "Accorder").
   - `reset()` does not remove an attack that comes after the call: the app
     also ignores the strings heard just after its own sounds.
   - Not yet checked on a real valiha (inharmonicity, tube resonance, finger

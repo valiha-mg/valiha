@@ -82,6 +82,12 @@ Open:
 3. Play in time on the microphone: the timing is not measured on a real
    device. Tune "Décalage du micro" if the notes come late.
 
+Low-cost microphone (recording of Donovan, 2026-12-08): plucks at -45 to
+-25 dB, noise floor at -45 dB, a third of the energy under 100 Hz, strings
+up to 30 cents from the standard tuning. Done: expected strings accept 60
+cents, free play uses a threshold over the noise floor, 80 Hz high-pass
+before the tuner and the engine. The recording is a test of `hear.js`.
+
 Bugs found, not fixed (outside the scope of the feedback):
 
 1. Studio below 1180 px with the learner preview open: the preview panel

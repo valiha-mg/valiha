@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHearing } from '../app/src/hear.js';
 import { mix, SOUNDS, ksFracNote } from './synth.js';
@@ -193,4 +194,36 @@ test('speed: less than 2 ms of computation for each hop of 512 samples', (t) => 
   const ms = (performance.now() - start) / Math.floor(signal.length / 512);
   t.diagnostic(`${ms.toFixed(3)} ms per hop`);
   assert.ok(ms < 2, `${ms} ms per hop`);
+});
+
+// A real valiha through a low-cost microphone (Donovan, 2026-12-08): strings 1 to 16 in order, mono 16-bit WAV.
+// Plucks at -45 to -25 dB, noise floor at -45 dB, strong hum under 80 Hz, strings up to 30 cents from the
+// standard tuning, pitch drift after the attack.
+const REAL = (() => {
+  const buf = readFileSync(new URL('./fixtures/valiha-scale-lowcost-mic.wav', import.meta.url));
+  const sr = buf.readUInt32LE(24), x = new Float32Array((buf.length - 44) / 2);
+  for (let j = 0; j < x.length; j++) x[j] = buf.readInt16LE(44 + 2 * j) / 32768;
+  return { sr, x, times: [0.56, 1.22, 1.85, 2.37, 2.94, 3.48, 4.0, 4.53, 5.06, 5.61, 6.39, 6.86, 7.4, 7.87, 8.27, 8.69] };
+})();
+
+test('real recording, wait mode: 16 of 16 in order, with the app tuning 25 cents flat to 40 cents sharp', () => {
+  for (const cents of [-25, 0, 25, 40]) {
+    const h = createHearing({ sampleRate: REAL.sr, pitches: STD.map((p) => p + cents / 100) });
+    let next = 0;
+    const wrong = [];
+    h.expect([0]);
+    for (let k = 0; k < REAL.x.length; k += 128) {
+      for (const e of h.push(REAL.x.subarray(k, k + 128))) {
+        if (e.string !== next) wrong.push(`${e.string}@${e.time.toFixed(2)}`);
+        else h.expect(++next < 16 ? [next] : []);
+      }
+    }
+    assert.equal(next, 16, `${cents} cents: ${next} of 16`);
+    assert.deepEqual(wrong, [], `${cents} cents`);
+  }
+});
+
+test('real recording, free play (nothing expected): 16 of 16 strings, nothing more', () => {
+  const e = hear(REAL.sr, REAL.x);
+  assert.ok(same(e, REAL.times.map((time, string) => ({ string, time }))), show(e));
 });

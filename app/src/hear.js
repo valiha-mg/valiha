@@ -5,10 +5,13 @@
 //    A heard string explains a part of its harmonics, so that a higher string on them (octave, twelfth)
 //    must rise more than that part, at more than one of its harmonics.
 // 4. A heard string is reported over the level of its kind (expected or not) and near the best string of the onset.
+//    In free play (nothing expected), a string far over the noise floor is reported too (low-cost microphones).
 // 5. A string found at two near onsets (a fast strum) is kept at the onset where it rises most.
 // Levels are amplitudes of a sine: 1 is full scale.
 
 const TOLERANCE = 30; // Cents. A harmonic peak must be this near to h * f.
+const TOLERANCE_EXPECTED = 60; // Cents, for an expected string. A real string is sharp at the attack, then drifts
+                               // (up to 100 cents in a test recording): the app tuning is never exact.
 const WEIGHTS = [1, 1 / 2, 1 / 3, 1 / 4]; // Weight of harmonics 1 to 4 in the salience of a string.
 const FLOOR_PERCENTILE = 0.2; // The noise floor is the lowest value, over FLUX_FRAMES frames, of this percentile of the amplitudes.
 const MIN_FLOOR = 1e-6; // Lowest noise floor (-120 dB), for digital silence.
@@ -29,6 +32,8 @@ const RELATIVE = 0.35; // A reported string has at least this part of the larges
 const EXPECTED = 0.002; // Lowest level of an expected string (about -54 dB).
 const UNEXPECTED = 0.02; // Lowest level of a string that is not expected (about -34 dB).
 const NOISE = 20; // Lowest salience of a heard string, as a multiple of the noise floor.
+const CLEAR = 300; // When no string is expected (free play), a string this far over the noise floor (salience) is
+                   // reported under UNEXPECTED too: a low-cost microphone gives plucks of -45 to -25 dB.
 const LOUD = 0.1; // Level of a strong pluck (about -20 dB): strength 1.
 
 const hz = (p) => 440 * 2 ** ((p - 69) / 12);
@@ -90,9 +95,9 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
   const spectra = Array.from({ length: keep }, () => new Float32Array(kMax + 2));
   let write = 0, total = 0, frame = -1, expected = new Set(), fluxes = [], floors = [], lastOnset = -Infinity, pending = [], held = [];
 
-  // Largest local maximum of rise near f (within TOLERANCE cents, after interpolation), or 0.
-  function peak(f) {
-    const lo = (f * 2 ** (-TOLERANCE / 1200)) / binHz, hi = (f * 2 ** (TOLERANCE / 1200)) / binHz;
+  // Largest local maximum of rise near f (within tol cents, after interpolation), or 0.
+  function peak(f, tol) {
+    const lo = (f * 2 ** (-tol / 1200)) / binHz, hi = (f * 2 ** (tol / 1200)) / binHz;
     let best = 0;
     for (let k = Math.max(1, Math.floor(lo)); k <= Math.min(kMax, Math.ceil(hi)); k++) {
       const a = rise[k - 1], b = rise[k], c = rise[k + 1];
@@ -109,11 +114,11 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
     const explained = []; // [frequency, rise, largest of the 4 neighbours] for each harmonic of a lower heard string.
     const heard = [];
     for (const i of order) {
-      const f = freqs[i], smooth = expected.has(i) ? SMOOTH_EXPECTED : SMOOTH;
+      const f = freqs[i], smooth = expected.has(i) ? SMOOTH_EXPECTED : SMOOTH, tol = expected.has(i) ? TOLERANCE_EXPECTED : TOLERANCE;
       const raw = [0], own = [0]; // raw[m]: rise at harmonic m. own[m]: the part that no lower heard string explains.
       const shared = []; // Harmonics on a harmonic of a lower heard string.
       for (let m = 1; m * f <= top; m++) {
-        raw.push(peak(m * f));
+        raw.push(peak(m * f, tol));
         const e = explained.reduce((s, [fe, r, n]) => (near(fe, m * f) ? s + Math.min(r, smooth * n) : s), 0);
         own.push(Math.max(0, raw[m] - e));
         if (e > 0) shared.push(m);
@@ -131,7 +136,8 @@ export function createHearing({ sampleRate, pitches, window = 4096, hop = 512 })
       const outside = (mask) => WEIGHTS.reduce((s, w, j) => (mask & (1 << j) ? s : s + w * own[j + 1]), 0);
       if (salience < NOISE * floor || covers[i].some((mask) => outside(mask) < SPREAD * salience)) continue;
       // The string is heard. It explains its harmonics, but it is reported only over the level of its kind.
-      heard.push({ string: i, salience, level, report: level >= (expected.has(i) ? EXPECTED : UNEXPECTED) });
+      const report = expected.has(i) ? level >= EXPECTED : level >= UNEXPECTED || (!expected.size && salience >= CLEAR * floor);
+      heard.push({ string: i, salience, level, report });
       for (let m = 2; m < raw.length - 2; m++) explained.push([m * f, raw[m], Math.max(raw[m - 2], raw[m - 1], raw[m + 1], raw[m + 2])]);
     }
     const most = Math.max(0, ...heard.map((s) => s.salience));

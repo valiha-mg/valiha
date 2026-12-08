@@ -38,7 +38,10 @@ export async function openMic({ onSamples = null } = {}) {
     ctx.close();
   };
   const analyser = new AnalyserNode(ctx, { fftSize: 4096 });
-  const source = ctx.createMediaStreamSource(stream);
+  // High-pass: a low-cost microphone adds a hum under 80 Hz (a third of the energy in a test recording),
+  // which hides the period of the string from the tuner. The lowest string of a valiha is over 65 Hz.
+  const source = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 80 });
+  ctx.createMediaStreamSource(stream).connect(source);
   source.connect(analyser);
   if (onSamples) {
     try {
