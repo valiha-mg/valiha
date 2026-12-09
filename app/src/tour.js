@@ -13,7 +13,7 @@ const STOPS = [
   { sel: '#arrival', side: 'top', title: 'Arrivée des notes', text: 'Choisissez ici d\'où arrivent les notes : elles tombent sur la feuille, ou elles arrivent sur le cercle de l\'extérieur ou de l\'intérieur.' },
   { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
   { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },
-  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Chaque disque est une leçon. Choisissez-en un pour le jouer. Votre progrès reste sur cet appareil.' },
+  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre parcours', text: 'Chaque disque est une leçon. Choisissez-en un pour le jouer. En bas, Mes disques range vos morceaux du studio et les disques reçus. Votre progrès reste sur cet appareil.' },
 ];
 
 let seen = false; // Memory copy, for a browser that blocks storage.

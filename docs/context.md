@@ -36,6 +36,10 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | disc | disque | One lesson of the path, a 78 rpm disc in its sleeve on the shelf of the cabinet. Hover or focus turns it to show its label: number, title, "Record N %" or "À découvrir". A click opens the lesson. |
 | sleeve | pochette | The flat cardboard or kraft cover of a disc. Its edge has a typed label: the number in roman numerals and the short title. The sleeve of the current lesson sticks out, with a bookmark. |
 | record player | tourne-disque | The small record player on the cabinet. It holds the disc of the current lesson; its platter turns while the lesson plays. |
+| my discs | Mes disques | The last level of the shelf, under the path: the drafts of the studio with notes and the received discs, on the same device. They play like a lesson and keep a record, but never change the path. See `docs/learner-app.md`, section "Mes disques". |
+| received disc | disque reçu | A lesson that a learner adds to Mes disques from a share link or from the files of the studio (`.zip`, or `lesson.json` and `song.mid`). Key `valiha.disks.v1`, id `recu-<hash>`. Tag "Reçu". UI: "Ajouter à Mes disques", "Retirer de Mes disques". |
+| share link | lien de partage | A link to the learner app with the whole disc in it: `#disque=<code>` (`disks.js`). No server. UI: "Partager le lien", "Lien copié.". |
+| to play again | À rejouer | Tag of a lesson or a disc played once or more, last played 21 days ago or more (`toReplay`, `REPLAY_DAYS`). A reminder only: no points, no counter. |
 | lesson | leçon | A song or exercise with its sections, tempo and short instruction. |
 | section | passage | A part of a lesson that the learner can loop. The teacher sets it in the studio ("Passages" tab). |
 | path | parcours | An ordered list of lessons. All the lessons are open: no lock. |

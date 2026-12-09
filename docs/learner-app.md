@@ -199,6 +199,7 @@ Decisions of step 3:
 | `app/src/instruments.js` | logic agent | Valihas of the learner: storage, check, migration, new valiha |
 | `app/src/retune.js`, `pitch.js`, `mic.js`, `mic-worklet.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input and its AudioWorklet. `pitch.js` is pure |
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
+| `app/src/disks.js` | UI agent | "Mes disques": share code of a disc, zip reading, received discs in storage. Pure |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `hands.js`, `lanes.js`, `radial.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
@@ -252,7 +253,8 @@ All data stays in `localStorage` on the device. Every read and write is in
 | `valiha.settings.v1` | `settings.js` | Settings object (below). Also read by an inline script in the `<head>` of `index.html` and `studio.html`, so that the theme and hand colours apply before the first paint |
 | `valiha.tour.v1` | `tour.js` | `'done'` when the guided tour was shown |
 | `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
-| `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`) |
+| `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`). The learner app reads it for "Mes disques" and never writes it |
+| `valiha.disks.v1` | `disks.js` | Received discs of "Mes disques": `{ list: [{ id, meta, midi, added }] }` (section "Mes disques") |
 | `valiha.instruments.v1` | `instruments.js` | Valihas of the learner: `{ current: id, list: [instrument], way: 'follow' \| 'tune' }` (below). Not a setting: the settings reset keeps it |
 | `valiha.tuning.v1` | `instruments.js` | Old tuning of the learner (until 2026-12-08): `{ base: 'valiha-16', pitches: [16 numbers], way }`. Read once by the migration, then removed |
 
@@ -417,6 +419,11 @@ Progress object:
 - `firstToPlay(p, path)`: the lesson of the first view: the first lesson
   of `path` with no record of 90 % or more (`best < 0.9`), else the first
   lesson. All the lessons are open.
+- `REPLAY_DAYS = 21`. `toReplay(rec, today)`: `true` when the entry
+  `rec` (`p.lessons[id]`, or `undefined`) has `plays` of 1 or more and a
+  `last` date `REPLAY_DAYS` days before `today` or earlier. It gives the
+  tag "À rejouer" (section "Mes disques"). A reminder only: no points, no
+  counter.
 
 `today` is a local date string `YYYY-MM-DD`.
 
@@ -1152,18 +1159,31 @@ Same visual identity as the mockup.
   in equal parts on the levels (10 lessons: 5 and 5; 3 lessons: 2 and 1;
   17 lessons: 3 levels of 6, 6 and 5). A bamboo bookend ends each level,
   a rail is under each level. The sleeves take their height from the level
-  (container units), so that more levels give smaller sleeves.
+  (container units), so that more levels give smaller sleeves. Under the
+  path, the level "Mes disques" (section "Mes disques"), 0.7 of the height
+  of a level of the path: at 1440 x 900 a level of the path is 14.5 rem
+  high (21.2 rem before 2026-12-09), the level "Mes disques" 10.2 rem.
 - A sleeve: flat board, kraft or paper (3 materials in turn), 7 colours in
   turn, a height that varies a little, the black edge of the shellac disc
   out of its top. Sleeves 3 and 8 lean on their right neighbour (never the
   current one). The edge has a typed vertical label: the number in roman
   numerals and the short title (`shortTitle`, 22 characters with the
-  number; CSS ends a longer word with an ellipsis).
+  number; CSS ends a longer word, or a label longer than a low sleeve,
+  with an ellipsis).
 - Hover or keyboard focus: the disc comes out of the sleeve and turns
   (`rotateY`, perspective, 0.35 s) to face the learner in the middle of its
   level. Its face shows the grooves and a round paper label: the number,
   the full title, then "Record N %" or "À découvrir". With
-  `prefers-reduced-motion` it turns with no transition.
+  `prefers-reduced-motion` it turns with no transition. The face is a
+  square from the foot of the sleeve, `0.95 rem x --h` wide (the size of
+  a sleeve in a level of 21.2 rem), never wider than the level: it does
+  not get smaller with a lower level, and it can be taller than its
+  sleeve. The level of the face goes over the rails and the objects on
+  the cabinet (`z-index: 4`, under the light layer).
+- "À rejouer": a sleeve with `toReplay` true has a small dark typed tag
+  "À rejouer" at the foot of its edge (the label above gets shorter), ", à
+  rejouer" at the end of its `aria-label` and ". À rejouer" at the end of
+  its tooltip.
 - The sleeve of the current lesson sticks out a little and has a silk
   bookmark (`aria-current="step"`).
 - Each sleeve is a `button`. `aria-label`: "Leçon N, title, record N %" or
@@ -1375,7 +1395,7 @@ Same visual identity as the mockup.
     the whole lesson with an accuracy of 95 % or more below the base tempo
     ("Essayez au tempo de base (N bpm).", button "Tempo de base").
   - Buttons "Rejouer" and "Leçon suivante" (always active; hidden at the
-    last lesson and in the preview). "Leçon suivante" has the focus when it
+    last lesson, in the preview and for a disc of "Mes disques"). "Leçon suivante" has the focus when it
     shows. Escape closes the summary and moves the playhead to the start of
     the range.
 
@@ -1497,8 +1517,8 @@ its tuning (tuner screen) are the only setting. Tune first.
   that is not weak to `onAttack`, and does nothing else (no score, no bump,
   no `press`). The stop function stops the microphone only when
   `listenMic` started it.
-- Help "Jouer les cordes" (`#keyhelp`, 3 tabs: "Jouer", "Repères",
-  "Touches", the same tab component as the settings, so that it never
+- Help "Jouer les cordes" (`#keyhelp`, 4 tabs: "Jouer", "Repères",
+  "Touches", "Mes disques" (section "Mes disques"), the same tab component as the settings, so that it never
   scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
   l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et
@@ -1678,9 +1698,12 @@ series does not pulse.
   Under 760 px high the instruction is hidden and the ring is
   `min(84vw, 29dvh - 3rem)` (lanes about 107 px high at 390 x 700).
 - Path drawer: the "Parcours" button opens the cabinet (notebook, lamp,
-  record player, the shelf of discs, levels 22 rem high) plus "Studio
-  enseignant" and "Plein écran". The drawer scrolls inside when it is
-  taller than the window (one scroll bar, no page scroll). The focus goes to the current lesson. Escape, the backdrop or a
+  record player, the shelf of discs and the level "Mes disques") plus
+  "Studio enseignant" and "Plein écran". The drawer has the height of the
+  screen and the levels share it (a level of the path 13 rem at least,
+  "Mes disques" 8 rem at least): at 360 x 740 and 390 x 844 it does not
+  scroll. It scrolls inside only when the screen is lower than the
+  cabinet (phone landscape; one scroll bar, no page scroll). The focus goes to the current lesson. Escape, the backdrop or a
   choice of lesson closes it.
 - Phone landscape (500 px high or less): header on one row, the ring on the
   left (as high as the room), the sheet on the right with no instruction,
@@ -1695,6 +1718,133 @@ series does not pulse.
   the panel on the right in two columns. Touch targets are 44 px high.
 - Tuner screen on a computer: the sheet grows to the top of the room and
   over the ledge; under 820 px high the panel is 88 % of its size.
+
+## Mes disques
+
+A learner keeps the pieces of the studio and the discs that other people
+send, on the same device. No account, no server.
+
+### Discs
+
+- Drafts: each draft of `valiha.studio.v1` (same device, same storage,
+  read with `loadStore` of `studio-model.js`) with one note or more and
+  the tuning `valiha-16`. Lesson: `draftToLesson(draft, reference)`, id
+  `brouillon-<uid>`, title the draft title or "Sans titre", sections with
+  `start < end` only. Tag "Brouillon".
+- Received discs: each entry of `valiha.disks.v1` that `parseLesson`
+  reads with one note or more. Id `recu-<hash>`. Tag "Reçu". An invalid
+  entry is left out; the app never stops on it.
+- Newest first (draft `updated`, received `added`). The list follows the
+  storage of another tab (event `storage`): the studio saves a draft, the
+  level shows it.
+
+### Shelf
+
+- The last level of the shelf, under the path, 0.7 of the height of a
+  level of the path, with its own rail. On the rail: the typed label "Mes
+  disques" (it names the level, `aria-labelledby`) and a folder button
+  "Ouvrir un disque" (tooltip "Ouvrir un disque : le .zip du studio, ou
+  lesson.json et song.mid").
+- The discs lie in a pile, newest on top: a plain sleeve seen from its
+  side (kraft for a draft, grey board for a received disc), a typed paper
+  label with the title (ellipsis), a dark typed tag "Brouillon" or "Reçu",
+  and "À rejouer" when `toReplay` is true. No roman number. `aria-label`:
+  "title, brouillon, record N %" or "title, reçu, à découvrir", then ", à
+  rejouer". Tooltip: "title (brouillon). Joué N fois, record N %. À
+  rejouer". The current disc sticks out (`aria-current`). On a level of
+  240 px or less (1024 x 768, a phone of 360 px) a disc with "À rejouer"
+  hides its kind tag, so that the title stays readable: the colour of the
+  sleeve, the `aria-label` and the tooltip keep the kind.
+- When the pile is higher than the level (`fitPile`, a `ResizeObserver` on
+  the pile): the newest discs that fit stay, and a typed tag "+N" on top
+  of the pile ("N autres disques") opens a menu of the others (the current
+  one checked).
+- Empty level: a typed card "Vos morceaux du studio et les disques reçus
+  se rangent ici." with the link "Ouvrir le studio".
+- Not in the studio preview (`?preview`): no level, no link, no import.
+- Help, tab "Mes disques": where the discs come from, how to receive one
+  (a link, or the folder button and a file), the button "Options du
+  disque", and "À rejouer" (3 weeks or more). The guided tour step
+  "Votre parcours" adds: "En bas, Mes disques range vos morceaux du studio
+  et les disques reçus."
+
+### Play
+
+- A click opens the disc as a lesson: all modes, scoring, sections. The
+  kicker of the sheet is "Mes disques". Progress goes to
+  `progress.lessons[id]` with `recordRun`. A disc never changes the path,
+  `firstToPlay` or "Leçon suivante" (hidden for a disc).
+- Head of the sheet, on the right: the button "Options du disque" (only
+  for a disc of Mes disques). Its menu: "Partager le lien"; then "Ouvrir
+  dans le studio" for a draft (`studio.html?draft=<uid>`, same tab), or
+  "Retirer de Mes disques…" for a received disc (dialog "Retirer ce disque
+  ?", "« title » quitte Mes disques. Son record reste sur cet appareil.",
+  "Annuler" or "Retirer"; then the toast "Disque retiré de Mes disques.").
+  Removing the current disc opens the lesson of `firstToPlay`.
+- "Partager le lien": `navigator.share({ title, url })` when it exists,
+  else the clipboard and the toast "Lien copié.". A draft gives its files
+  as the studio preview does (`lessonMeta`, `draftToMidi`, id "brouillon"
+  and title "Sans titre" when empty, sections with `startBeat < endBeat`).
+
+### Share link
+
+- `<page URL without hash>#disque=<code>`.
+- Code: the bytes `[1 (format)][length of the meta, 4 bytes big endian]
+  [meta JSON, UTF-8][song.mid]`, compressed with
+  `CompressionStream('deflate-raw')`, then base64url with no padding.
+- Limits: a code of 100 000 characters at most, 262 144 bytes at most once
+  decoded (the decoder stops as soon as it gets more).
+- On start (and on `hashchange`), when the hash has `disque=`: the hash
+  goes at once (`history.replaceState`), the code is decoded, the meta
+  must have a title and a known tuning (`valiha-16`), and `parseLesson`
+  must give one note or more. Then the dialog with no inner scroll: the
+  title, "Auteur" (when given), "Notes", "Durée", the buttons "Annuler"
+  and "Ajouter à Mes disques" (focused). "Ajouter": the entry goes to
+  `valiha.disks.v1` (`added` today), the disc opens. A disc already stored
+  (same id) opens with the toast "Ce disque est déjà dans Mes disques.".
+  A bad link: the toast "Ce lien de disque est abîmé ou incomplet."; an
+  unknown tuning: "Ce disque demande un accord que l'appli ne connaît
+  pas."; the app starts normally. The dialog comes before the guided
+  tour.
+- Id of a received disc: `recu-` and the 8 hex characters of the `crc32`
+  (`studio-midi.js`) of its share code.
+
+### Import
+
+- "Ouvrir un disque" opens a file input (`.zip`, `.json`, `.mid`,
+  `.midi`, several files). A `.zip` exported by the studio goes through
+  `readZip`; else `lesson.json` and `song.mid` are read together. A file
+  of more than 4 MB is refused. Then the same checks, dialog and add as a
+  link (the id comes from the share code of the files). A bad file: the
+  toast "Ce fichier n'est pas un disque lisible. Choisissez le .zip
+  exporté par le studio, ou lesson.json et song.mid ensemble.".
+
+### `app/src/disks.js`
+
+Pure, no DOM. Imports `crc32` and `toBase64` from `studio-midi.js`.
+
+- `DISKS_KEY = 'valiha.disks.v1'`. `TUNINGS = ['valiha-16']`.
+  `BAD_LINK`, `BAD_FILE`: the messages above.
+- `encodeDisk(meta, midiBytes)`: async, the share code.
+- `decodeDisk(code)`: async, `{ meta, midi }` (`midi` a `Uint8Array`).
+  Throws `Error(BAD_LINK)` on any bad code (characters, length, base64,
+  deflate, size, format byte, meta length, JSON, meta not an object, no
+  MIDI byte).
+- `shareUrl(meta, midiBytes, base = location)`: async, the share link.
+  The studio calls it.
+- `diskId(code)`: `'recu-' + 8 hex characters`.
+- `metaProblem(meta, bad)`: `''`, `bad` (no object or no string title) or
+  the message of an unknown tuning.
+- `readZip(bytes)`: async, `{ meta, midi }`. Reads the end of central
+  directory, the central headers (sizes, method, offset), then each local
+  header. Methods 0 (store) and 8 (deflate, `DecompressionStream`), 262 144
+  bytes at most per file. `lesson.json` and `song.mid` at the root or in
+  the same folder of one level. Throws `Error(BAD_FILE)`.
+- `fromBase64(s)`: `Uint8Array`.
+- `loadDisks(storage)`: the valid entries of `{ list }` (id
+  `recu-` and 8 hex characters, `meta` an object, `midi` and `added`
+  strings). Never throws. `saveDisks(list, storage)`: `true`, or `false`
+  when the storage refuses the write.
 
 ## Studio preview
 

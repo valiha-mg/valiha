@@ -53,6 +53,8 @@ try {
   <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-tuner" viewBox="0 0 24 24"><path d="M8 2v7a4 4 0 0 0 8 0V2"/><path d="M12 13v9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
 </svg>
 
@@ -142,7 +144,8 @@ try {
       <div class="case">
         <span class="pole l" aria-hidden="true"></span><span class="pole r" aria-hidden="true"></span><span class="back" aria-hidden="true"></span>
         <div class="rail top" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>
-        <!-- The shelf of discs (app.js, renderPath): levels of sleeves, a rail under each level. -->
+        <!-- The shelf of discs (app.js, renderPath): levels of sleeves, a rail under each level, then the level
+             "Mes disques" (renderMine) with its rail. -->
         <div class="shelf" id="lessons" role="group" aria-label="Leçons du parcours"></div>
       </div>
       <section class="drawer-only">
@@ -175,6 +178,7 @@ try {
       <section class="sheet antemoro" aria-labelledby="ltitle">
         <div class="sheethead">
           <p class="kicker" id="kicker"></p>
+          <button class="ibtn diskbtn" id="diskbtn" type="button" popovertarget="diskmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Options du disque" title="Options du disque" hidden><svg class="i"><use href="#i-more"/></svg></button>
           <h2 id="ltitle">Chargement de la leçon</h2>
           <p class="cons" id="cons"></p>
         </div>
@@ -303,6 +307,7 @@ try {
     <button type="button" role="tab" id="help-tab-play" aria-controls="help-panel-play" aria-selected="true" tabindex="0">Jouer</button>
     <button type="button" role="tab" id="help-tab-marks" aria-controls="help-panel-marks" aria-selected="false" tabindex="-1">Repères</button>
     <button type="button" role="tab" id="help-tab-keys" aria-controls="help-panel-keys" aria-selected="false" tabindex="-1">Touches</button>
+    <button type="button" role="tab" id="help-tab-disks" aria-controls="help-panel-disks" aria-selected="false" tabindex="-1">Mes disques</button>
   </div>
   <div class="help-panels">
   <div class="set-panel" role="tabpanel" id="help-panel-play" aria-labelledby="help-tab-play">
@@ -337,12 +342,31 @@ try {
       </ul></div>
     </div>
   </div>
+  <div class="set-panel" role="tabpanel" id="help-panel-disks" aria-labelledby="help-tab-disks" hidden>
+    <p>En bas du meuble, Mes disques range vos morceaux : les brouillons du studio qui ont des notes, et les disques reçus. Ils se jouent comme une leçon et gardent leur record. Ils ne changent pas le parcours.</p>
+    <p>Pour recevoir un disque, ouvrez son lien de partage. Ou cliquez sur le dossier à côté de « Mes disques », puis choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.</p>
+    <p>Le bouton à droite du titre de la feuille partage le lien du disque en cours. Il ouvre aussi un brouillon dans le studio, ou retire un disque reçu.</p>
+    <p>« À rejouer » marque une leçon ou un disque joué pour la dernière fois il y a 3 semaines ou plus.</p>
+  </div>
   </div>
 </div>
 
 <div id="instmenu" class="menu" role="menu" aria-label="Valihas" popover></div>
 <div id="managemenu" class="menu" role="menu" aria-label="Gérer les valihas" popover></div>
 <div id="inputmenu" class="menu" role="menu" aria-label="Entrée" popover></div>
+<div id="diskmenu" class="menu" role="menu" aria-label="Options du disque" popover></div>
+<div id="moremenu" class="menu" role="menu" aria-label="Autres disques" popover></div>
+<input id="diskfile" type="file" accept=".zip,.json,.mid,.midi" multiple hidden>
+
+<!-- Dialog of a disc (app.js, ask): a new disc to add to Mes disques, or a received disc to remove. No scroll. -->
+<dialog class="settings instdlg diskdlg" id="diskdlg" aria-labelledby="diskdlgtitle">
+  <header><h2 id="diskdlgtitle"></h2></header>
+  <div class="set-body"><p id="diskdlgtext" hidden></p><dl id="diskdlgrows" hidden></dl></div>
+  <footer>
+    <button class="btn" id="diskcancel" type="button">Annuler</button>
+    <button class="btn primary" id="diskok" type="button"></button>
+  </footer>
+</dialog>
 
 <dialog class="settings instdlg" id="instdlg" aria-labelledby="instdlgtitle">
   <header><h2 id="instdlgtitle">Nouveau valiha</h2></header>

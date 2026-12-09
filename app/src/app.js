@@ -1,10 +1,15 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
-// header, path, sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
+// header, path, "Mes disques", sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
 import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
 import {
-  loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay,
+  loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay, toReplay,
 } from './progress.js';
+import {
+  DISKS_KEY, BAD_LINK, BAD_FILE, decodeDisk, encodeDisk, shareUrl, diskId, metaProblem, readZip, loadDisks, saveDisks, fromBase64,
+} from './disks.js';
+import { STORE_KEY, loadStore, draftToLesson } from './studio-model.js';
+import { draftToMidi, lessonMeta, toBase64 } from './studio-midi.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
@@ -260,16 +265,18 @@ function menuItem(menu, label, fn, { why = '', checked = null, note = '' } = {})
   return b;
 }
 // The menu stays invisible (no data-placed) until it has its place, so that it does not show at a wrong place first.
-function bindMenu(menu, btn, fill) {
+// button: the button, or its id when the button is made again (the "+N" of Mes disques).
+function bindMenu(menu, button, fill) {
+  const btn = typeof button === 'string' ? { get el() { return $(button); } } : { el: button };
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState !== 'open') return;
     delete menu.dataset.placed;
     fill();
   });
   menu.addEventListener('toggle', (e) => {
-    btn.setAttribute('aria-expanded', e.newState === 'open');
-    if (e.newState !== 'open') return;
-    const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    btn.el?.setAttribute('aria-expanded', e.newState === 'open');
+    if (e.newState !== 'open' || !btn.el) return;
+    const r = btn.el.getBoundingClientRect(), m = menu.getBoundingClientRect();
     const top = r.top > innerHeight / 2 ? r.top - m.height - 4 : r.bottom + 4;
     menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(top, innerHeight - m.height - 8))}px`;
@@ -683,7 +690,7 @@ function showSummary(s, full, before) {
     $('advicebtn').textContent = a[1] ?? '';
     $('advicebtn').onclick = a[2] ?? null;
   }
-  const nextId = preview ? null : path[lessonIndex() + 1];
+  const nextId = preview || mineOf(lesson.id) ? null : path[lessonIndex() + 1]; // Mes disques: no next lesson.
   $('next').hidden = !nextId;
   $('summary').hidden = false;
   $(nextId ? 'next' : 'again').focus();
@@ -904,29 +911,33 @@ function renderStreak() {
 // One sleeve per lesson, on 2 levels or more, 8 sleeves at most per level. Material and colour in turn, a height that
 // varies a little (--h, style.css), sleeves 3 and 8 lean. The edge has a typed label: the roman number and the short
 // title. Hover or keyboard focus turns the disc to the middle of its level (--dx) and shows its face. The current
-// lesson sticks out with a bookmark, and its disc is on the record player.
+// lesson sticks out with a bookmark, and its disc is on the record player. A lesson to play again (toReplay) has a
+// small typed tag "À rejouer" on its edge. Under the path, the level "Mes disques" (renderMine).
 const SLEEVE_H = [19, 19.6, 19.1, 20.4, 19.3, 19.8, 20.2, 19, 20.6, 19.4];
-const LABEL = 22; // Characters on the edge label, number included: they fit at the smallest scale (style.css).
+const LABEL = 22; // Characters on the edge label, number included. On a low level CSS ends a longer label with an ellipsis.
 const RAIL = '<div class="rail" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>';
 const SLEEVE = '<span class="turn"><span class="edge"><span class="t"><b></b> <span></span></span></span><span class="face" aria-hidden="true">'
   + '<span class="vinyl"><span class="lab"><b></b><span></span><em></em></span></span></span></span>';
 function renderPath() {
   const ids = preview ? (lesson ? [lesson.id] : []) : path;
   const rows = Math.max(2, Math.ceil(ids.length / 8)), per = Math.ceil(ids.length / rows) || 1;
-  const shelf = $('lessons');
-  shelf.innerHTML = Array.from({ length: rows }, () => `<div class="level"><ol class="row"></ol></div>${RAIL}`).join('');
+  const shelf = $('lessons'), day = today();
+  shelf.innerHTML = Array.from({ length: rows }, () => `<div class="level"><ol class="row"></ol></div>${RAIL}`).join('')
+    + (preview ? '' : MINE);
   shelf.querySelectorAll('.row').forEach((ol, r) => {
     ol.start = r * per + 1;
     const end = Object.assign(document.createElement('li'), { className: 'end' });
     end.setAttribute('aria-hidden', 'true');
-    ol.append(...ids.slice(r * per, (r + 1) * per).map((id, j) => sleeve(id, r * per + j)), end);
+    ol.append(...ids.slice(r * per, (r + 1) * per).map((id, j) => sleeve(id, r * per + j, day)), end);
   });
+  if (!preview) renderMine(day);
   const k = lesson ? ids.indexOf(lesson.id) : -1;
   $('playernum').textContent = k < 0 ? '' : roman(k + 1);
   $('player').dataset.c = k < 0 ? '' : k % 7;
+  $('diskbtn').hidden = !mineOf(lesson?.id);
 }
-function sleeve(id, k) {
-  const rec = preview ? null : progress.lessons[id], now = lesson?.id === id, n = roman(k + 1);
+function sleeve(id, k, day) {
+  const rec = preview ? null : progress.lessons[id], now = lesson?.id === id, n = roman(k + 1), due = toReplay(rec, day);
   const title = titles[id] ?? `Leçon ${k + 1}`, best = rec ? `Record ${pct(rec.best)}` : 'À découvrir';
   const li = document.createElement('li'), b = document.createElement('button');
   li.style.setProperty('--h', SLEEVE_H[k % SLEEVE_H.length]);
@@ -944,8 +955,9 @@ function sleeve(id, k) {
     b.querySelector('.edge').insertAdjacentHTML('afterbegin', '<span class="rib" aria-hidden="true"></span>');
     b.setAttribute('aria-current', 'step');
   }
-  b.setAttribute('aria-label', `Leçon ${k + 1}, ${title}, ${best.toLowerCase()}`);
-  if (rec?.plays) b.title = `Jouée ${rec.plays} fois, record ${pct(rec.best)}`;
+  if (due) b.querySelector('.edge').insertAdjacentHTML('beforeend', `<span class="due">${DUE}</span>`);
+  b.setAttribute('aria-label', `Leçon ${k + 1}, ${title}, ${best.toLowerCase()}${due ? `, ${DUE.toLowerCase()}` : ''}`);
+  if (rec?.plays) b.title = `Jouée ${rec.plays} fois, record ${pct(rec.best)}${due ? `. ${DUE}` : ''}`;
   const face = () => {
     const lv = b.closest('.level').getBoundingClientRect(), r = b.getBoundingClientRect();
     b.style.setProperty('--dx', `${(lv.left + lv.width / 2 - r.left).toFixed(1)}px`);
@@ -959,6 +971,245 @@ function sleeve(id, k) {
   li.append(b);
   return li;
 }
+
+/* ---------- Mes disques: the studio drafts and the received discs ---------- */
+// The last level of the shelf. Its discs: each draft of the studio (valiha.studio.v1) with one note or more, id
+// 'brouillon-<uid>', and each received disc (valiha.disks.v1, disks.js), id 'recu-<hash>'. Newest first. They play like
+// a lesson and keep their progress under their id, but they never change the path, firstToPlay or "Leçon suivante".
+// mine: [{ id, kind: 'draft' | 'received', title, date, lesson (parseLesson shape, reference tuning), draft | entry }].
+const DUE = 'À rejouer', KIND = { draft: 'Brouillon', received: 'Reçu' };
+const MINE = '<div class="level mine" role="group" aria-labelledby="minetag"></div><div class="rail minerail">'
+  + '<span class="lash" aria-hidden="true"></span><span class="lash r" aria-hidden="true"></span><span class="railtags">'
+  + '<span class="shelftag" id="minetag">Mes disques</span><button class="railbtn" id="diskopen" type="button" aria-label="Ouvrir un disque" '
+  + 'title="Ouvrir un disque : le .zip du studio, ou lesson.json et song.mid"><svg class="i"><use href="#i-open"/></svg></button></span></div>';
+let mine = [];
+const mineOf = (id) => mine.find((d) => d.id === id);
+function readMine() {
+  mine = [];
+  if (preview || !reference) return;
+  for (const d of loadStore(store).drafts) {
+    try {
+      if (!d.notes.length || d.tuning !== TUNING) continue;
+      const id = `brouillon-${d.uid}`, title = d.title.trim() || 'Sans titre', l = draftToLesson(d, reference);
+      mine.push({ id, kind: 'draft', title, date: d.updated, draft: d,
+        lesson: { ...l, id, title, sections: l.sections.filter((x) => x.start < x.end) } });
+    } catch { /* A broken draft stays out. */ }
+  }
+  for (const e of loadDisks(store)) {
+    try {
+      if (metaProblem(e.meta, BAD_LINK)) continue;
+      const l = parseLesson(e.meta, fromBase64(e.midi), reference), title = e.meta.title.trim() || 'Sans titre';
+      if (!l.notes.length) continue;
+      const instruction = typeof l.instruction === 'string' ? l.instruction : '';
+      mine.push({ id: e.id, kind: 'received', title, date: e.added, entry: e, lesson: { ...l, id: e.id, title, instruction } });
+    } catch { /* An invalid entry stays out. */ }
+  }
+  mine.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+// The pile of the level: a tag "+N" on top (hidden), then one plain sleeve per disc. Empty: a typed card.
+function renderMine(day) {
+  const level = $('lessons').querySelector('.mine');
+  $('diskopen').onclick = () => $('diskfile').click();
+  if (!mine.length) {
+    level.innerHTML = '<p class="mineempty">Vos morceaux du studio et les disques reçus se rangent ici. <a href="studio.html">Ouvrir le studio</a></p>';
+    return;
+  }
+  const ol = Object.assign(document.createElement('ol'), { className: 'pile', id: 'pile' });
+  const more = Object.assign(document.createElement('li'), { className: 'more', hidden: true });
+  more.innerHTML = '<button id="morebtn" type="button" popovertarget="moremenu" aria-haspopup="menu" aria-expanded="false"></button>';
+  ol.append(more, ...mine.map((d) => flat(d, day)));
+  level.replaceChildren(ol);
+  pileFit.disconnect();
+  pileFit.observe(ol);
+}
+function flat(d, day) {
+  const rec = progress.lessons[d.id], now = lesson?.id === d.id, due = toReplay(rec, day);
+  const li = document.createElement('li'), b = document.createElement('button');
+  li.dataset.id = d.id;
+  b.type = 'button';
+  b.className = `flat ${d.kind}${now ? ' on' : ''}`;
+  b.innerHTML = `<span class="t"></span><span class="kind">${KIND[d.kind]}</span>${due ? `<span class="due">${DUE}</span>` : ''}`;
+  b.querySelector('.t').textContent = d.title;
+  b.setAttribute('aria-label', `${d.title}, ${KIND[d.kind].toLowerCase()}, ${rec ? `record ${pct(rec.best)}` : 'à découvrir'}${due ? `, ${DUE.toLowerCase()}` : ''}`);
+  b.title = `${d.title} (${KIND[d.kind].toLowerCase()})${rec?.plays ? `. Joué ${rec.plays} fois, record ${pct(rec.best)}` : ''}${due ? `. ${DUE}` : ''}`;
+  if (now) b.setAttribute('aria-current', 'true');
+  b.onclick = () => {
+    setDrawer(false);
+    if (!now) openLesson(d.id);
+  };
+  li.append(b);
+  return li;
+}
+// The discs that fit in the height of the level stay. Else the first ones stay, and the tag "+N" on top of the pile
+// opens the menu of the others. Called again when the level changes size (window, phone drawer).
+const pileFit = new ResizeObserver(fitPile);
+function fitPile() {
+  const ol = $('pile');
+  if (!ol) return;
+  const [more, ...items] = ol.children, cs = getComputedStyle(ol), gap = parseFloat(cs.rowGap) || 0;
+  for (const li of items) li.hidden = false;
+  more.hidden = true;
+  const room = ol.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), h = items[0].offsetHeight;
+  const fit = h ? Math.floor((room + gap) / (h + gap)) : items.length;
+  if (items.length <= fit) return;
+  const shown = Math.max(0, fit - 1), n = items.length - shown, label = n > 1 ? `${n} autres disques` : '1 autre disque';
+  items.forEach((li, k) => { li.hidden = k >= shown; });
+  more.hidden = false;
+  more.firstChild.textContent = `+${n}`;
+  more.firstChild.setAttribute('aria-label', label);
+  more.firstChild.title = label;
+}
+bindMenu($('moremenu'), 'morebtn', () => {
+  const m = $('moremenu'), hidden = [...($('pile')?.children ?? [])].filter((li) => li.hidden && li.dataset.id);
+  m.replaceChildren(...hidden.map((li) => mineOf(li.dataset.id)).filter(Boolean).map((d) => menuItem(m, d.title, () => {
+    setDrawer(false);
+    if (d.id !== lesson?.id) openLesson(d.id);
+  }, { checked: d.id === lesson?.id, note: KIND[d.kind] })));
+});
+
+// The menu of the current disc of Mes disques, on the head of the sheet.
+let shareLink = null; // Promise of the share link of the current disc, made when the menu opens.
+bindMenu($('diskmenu'), $('diskbtn'), () => {
+  const m = $('diskmenu'), d = mineOf(lesson?.id);
+  if (!d) { m.replaceChildren(); return; }
+  shareLink = Promise.resolve().then(() => { const f = diskFiles(d); return shareUrl(f.meta, f.midi); });
+  shareLink.catch(() => {});
+  m.replaceChildren(
+    menuItem(m, 'Partager le lien', () => shareDisk(d)),
+    d.kind === 'draft'
+      ? menuItem(m, 'Ouvrir dans le studio', () => location.assign(`studio.html?draft=${encodeURIComponent(d.draft.uid)}`))
+      : menuItem(m, 'Retirer de Mes disques…', () => removeDisk(d)),
+  );
+});
+// lesson.json object and song.mid bytes of a disc. A draft gives them as the studio preview does.
+function diskFiles(d) {
+  if (d.kind === 'received') return { meta: d.entry.meta, midi: fromBase64(d.entry.midi) };
+  const meta = lessonMeta(d.draft);
+  meta.id ||= 'brouillon';
+  meta.title ||= 'Sans titre';
+  meta.sections = meta.sections.filter((s) => s.startBeat < s.endBeat);
+  return { meta, midi: draftToMidi(d.draft, reference) };
+}
+// The share sheet of the system when it exists, else the clipboard.
+async function shareDisk(d) {
+  let url;
+  try { url = await shareLink; } catch { toast("Le lien de ce disque n'a pas pu être créé.", 5000); return; }
+  if (navigator.share) {
+    try { await navigator.share({ title: d.title, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Lien copié.');
+  } catch {
+    toast("Le lien n'a pas pu être copié. Autorisez le presse-papiers, puis réessayez.", 5000);
+  }
+}
+async function removeDisk(d) {
+  const ok = await ask({ title: 'Retirer ce disque ?', text: `« ${d.title} » quitte Mes disques. Son record reste sur cet appareil.`, ok: 'Retirer' });
+  if (!ok) return;
+  if (!saveDisks(loadDisks(store).filter((e) => e.id !== d.id), store)) {
+    toast("Le disque n'a pas pu être retiré : l'espace de stockage est bloqué.", 5000);
+    return;
+  }
+  readMine();
+  if (lesson?.id === d.id) await openLesson(firstToPlay(progress, path));
+  else renderPath();
+  toast('Disque retiré de Mes disques.');
+}
+
+// Dialog of a disc: a title, rows [label, value] or a text, "Annuler" and the button `ok`. Resolves true on `ok`.
+function ask({ title, rows = [], text = '', ok, focusOk = false }) {
+  const d = $('diskdlg');
+  $('diskdlgtitle').textContent = title;
+  $('diskdlgtext').textContent = text;
+  $('diskdlgtext').hidden = !text;
+  $('diskdlgrows').hidden = !rows.length;
+  $('diskdlgrows').replaceChildren(...rows.map(([k, v]) => {
+    const row = document.createElement('div');
+    row.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v }));
+    return row;
+  }));
+  $('diskok').textContent = ok;
+  d.returnValue = '';
+  d.showModal();
+  if (focusOk) $('diskok').focus();
+  return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true }));
+}
+$('diskcancel').onclick = () => $('diskdlg').close('');
+$('diskok').onclick = () => $('diskdlg').close('ok');
+
+// A disc from a share link or from files: check it, show it, then store it and open it. code: its share code (it
+// gives the id). bad: the message for a bad disc.
+async function offerDisk({ meta, midi }, code, bad) {
+  let why = metaProblem(meta, bad), l = null;
+  if (!why) {
+    try { l = parseLesson(meta, midi, reference); } catch { /* why below */ }
+    if (!l?.notes.length) why = bad;
+  }
+  if (why) { toast(why, 5000); return; }
+  const id = diskId(code);
+  setDrawer(false);
+  if (mineOf(id)) {
+    if (lesson?.id !== id) await openLesson(id);
+    toast('Ce disque est déjà dans Mes disques.');
+    return;
+  }
+  const author = typeof meta.author === 'string' ? meta.author.trim() : '';
+  const rows = [author && ['Auteur', author], ['Notes', String(l.notes.length)], ['Durée', mmss(l.duration)]].filter(Boolean);
+  if (!(await ask({ title: meta.title.trim() || 'Sans titre', rows, ok: 'Ajouter à Mes disques', focusOk: true }))) return;
+  const entry = { id, meta, midi: toBase64(midi), added: today() };
+  if (!saveDisks([...loadDisks(store).filter((e) => e.id !== id), entry], store)) {
+    toast("Le disque n'a pas pu être rangé : l'espace de stockage est plein ou bloqué.", 5000);
+    return;
+  }
+  readMine();
+  await openLesson(id);
+}
+// A link with #disque=<code>: the hash goes at once, so that a reload does not ask again.
+async function takeLink() {
+  const code = new URLSearchParams(location.hash.slice(1)).get('disque');
+  if (code === null) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  let disk;
+  try { disk = await decodeDisk(code); } catch (e) { toast(e.message, 5000); return; }
+  await offerDisk(disk, code, BAD_LINK);
+}
+// "Ouvrir un disque": a zip of the studio, or lesson.json and song.mid together.
+const MAX_FILE = 4 * 1024 * 1024; // Bytes. A lesson folder is a few kilobytes.
+async function readFiles(files) {
+  const bytes = async (f) => {
+    if (f.size > MAX_FILE) throw new Error(BAD_FILE);
+    return new Uint8Array(await f.arrayBuffer());
+  };
+  const zip = files.find((f) => /\.zip$/i.test(f.name));
+  if (zip) return readZip(await bytes(zip));
+  const json = files.find((f) => /\.json$/i.test(f.name)), mid = files.find((f) => /\.midi?$/i.test(f.name));
+  if (!json || !mid) throw new Error(BAD_FILE);
+  try {
+    return { meta: JSON.parse(new TextDecoder().decode(await bytes(json))), midi: await bytes(mid) };
+  } catch {
+    throw new Error(BAD_FILE);
+  }
+}
+$('diskfile').onchange = async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length || !reference) return;
+  try {
+    const disk = await readFiles(files);
+    await offerDisk(disk, await encodeDisk(disk.meta, disk.midi), BAD_FILE);
+  } catch (err) {
+    toast(err.message === BAD_FILE ? BAD_FILE : "Ce fichier n'a pas pu être lu.", 5000);
+  }
+};
+// The studio saves its drafts in another tab, a received disc can come from another tab: the level follows.
+addEventListener('storage', (e) => {
+  if (preview || !reference || ![STORE_KEY, DISKS_KEY, null].includes(e.key)) return;
+  readMine();
+  renderPath();
+});
+addEventListener('hashchange', () => { if (!preview && reference) takeLink(); });
 
 // "Tout" and the free range on the left of the strip. Above the strip the sections are chapters: each button covers
 // the time of its section (style.css puts the row on the time axis of the canvas). A long name ends with an ellipsis;
@@ -1000,7 +1251,7 @@ $('pathbtn').onclick = () => setDrawer(app.dataset.drawer !== 'open');
 $('backdrop').onclick = () => setDrawer(false);
 
 /* ---------- Lessons ---------- */
-// The head of the sheet: a typed kicker ("Leçon 3" or "Aperçu"), the title, the instruction.
+// The head of the sheet: a typed kicker ("Leçon 3", "Mes disques" or "Aperçu"), the title, the instruction.
 function showHead(kicker, title, instruction) {
   $('kicker').textContent = kicker;
   $('ltitle').textContent = title;
@@ -1008,7 +1259,7 @@ function showHead(kicker, title, instruction) {
 }
 function showLesson() {
   hideState();
-  showHead(preview ? 'Aperçu' : `Leçon ${lessonIndex() + 1}`, lesson.title, lesson.instruction);
+  showHead(preview ? 'Aperçu' : mineOf(lesson.id) ? 'Mes disques' : `Leçon ${lessonIndex() + 1}`, lesson.title, lesson.instruction);
   setBpm(lesson.bpm);
   renderChips();
   setReady(true);
@@ -1022,7 +1273,7 @@ async function openLesson(id) {
   setPlaying(false);
   const slow = slowLoad();
   try {
-    raw = await loadLesson(BASE, id, reference);
+    raw = mineOf(id)?.lesson ?? await loadLesson(BASE, id, reference);
   } catch {
     raw = lesson = null;
     renderPath();
@@ -1080,10 +1331,12 @@ async function start() {
     // Titles for the path. A missing file only costs its title.
     await Promise.all(path.map((id) => fetch(`${BASE}/lessons/${id}/lesson.json`)
       .then((r) => r.json()).then((m) => { titles[id] = m.title; }).catch(() => {})));
+    readMine();
     await openLesson(firstToPlay(progress, path));
   }
   if (lesson) $('play').focus({ preventScroll: true }); // No jump to the transport on a phone.
   requestAnimationFrame(frame);
+  if (!preview) await takeLink(); // A share link of a disc: its dialog comes before the guided tour.
   if (!preview && lesson && !tourSeen(store)) startTour({ phone: phone.matches });
 }
 

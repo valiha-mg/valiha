@@ -71,6 +71,12 @@ const addDays = (date, n) => {
   return d.toISOString().slice(0, 10);
 };
 
+// "À rejouer": a lesson played at least once, last played REPLAY_DAYS days ago or more. A reminder only: no points,
+// no counter. rec: progress.lessons[id] or undefined.
+export const REPLAY_DAYS = 21;
+export const toReplay = (rec, today) => (rec?.plays ?? 0) >= 1 && typeof rec.last === 'string'
+  && /^\d{4}-\d{2}-\d{2}$/.test(rec.last) && addDays(rec.last, REPLAY_DAYS) <= today;
+
 export function streak(days, today) {
   const set = new Set(days);
   let d = set.has(today) ? today : addDays(today, -1);

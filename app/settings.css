@@ -100,6 +100,13 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .instdlg .set-body { gap: 16px; }
 .inst-new { display: grid; gap: 16px; }
 .instdlg > footer { justify-content: flex-end; }
+/* Dialog of a disc (app.js, ask): a new disc (title, author, notes, duration), or the removal of a received disc. */
+.diskdlg h2, .diskdlg dd, .diskdlg p { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* A very long text from a link stays short. */
+.diskdlg p { margin: 0; font-size: 13px; -webkit-line-clamp: 4; }
+.diskdlg dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; }
+.diskdlg dl > div { display: contents; }
+.diskdlg dt { color: var(--muted); }
+.diskdlg dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Tuner screen "Accorder". It takes the place of the content of the sheet when .app has data-mode="tune"
    (layout in style.css). Top to bottom: way, string to pluck, gauge, strings, tools of the string, tools of all
