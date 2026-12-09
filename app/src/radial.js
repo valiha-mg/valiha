@@ -6,8 +6,8 @@
 // 1. Depth (always): a note is a sharp orb of plasma with a hot core and no outline. It moves with a perspective
 //    (depth), so its speed, size and alpha change along the lane: far to near in 'in', near to far in 'out'.
 //    A waited note breathes.
-// 2. Electric trail (effects only): a soft glow, a bright thread and thin arcs of lightning that crackle around
-//    the thread. The trail gets longer and brighter as the note gets near its time.
+// 2. Electric trail (effects only): the path of the note, each point at its own depth (no zoom): a body in the
+//    colour of the note, a white core and white arcs of lightning that crackle. A blur of the canvas gives a glow.
 // 3. Approach circle (always): a circle closes on the string point and touches it when it is time to play. A hit
 //    gives a flash, a shock wave and small electric bolts, a miss breaks the circle and gives smoke (effects only).
 import { FALL } from './lanes.js';
@@ -92,6 +92,10 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
   const dim = { left: 1, right: 1 }; // Alpha of the lanes of each hand, eased to its target.
   const hitAt = new WeakMap(); // note -> frame time of its first frame as a hit, for its fade and its effect
   const missAt = new WeakMap(); // note -> frame time of its first frame as a miss, for its effect
+  // Glow: two small canvases for the blur. ok: false when the browser has no canvas filter (then no glow).
+  // Made here, not at the load of the module: the tests import the module in Node.
+  const G = { s1: document.createElement('canvas'), s2: document.createElement('canvas') };
+  G.ok = typeof G.s2.getContext('2d')?.filter === 'string';
   let last = 0;
 
   return {
@@ -99,7 +103,8 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
     // opts: { mode: 'out' | 'in', waiting: Set(noteId), beat: song seconds of one beat, effects: false to stop the
     // fade of the hit notes, the flame and the hit and miss effects }.
     draw(t, notes, gradeOf, now, opts) {
-      const { ctx, size } = F;
+      const { size } = F;
+      const ctx = F.ctx;
       if (!size) return;
       ctx.clearRect(0, 0, size, size);
       const u = size / (2 * EXT), c = size / 2, out = opts.mode === 'out';
@@ -253,57 +258,91 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         const [hx, hy] = P(hc, 0, sa, ca);
         ctx.globalCompositeOperation = blend;
         if (trail) {
-          // Electric trail: a soft glow, a bright smooth thread, and thin arcs that crackle around the thread.
-          // Longer, wider and brighter with the heat.
-          const L = LEN * k * (3 + 4 * heat), tl = hc + side * L, [tx, ty] = P(tl, 0, sa, ca);
-          const fade = (c0, a0) => { const g = ctx.createLinearGradient(hx, hy, tx, ty); g.addColorStop(0, rgba(c0, a0)); g.addColorStop(1, rgba(c0, 0)); return g; };
-          ctx.lineCap = 'round';
-          ctx.globalAlpha = alpha * (dark ? 0.35 + 0.35 * heat : 0.2 + 0.2 * heat);
-          ctx.strokeStyle = fade(col, 1); ctx.lineWidth = R * (dark ? 1.6 : 1.1) * u;
-          ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+          // Electric trail: the path of the note, where it was a little earlier. Each point of the path has its own
+          // depth, so the trail is wide and bright near the head, thin and pale far away (perspective, no zoom).
+          // Layers: a soft glow, a body in the colour of the note, a white core, and white arcs that crackle.
+          const T = FALL * (0.4 + 0.3 * heat), M = 18, path = []; // T: song seconds of the trail, M: segments.
+          for (let j = 0; j <= M; j++) {
+            const d = depth(clamp((Math.max(0, dt) + (T * j) / M) / FALL), out), w = WIDTH * d.k * 0.5;
+            path.push({ r: r0 + (r1 - r0) * d.f + side * w, w: w * (1 - 0.8 * (j / M)), a: d.a * (1 - j / M) ** 1.3 });
+          }
+          const [tx, ty] = P(path[M].r, 0, sa, ca), span = path[M].r - path[0].r || 1;
+          // A gradient along the path: the colour mixed with white by m, alpha a0 times the alpha of each point.
+          const along = (m, a0) => {
+            const g = ctx.createLinearGradient(hx, hy, tx, ty);
+            for (const q of path) g.addColorStop(clamp((q.r - path[0].r) / span), rgba(col, a0 * q.a, m));
+            return g;
+          };
+          // A band along the path, scale times the half width of the path.
+          const strip = (scale, fill) => {
+            ctx.fillStyle = fill;
+            ctx.beginPath();
+            path.forEach((q, j) => ctx[j ? 'lineTo' : 'moveTo'](...P(q.r, q.w * scale, sa, ca)));
+            for (let j = M; j >= 0; j--) ctx.lineTo(...P(path[j].r, -path[j].w * scale, sa, ca));
+            ctx.closePath(); ctx.fill();
+          };
           ctx.globalAlpha = alpha;
-          ctx.shadowColor = col; ctx.shadowBlur = (4 + 8 * heat) * u;
-          ctx.strokeStyle = dark ? fade(rgba(col, 1, 0.85), 1) : fade(col, 1); ctx.lineWidth = Math.max(1, 0.28 * R * u);
-          ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
-          ctx.shadowBlur = 0;
-          // Arcs: 2, or 3 near the time. Each arc is a broken line that wanders to the side of the thread (a random
-          // walk held to the thread at both ends), with one short branch. It is new 16 times per second.
-          const arcs = heat > 0.5 ? 3 : 2, segs = 16, amp = Math.min(10, R * (0.8 + 1.0 * heat)); // amp: units, at most 10.
-          ctx.strokeStyle = fade(hotOf(col), 1); ctx.lineWidth = Math.max(dark ? 1 : 0.8, (dark ? 0.16 : 0.1) * R * u);
-          ctx.lineJoin = 'round';
-          if (dark) { ctx.shadowColor = col; ctx.shadowBlur = 6 * u; }
+          strip(1, along(0, 0.95));
+          strip(0.42, along(0.92, 1));
+          // Arcs: 2, or 3 near the time. Each arc is a broken line that wanders to the side of the path (a random walk
+          // held to the path at both ends), smaller where the path is far, with one short branch. New 16 times per
+          // second. A coloured line under a white line: the white shows on the paper too.
+          const arcs = heat > 0.5 ? 3 : 2;
+          ctx.lineJoin = ctx.lineCap = 'round';
+          // Arc points: one every 7 units of the trail on the screen (3 to 16 segments), so that a short trail far
+          // away does not get a tangle of arcs.
+          const len = Math.abs(span), segs = Math.max(3, Math.min(16, Math.round(len / 7)));
           for (let i = 0; i < arcs; i++) {
             const g = n.id * 31 + i * 17 + flick, pts = [];
             let w = 0;
             for (let j = 0; j <= segs; j++) {
-              const v = j / segs, env = Math.sin(Math.PI * v);
-              w = j === segs ? 0 : 0.55 * w + (hash(g + j) - 0.5) * 2 * amp * env;
-              pts.push(P(hc + side * L * v, w, sa, ca));
+              const v = j / segs, qw = path[0].w * (1 - 0.8 * v), amp = Math.min(9, qw * (1.3 + 1.2 * heat));
+              w = j === segs ? 0 : 0.55 * w + (hash(g + j) - 0.5) * 2 * amp * Math.sin(Math.PI * v);
+              pts.push(P(path[0].r + span * v, w, sa, ca));
             }
-            ctx.globalAlpha = alpha * (dark ? 0.7 + 0.3 * hash(g + 99) : 0.45 + 0.2 * hash(g + 99));
-            ctx.beginPath(); ctx.moveTo(...pts[0]);
-            for (const q of pts.slice(1)) ctx.lineTo(...q);
-            // Branch: from a point of the first half, 3 short segments away from the thread.
-            const b = 2 + Math.floor(hash(g + 50) * 6), [bx, by] = pts[b], out2 = hash(g + 51) < 0.5 ? -1 : 1;
-            ctx.moveTo(bx, by);
+            const b = Math.max(1, Math.floor(hash(g + 50) * segs * 0.4)), out2 = hash(g + 51) < 0.5 ? -1 : 1, br = [pts[b]];
             for (let j = 1; j <= 3; j++) {
-              const v = (b + j * 1.5) / segs;
-              ctx.lineTo(...P(hc + side * L * v, (out2 * amp * j * 0.5) + (hash(g + 60 + j) - 0.5) * amp * 0.6, sa, ca));
+              const v = Math.min(1, (b + j * 0.8) / segs), qw = path[0].w * (1 - 0.8 * v);
+              br.push(P(path[0].r + span * v, out2 * qw * (1 + 0.8 * j) + (hash(g + 60 + j) - 0.5) * qw, sa, ca));
             }
-            ctx.stroke();
+            const stroke = (style, width) => {
+              ctx.strokeStyle = style; ctx.lineWidth = width;
+              ctx.beginPath(); pts.forEach((pt, j) => ctx[j ? 'lineTo' : 'moveTo'](...pt));
+              br.forEach((pt, j) => ctx[j ? 'lineTo' : 'moveTo'](...pt));
+              ctx.stroke();
+            };
+            ctx.globalAlpha = alpha * (0.7 + 0.3 * hash(g + 99));
+            stroke(along(0, 0.9), Math.max(1.5, 0.5 * R * u));
+            stroke(along(0.9, 1), Math.max(0.8, 0.16 * R * u));
           }
-          ctx.shadowBlur = 0;
         }
         // Orb: the colour of the note with a glow, and a hot core.
         ctx.globalAlpha = alpha;
         ctx.shadowColor = col; ctx.shadowBlur = fx ? (8 + 14 * heat + (wait ? 8 : 0)) * u : 0;
         ctx.fillStyle = col; disc(hx, hy, R * u);
         ctx.shadowBlur = 0;
-        ctx.fillStyle = rgba(col, 1, dark ? 0.8 : 0.35); disc(hx, hy, R * 0.5 * u);
+        ctx.fillStyle = rgba(col, 1, 0.9); disc(hx, hy, R * 0.6 * u);
         ctx.globalCompositeOperation = 'source-over';
       }
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
+      if (fx && G.ok) {
+        // Glow: the canvas at a sixth of its size, blurred, then drawn at full size in one pass. Dark theme: the glow
+        // adds its light over the notes (bloom). Light theme: a coloured haze under the notes.
+        const W = ctx.canvas.width, w = Math.ceil(W / 6), a1 = G.s1.getContext('2d'), a2 = G.s2.getContext('2d');
+        if (G.s1.width !== w) G.s1.width = G.s1.height = G.s2.width = G.s2.height = w;
+        a1.clearRect(0, 0, w, w); a1.drawImage(ctx.canvas, 0, 0, w, w);
+        a2.clearRect(0, 0, w, w); a2.filter = `blur(${Math.max(1.5, W / 400)}px)`;
+        a2.drawImage(G.s1, 0, 0);
+        if (dark) { a2.globalCompositeOperation = 'lighter'; a2.drawImage(G.s1, 0, 0); a2.globalCompositeOperation = 'source-over'; }
+        a2.filter = 'none';
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = dark ? 'lighter' : 'destination-over';
+        ctx.globalAlpha = dark ? 1 : 0.8;
+        ctx.drawImage(G.s2, 0, 0, W, W);
+        ctx.restore();
+      }
     },
   };
 }

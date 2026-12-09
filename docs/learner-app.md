@@ -140,9 +140,14 @@ Decisions of step 3:
   outside, it goes from near to far. An approach circle closes on the string
   point and touches it when it is time to play. A note is a sharp orb of
   plasma in the colour of its note, with a hot core and no outline. With the
-  effects, it has an electric trail (a soft glow, a bright thread, thin arcs
-  of lightning that change 16 times per second) that gets longer and brighter
-  in the last half beat. A hit gives a flash, a shock wave and small electric
+  effects, it has an electric trail: the path of the note in depth (each
+  point of the trail is where the note was a little earlier, at its own
+  depth: wide and bright near the head, thin and pale far away, no zoom), a
+  body in the colour of the note, a white core, and white arcs of lightning
+  with a coloured edge that change 16 times per second. A glow comes from a
+  blur of the canvas (`ctx.filter`, at a sixth of the size): light added over
+  the notes in the dark theme, a coloured haze under them in the light theme.
+  With no canvas filter in the browser, there is no glow. A hit gives a flash, a shock wave and small electric
   bolts. A miss breaks the circle and gives smoke.
   Reduced motion or no effects keeps the orb, the depth and the approach
   circle.
