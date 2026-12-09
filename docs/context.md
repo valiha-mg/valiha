@@ -103,4 +103,13 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | shift by one string | décaler d'une corde | Move notes or a block one row in pitch order. The strings follow a scale, so the figure stays in the scale. |
 | arpeggio | arpège | The notes of a chord one after the other in a figure (`up`, `down`, `updown`, `alberti`). The studio makes one as a motif (`addArpeggio`) or from chosen chords (`chordsToArpeggio`). |
 | motif edit mode | modifier le motif | The roll edits the motif of one block: the other notes are dimmed, a banner says "Motif « nom » : vos changements s'appliquent à ses n blocs." with "Terminer". Each change shows in all the blocks of the motif. |
+| key | clé | The key of a valiha or a lesson (`KEYS` in `tuning.js`): `do` (tuning `valiha-16`) or `sol` (tuning `valiha-16-sol`). |
+| valiha in Do | valiha en Do | The standard valiha, tuning `valiha-16`. A predefined instrument (id `valiha-16`), always in the list, never deleted. |
+| valiha in Sol | valiha en Sol | The valiha in Do with each fa string one semitone higher (fa♯), tuning `valiha-16-sol`. A predefined instrument (id `valiha-16-sol`). A lesson in the other key shows the key hint on the sheet ("Passer au valiha en Sol"). |
+| valiha sound | son du valiha | The synthesized sound of the strings, setting `sound` (`SOUNDS` in `audio.js`): "Standard", "Cordes métal", "Cordes de bambou", "Doux". No recorded sample. |
+| quick access | accès rapide | The left column of the studio, tab "Rapide": the favourites and the recents, each with one direct action ("Ouvrir", "Poser"). |
+| explorer | explorateur | The full view of the studio over the editor to find a lesson, a motif or a model: chips, search, sort, cards, detail with all actions. Button "Explorateur", key E. |
+| favourite | favori | A lesson, a motif or a model that the teacher marks with the star. It shows in the quick access. |
+| recent | récent | One of the last 6 lessons opened or motifs and models placed, in the quick access. |
+| preview zoom | aperçu agrandi | The learner preview of the studio in the place of the roll. Button "Agrandir l'aperçu", key P. |
 | figure | figure | The order of the notes of an arpeggio: "Montée" (`up`), "Descente" (`down`), "Aller-retour" (`updown`), "Basse alternée" (`alberti`). |
