@@ -98,14 +98,6 @@ rainbow colours along the circle of fifths), following the real sound on
 the microphone; two fingering methods ("Méthode courante", "Trois doigts")
 in the settings, with the finger letters on the ring.
 
-Bugs found, not fixed (outside the scope of the feedback):
-
-1. Studio below 1180 px with the learner preview open: the preview panel
-   covers the right part of the toolbar ("Raccourcis clavier" and
-   "Aperçu élève" buttons).
-2. Studio at 900 px: the "points à vérifier" pill of the header wraps on
-   four lines.
-
 ## Pupitre redesign (Donovan, 2026-12-09)
 
 Done: the learner app is in the room of the Pupitre mockup
@@ -118,12 +110,10 @@ stars, XP, levels or combo. The UI before the redesign is the tag
 
 Open:
 
-1. Studio: separators "·" still in `app/studio.html` (title) and
-   `app/src/studio.js` (two status texts).
-2. Phone 390 x 700: the note names on the ring are about 7 px; at
+1. Phone 390 x 700: the note names on the ring are about 7 px; at
    1024 x 768 the octave numbers are about 7 px.
-3. The number on the record player is a picture only (about 1 px high).
-4. Play on the microphone with the new screen: not yet tested on a real
+2. The number on the record player is a picture only (about 1 px high).
+3. Play on the microphone with the new screen: not yet tested on a real
    valiha.
 
 ## Compose and keep the music (Donovan, 2026-12-09)
@@ -144,9 +134,10 @@ Done:
 
 Open:
 
-1. Studio redesign: 3 mockups in
-   `valiha-docs/maquette/directions/studio-*.html`, waiting for the choice
-   of Donovan.
+1. Studio redesign: Donovan chose the direction A "Le valiha à plat"
+   (`valiha-docs/maquette/directions/studio-a-valiha-a-plat.html`). Done:
+   strings on bridges, capsule notes, vibration and flash on play, overview
+   strip, ring preview, side panel. Contract: `docs/studio.md`.
 2. Test on a real valiha: step entry, take timing with "Décalage du micro",
    keep.
 3. During a take, a string played exactly on a metronome click is lost when

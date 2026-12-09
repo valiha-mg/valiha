@@ -9,20 +9,21 @@ format version 1.1). The studio needs no account and no server.
 
 | File | Role |
 |---|---|
-| `app/studio.html` | Page: header, drafts panel, toolbar, roll, form tabs, preview panel, dialogs, menus. |
-| `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` come from `style.css`. Hand palette from `settings.css`. |
-| `app/src/studio.js` | Page logic: drafts, autosave, form, sections tab, comments tab and editor, transport, preview, import, export, menus, drop zone. |
-| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`). |
+| `app/studio.html` | Page: header, drafts panel, overview, toolbar, roll, status line, right column (learner preview, lesson panel with its tabs), dialogs, menus. |
+| `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` and the ring rules (`.str`, `.rot`, `.handpic`, `.radial`, `.ringhud`) come from `style.css`. Hand palette from `settings.css`. |
+| `app/src/studio.js` | Page logic: drafts, autosave, overview, form, sections tab, comments tab and editor, transport, learner preview, right column, import, export, menus, drop zone. |
+| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, and the pure `vibration`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, validation, `draftToLesson`, `fmtRange`, storage. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
-| `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js` | `npm test`. |
+| `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js`, `test/studio-roll.test.js` | `npm test`. |
 
 Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MAX`, `readComments`),
 `audio.js` (`createAudio`, `unlock`, `pluck`, `click`; the metronome button
 hides when `click` is missing),
-`lanes.js` (`createLanes`, 4-argument `draw`), `input.js` (`isTextField`),
+`lanes.js` (`createOverview`), `ring.js` (`createRing`), `radial.js`
+(`createRadial`), `score.js` (`firstGroup`, `CHORD`), `input.js` (`isTextField`),
 `settings.js` (`loadSettings`, `applySettings`, loaded by dynamic `import()`;
 when it fails, the system theme stays), `mic.js` (`openMic`, `micProblem`,
 `micPerf`, `attackSongTime`), `hear.js` (`createHearing`), `instruments.js`
@@ -123,9 +124,9 @@ from 1, for the comments tab and the editor. Example with 4 beats per bar,
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs } }`. `view` keeps the roll options: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel } }`. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
-| `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha. |
+| `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
 
 No new key: the entry by the valiha keeps nothing on the device except the notes of the draft.
@@ -189,12 +190,37 @@ draft, else the most recent one).
 
 ## Roll
 
-Rows: the strings in pitch order, high at the top, hand colour at 7 %, name
-with octave and string number in the header column. Row height fills the
-canvas (no vertical scroll). Time: 64 px per beat by default, zoom 16 to 256.
-Ruler (bar numbers, playhead), section band (drag to create, drag edges, click
-to loop, comment pins), grid lines, notes in hand colour, selected outline in
-`--fg`, warning outline dashed in `--bamboo`.
+The roll is the valiha laid flat. Each row is one string, in pitch order,
+high at the top. Row height fills the canvas (no vertical scroll). Time: 64
+px per beat by default, zoom 16 to 256.
+
+- Strings: a thin line in `--bamboo` over a fine shade line in `--on-accent`
+  (light by day, dark by night), no row bands. Low strings are a little
+  thicker. When the roll has the focus, the keyboard row gets a light band in
+  hand colour.
+- Header column (the bridge): each string ends on a small bridge mark, with
+  its note name and octave in hand colour and its string number. A pluck
+  (`light(i)`) gives a short warm glow (`--glow`) on the bridge.
+- Notes: capsules on their string, in hand colour, the note name inside
+  when the note is 24 px wide or more. Selected: outline in `--fg`. Warning:
+  dashed outline in `--bamboo`. The notes before "Nettoyer": dashed capsules.
+- Ruler (bar numbers, ticks, playhead triangle), section band (a thin
+  bracket and a name tag per passage; drag to create, drag edges, click to
+  loop, comment pins), vertical grid lines only (grid steps dotted, beats,
+  bars), step entry cursor (one dashed column at the playhead), loop range
+  and comment range (light washes). The playhead is a thin `--fg` line.
+- Playback (`playing()` true): the part of each note before the playhead is
+  lighter. When the playhead crosses the start of a note in the view, its
+  string vibrates (a damped standing wave between the bridge and the right
+  edge, 600 ms, 2.5 px at most, `vibration(age)`) and the note gets the
+  electric flash of the radial notes (warm light, shock wave, arcs with a
+  white core, short bolts; 350 ms). 8 flashes at most at a time: the oldest
+  stops. Dark theme: the flashes add their light. The roll uses `rgb`,
+  `rgba`, `hash` and `soft` from `radial.js`.
+- `prefers-reduced-motion` (read by the roll): no vibration and no flash.
+  The played part stays lighter.
+- Colours: the tokens in `o.C`, read at each frame, so a theme change shows
+  on the next frame.
 
 Grid ("Grille"): 1, 1/2, 1/4, 1/8 or 1/16 beat, and the triplets
 ("Triolets") 1/3, 1/6 or 1/12 beat. The grid lines show each step that is
@@ -227,8 +253,10 @@ A gesture is one command. The strum button ("Gratter : sens et écart")
 opens a menu: "Gratter vers l'aigu", "Gratter vers le grave" (active with 2
 notes or more selected) and the spread between two strings: 20, 40, 60 or
 90 ms (default 40). The roll menu also has "Aligner sur la grille" and the
-two strum commands. Below 900 px of toolbar width, the clock and the
-"Grille" label hide; below 720 px, the toolbar buttons are 28 px.
+two strum commands. The clock is right of the overview strip (section
+"Layout"). Below 900 px of toolbar width the "Grille" label hides, below
+860 px the toolbar buttons are 28 px, below 760 px they are 26 px and the
+separators hide.
 
 Ctrl+wheel zooms, wheel scrolls, two fingers scroll and zoom. Keys (roll
 focused): Enter adds a note at the playhead, arrows move by one grid step or
@@ -259,6 +287,10 @@ is in the range (`docs/learner-app.md`, "Comments").
   "Commenter la sélection" (from the first start to the last end of the
   selected notes; inactive with "Sélectionnez des notes."). A range that has a
   comment opens it; else the editor makes a new one.
+- Toolbar button "Commenter" (`#commentbtn`, speech box icon): the range of
+  the selected notes ("Commenter la sélection"), else the section that loops
+  ("Commenter le passage"); inactive with "Sélectionnez des notes ou
+  choisissez un passage.". Same editor rules as the roll menu.
 - Editor (`#notepop`, popover `.notepop` of `style.css`, the same component
   as in the learner app, no scroll): the label "Commentaire" and the count
   "n / 200", the range (`fmtRange`), a textarea of 3 lines (`maxlength`
@@ -270,9 +302,9 @@ is in the range (`docs/learner-app.md`, "Comments").
   list back). Escape or a click outside closes it with no change. Opening
   another draft closes it.
 - Tab "Commentaires" (third tab of the form, after "Leçon" and "Passages",
-  same panel rules as "Passages"): one row per comment, the range in bars and
-  beats (`fmtRange`) and the text on one line (the full text in the
-  tooltip). A row with an error has an alert icon, and the tooltip gives the
+  same panel rules as "Passages"): one row per comment, the text on one line
+  (the full text in the tooltip) and under it the range in bars and beats
+  (`fmtRange`). A row with an error has an alert icon, and the tooltip gives the
   error. A click moves the playhead to the start, scrolls the roll to the pin
   and opens the editor. Empty: "Aucun commentaire. Faites un clic droit sur un
   passage de la bande ou sur des notes sélectionnées, puis choisissez
@@ -381,8 +413,68 @@ is taken as a strum group and keeps its spread. Use "Aligner sur la grille"
 
 ## Layout
 
-No page scroll. Header 56 px, drafts 260 px, toolbar 44 px, form panel
-188 px (tab column 136 px), learner preview 320 px (open by default from 1280 px; below 1180 px
-it covers the right part of the roll, `min(300px, 45%)` wide). Below 900 px: a message says that the
-studio needs a computer or a landscape tablet; the drafts open read only and
-the export works.
+Direction A of the redesign ("Le valiha à plat",
+`valiha-docs/maquette/directions/studio-a-valiha-a-plat.html`). No page
+scroll. Grid: header 52 px; drafts on the left; in the centre the overview,
+the toolbar, the roll and the status line; on the right the learner preview
+(top) and the lesson panel (below).
+
+| Part | Size |
+|---|---|
+| Drafts column | 232 px, 196 px up to 1380 px of window |
+| Right column | 340 px, 300 px up to 1380 px of window |
+| Overview, toolbar, status line | 66, 46 and 28 px high; 60, 44 and 26 px up to 820 px of window height |
+
+- Header: title of the draft, save state (hidden below 1280 px), "points à
+  vérifier" (below 1100 px only the icon and the count, the text stays for
+  screen readers), "Importer" (icon only below 1100 px), "Essayer dans
+  l'appli élève", "Exporter", the toggles "Aperçu élève" (`#previewbtn`) and
+  "Réglages de la leçon" (`#panelbtn`) with `aria-pressed`, back to the
+  learner app. The toggles are inactive with no draft. No theme button: the
+  studio follows the theme of the learner settings.
+- Drafts: "Nouvelle leçon", the search (more than 8 drafts), one row per
+  draft: a picture of its notes (40 x 28 px SVG, one line per note, high
+  strings at the top, hand colour), the title on two lines at most, "24 notes,
+  9 déc." on one line (ellipsis), the full text in the tooltip. "Dupliquer le
+  brouillon" and "Supprimer le brouillon" show on hover and on focus, always
+  on a touch screen.
+- Overview: the whole lesson with `createOverview` of `lanes.js` on a strip
+  of paper (paper tokens in both themes, as in the learner app), the playhead
+  and the chosen passage. Above the strip, the passages as typed chapters
+  (buttons, `aria-pressed`, a click loops the passage or stops the loop).
+  Under the notes, one bamboo mark per comment. A frame shows the visible part
+  of the roll (`roll.span`). A click on the strip moves the playhead (snapped
+  as the ruler) and centres the roll on it; a drag centres the roll on the
+  pointer and keeps the playhead (`roll.scrollTo`). Right of the strip: the
+  clock "0:06 / 0:20" (`#clock`).
+- Toolbar, in this order: undo, redo; tools, strum menu; "Saisie au valiha",
+  "Nettoyer"; grid, snap; zoom out, zoom in, "Tout afficher"; "Commenter"
+  (`#commentbtn`: the range of the selection, else the passage that loops;
+  inactive with "Sélectionnez des notes ou choisissez un passage."); then on
+  the right "Tête de lecture au début" (`#home`), "Écouter" (round), loop,
+  metronome, "Prise audio"; keyboard help.
+- Status line: the hint (`#hint`) on the left; on the right (`#pos`) the
+  string and the time under the pointer ("Corde 4 (ré 4), mesure 3, temps 2",
+  time on the grid step, 1/16 beat when snap is off, through `roll.at`), else
+  the count of selected notes.
+- Learner preview: the ring of the learner app (`createRing`) with the radial
+  notes (`createRadial`), in the arrival mode of the learner settings when it
+  is "in", else "out" (also when it is "fall"). The ring takes 86 % of the
+  smaller side of its box, so that the notes of "out" fit. The centre names
+  the next string and its hand (`.ringhud`, as in the app), the guide
+  follows the fingering method, the effects, hand guide and hand pictures
+  settings apply. It follows the studio playhead. While the studio plays, a
+  string that sounds flashes on the ring and the notes that the playhead
+  passes show as hits (as the listen mode of the app). No pointer input.
+- Lesson panel: the tabs "Leçon", "Passages", "Commentaires" (a segmented
+  control) and the fields in two columns (title, id, instruction full width).
+  The form keeps its height when another tab shows; the passages and the
+  comments lie over it and only their list scrolls. A tab that opens
+  (`selectTab`: new lesson, export error) opens the panel first.
+- Each part of the right column closes (its x button or its header toggle);
+  with both closed the roll takes the width. From 1280 px their state is
+  `view.preview` and `view.panel`. From 900 to 1279 px the column opens over
+  the right of the roll, under the overview and the toolbar, `min(340px,
+  75%)` wide; it is closed at each load and its state is not kept.
+- Below 900 px: a message says that the studio needs a computer or a
+  landscape tablet; the drafts open read only and the export works.

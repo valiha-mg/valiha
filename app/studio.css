@@ -16,120 +16,191 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-none { margin: 0; color: var(--muted); font-size: 13px; }
 .st-note { margin: 0; color: var(--muted); font-size: 13px; }
 
-/* Layout: header, drafts on the left, roll in the centre, form below it, learner preview on the right. No page scroll. */
+/* Layout (direction A of the redesign): header; drafts on the left; in the centre the overview, the toolbar, the roll
+   and the status line; on the right the learner preview and the lesson panel. Each part of the right column closes
+   (classes pv-on and ls-on of #app, studio.js). No page scroll. */
 .st-app {
+  --drafts-w: 232px; --side-w: 340px; --ov-h: 66px; --tb-h: 46px; --status-h: 28px;
   height: 100%; display: grid; overflow: hidden; background: var(--surface);
-  grid-template-columns: 260px minmax(0, 1fr) 0;
-  grid-template-rows: 56px minmax(0, 1fr) 188px;
-  grid-template-areas: "top top top" "drafts main preview" "drafts bottom preview";
+  grid-template-columns: var(--drafts-w) minmax(0, 1fr) 0;
+  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-areas: "top top top" "drafts main side";
 }
-.st-app.haspreview { grid-template-columns: 260px minmax(0, 1fr) 320px; }
+.st-app:is(.pv-on, .ls-on):not(.nodraft) { grid-template-columns: var(--drafts-w) minmax(0, 1fr) var(--side-w); }
+@media (max-width: 1380px) { .st-app { --drafts-w: 196px; --side-w: 300px; } }
+@media (max-height: 820px) { .st-app { --ov-h: 60px; --tb-h: 44px; --status-h: 26px; } }
+.st-sep { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--line); }
+.st-grow { flex: 1; }
+.st-flat { border-color: transparent; background: none; }
 
 /* Header */
-.st-top { grid-area: top; display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.st-top { grid-area: top; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); }
 .st-brand { display: flex; align-items: center; gap: 10px; flex: none; color: inherit; text-decoration: none; border-radius: 6px; }
 .st-brand h1 { margin: 0; font: 700 17px/1 var(--font-display); }
-.st-doc { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding-left: 16px; border-left: 1px solid var(--line); }
-.st-doc b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.st-doc span { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.st-doc { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding-left: 14px; border-left: 1px solid var(--line); }
+.st-doc b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; }
+.st-doc span { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.st-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.st-actions .st-sep { margin: 0 4px; }
+.st-checks { flex: none; height: 30px; white-space: nowrap; }
 .st-checks svg.i { color: var(--bamboo); width: 16px; height: 16px; }
-.st-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.st-checksn { display: none; }
 
-/* Drafts */
-.st-drafts { grid-area: drafts; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 12px; border-right: 1px solid var(--line); }
-.st-drafts-head { display: grid; gap: 4px; }
-.st-drafts-head .label { margin: 0 0 4px; }
-.st-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); }
+/* Drafts: a small picture of the notes, the title on two lines at most, the count and the date on one line. The
+   buttons of a draft show on hover and on focus (always on a touch screen). */
+.st-drafts { grid-area: drafts; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px 12px; border-right: 1px solid var(--line); }
+.st-drafts .label { margin: 0; }
+.st-drafts #newbtn { flex: none; width: 100%; height: 32px; font-size: 13px; }
+.st-search { display: flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); }
 .st-search:focus-within { outline: 2px solid var(--bamboo); outline-offset: 1px; }
 .studio .st-search input { flex: 1; height: 30px; padding: 0; border: 0; background: none; outline: none; }
 .st-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; gap: 2px; }
-.st-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; border-radius: 8px; }
+.st-item { position: relative; border-radius: 8px; }
 .st-item:hover, .st-item.now { background: var(--surface-2); }
-.st-open { min-width: 0; padding: 6px 8px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
-.st-open b { display: block; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.st-open small { color: var(--muted); font-size: 12px; }
-.st-item .ibtn { width: 30px; height: 30px; border-color: transparent; background: none; color: var(--muted); }
+.st-open { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; align-items: center; width: 100%; min-width: 0; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.st-thumb { grid-row: 1 / 3; width: 40px; height: 28px; border-radius: 3px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.st-thumb .left { fill: var(--left); }
+.st-thumb .right { fill: var(--right); }
+.st-open b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
+.st-open small { overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.st-itembtns { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--surface-2); opacity: 0; pointer-events: none; }
+.st-item:hover .st-itembtns, .st-item:focus-within .st-itembtns { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .st-itembtns { opacity: 1; pointer-events: auto; } }
+.st-item .ibtn { width: 26px; height: 26px; border-color: transparent; background: none; color: var(--muted); }
+.st-item .ibtn svg.i { width: 15px; height: 15px; }
 .st-item .ibtn:hover { color: var(--fg); background: var(--surface); }
 
-/* Centre: toolbar, roll, hint line */
-.st-main { grid-area: main; min-width: 0; min-height: 0; display: grid; grid-template-rows: 44px minmax(0, 1fr) 24px; }
-.st-toolbar { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 10px; border-bottom: 1px solid var(--line); overflow: hidden; container-type: inline-size; }
-.st-toolbar .ibtn { width: 32px; height: 32px; flex: none; }
-.st-group { display: flex; gap: 2px; }
-.st-sep { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--line); }
-/* Narrow roll: the clock and the grid label hide, then the buttons get smaller, so that no control is cut. */
+/* Centre: overview, toolbar, roll, status line */
+.st-main { grid-area: main; min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--ov-h) var(--tb-h) minmax(0, 1fr) var(--status-h); }
+
+/* Overview: the strip of paper of the learner app (paper tokens in both themes), the passages as typed chapters above
+   it. The canvas and the marks use the same 8 px margin as createOverview. */
+.st-ovrow { display: flex; align-items: flex-end; gap: 16px; min-width: 0; padding: 0 16px 8px; background: var(--bg); }
+.st-ov { position: relative; flex: 1; min-width: 0; height: 100%; }
+.st-chap { position: absolute; left: 8px; right: 8px; bottom: 34px; height: 18px; }
+.st-chap button { position: absolute; top: 0; height: 18px; padding: 0 0 0 6px; border: 0; background: none; overflow: hidden; white-space: nowrap; text-align: left; cursor: pointer;
+  color: var(--muted); font: 700 11px/18px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; box-shadow: inset 1px 0 0 var(--line); }
+.st-chap button:hover { color: var(--fg); }
+.st-chap button[aria-pressed="true"] { color: var(--fg); box-shadow: inset 1px 0 0 var(--fg), inset 0 -2px 0 var(--fg); }
+.st-ovstrip {
+  --fg: var(--paper-ink); --muted: var(--paper-dim); --bamboo: var(--bamboo-ink);
+  --note-do: var(--ink-do); --note-sol: var(--ink-sol); --note-re: var(--ink-re); --note-la: var(--ink-la);
+  --note-mi: var(--ink-mi); --note-si: var(--ink-si); --note-fa: var(--ink-fa);
+  position: absolute; left: 0; right: 0; bottom: 0; height: 30px; border-radius: 3px; cursor: pointer; touch-action: none;
+  background: var(--paper), var(--pulp); box-shadow: inset 0 0 0 1px var(--rule);
+}
+.st-ovstrip canvas { display: block; width: 100%; height: 100%; }
+.st-ovmarks { position: absolute; inset: 0 8px; pointer-events: none; }
+.st-ovmarks i { position: absolute; display: block; }
+.st-ovc { bottom: 1px; height: 3px; border-radius: 1px; background: var(--bamboo); opacity: .8; }
+.st-ovview { top: -3px; bottom: -3px; min-width: 4px; border-radius: 3px; background: var(--wash); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 55%, transparent); }
+.st-clock { flex: none; padding-bottom: 8px; font: 700 14px/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Toolbar: flat icon buttons, the tools in a segmented group, the play button round. */
+.st-toolbar { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; container-type: inline-size; }
+.st-toolbar .ibtn { width: 32px; height: 32px; flex: none; border-color: transparent; background: none; }
+.st-toolbar .ibtn:hover { background: var(--surface-2); }
+.st-toolbar .ibtn[aria-pressed="true"] { background: var(--fg); color: var(--surface); }
+.st-group { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 9px; background: var(--surface-2); }
+.st-toolbar .st-group .ibtn { width: 30px; height: 28px; border-radius: 7px; }
+.st-toolbar .st-group .ibtn[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 25%, transparent); }
+.st-toolbar .st-play, .st-toolbar .st-play:hover { width: 36px; height: 36px; border-radius: 50%; background: var(--fg); color: var(--surface); }
+.st-play svg.i { width: 16px; height: 16px; fill: currentColor; }
+.st-field-inline { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.st-toolbar select { max-width: 132px; height: 30px; padding: 0 6px; font-size: 13px; }
+/* Narrow roll: the grid label hides, then the buttons get smaller, then the separators go, so that no control is cut. */
 @container (max-width: 900px) {
-  .st-clock, .st-gridlabel { display: none; }
-  .st-sep { margin: 0 3px; }
+  .st-gridlabel { display: none; }
+  .st-toolbar .st-sep { margin: 0 3px; }
 }
-@container (max-width: 720px) {
+@container (max-width: 860px) {
   .st-toolbar .ibtn { width: 28px; height: 28px; }
+  .st-toolbar .st-group .ibtn { width: 26px; height: 26px; }
+  .st-toolbar .st-play, .st-toolbar .st-play:hover { width: 32px; height: 32px; }
+  .st-toolbar select { max-width: 112px; }
 }
-@container (max-width: 680px) {
-  .st-toolbar { gap: 1px; }
-  .st-toolbar .ibtn { width: 26px; height: 26px; }
-  .st-sep { display: none; }
+@container (max-width: 760px) {
+  .st-toolbar .ibtn:not(.st-play) { width: 26px; height: 26px; }
+  .st-toolbar .st-sep { display: none; }
 }
-.st-grow { flex: 1; }
 /* Entry by the valiha: the dot shows the input level (still under reduced motion). */
 .st-capture { position: relative; }
 .st-capture .dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--left); }
-.st-field-inline { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.st-clock { margin-left: 8px; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-roll { position: relative; min-height: 0; }
 .st-roll canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
-.st-hint { margin: 0; padding: 0 12px; overflow: hidden; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 23px; white-space: nowrap; text-overflow: ellipsis; }
+.st-status { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.st-hint { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-pos { flex: none; font: 400 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Learner preview */
-.st-preview { grid-area: preview; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding-top: 12px; border-left: 1px solid var(--line); background: var(--surface); }
-.st-preview .label { margin: 0; padding: 0 16px; }
-.st-preview canvas { display: block; width: 100%; height: 100%; }
-
-/* Bottom panel: tabs "Leçon", "Passages" and "Commentaires" */
-.st-bottom { grid-area: bottom; min-width: 0; min-height: 0; display: grid; grid-template-columns: 136px minmax(0, 1fr); border-top: 1px solid var(--line); }
-.st-tabs { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--line); }
-.st-tabs [role="tab"] { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-weight: 600; text-align: left; cursor: pointer; }
+/* Right column: the learner preview (ring.js and radial.js of the learner app) and the lesson panel. */
+.st-side { grid-area: side; min-width: 0; min-height: 0; display: none; flex-direction: column; overflow: hidden; border-left: 1px solid var(--line); background: var(--surface); }
+.st-app:is(.pv-on, .ls-on) .st-side { display: flex; }
+.st-app:not(.pv-on) .st-preview, .st-app:not(.ls-on) .st-lesson { display: none; }
+.st-sidehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; height: 44px; padding: 0 8px 0 16px; }
+.st-sidehead .label { margin: 0; }
+.st-close { flex: none; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.st-close:hover { color: var(--fg); }
+.st-close svg.i { width: 15px; height: 15px; }
+.st-preview { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
+/* The ring takes 600 of the 700 units of the radial notes (mode "out" goes 50 units outside the ring). */
+.st-ringbox { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+.st-ringbox svg#ring { display: block; width: min(86cqw, 86cqh); height: min(86cqw, 86cqh); overflow: visible; font-family: var(--font-text); pointer-events: none; user-select: none; }
+.st-preview .radial, .st-preview .ringhud { display: block; }
+.st-lesson { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.st-app:not(.pv-on) .st-lesson { flex: 1 1 auto; border-top: 0; }
+.st-lesson .st-sidehead { padding-left: 10px; }
+/* Tabs: a segmented control. The form keeps its place when another tab shows (fixed height, no jump); the passages and
+   the comments lie over it and only their list scrolls. */
+.st-tabs { flex: 1; min-width: 0; display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
+.st-tabs [role="tab"] { flex: 1 1 auto; height: 28px; padding: 0 4px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .st-tabs [role="tab"]:hover { color: var(--fg); }
-.st-tabs [aria-selected="true"] { background: var(--surface-2); color: var(--fg); }
-.st-panel { min-height: 0; overflow: auto; padding: 8px 16px; }
+.st-tabs [aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 20%, transparent); }
+.st-tabbody { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.st-panel { padding: 4px 16px 12px; }
+.st-side .st-form[hidden] { display: grid !important; visibility: hidden; }
 .st-form {
-  display: grid; gap: 0 12px; align-content: start;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 112px 112px;
-  grid-template-areas: "title id bpm bar" "instr instr author source" "ro ro ro ro";
+  display: grid; gap: 2px 12px; align-content: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "title title" "id id" "bpm bar" "instr instr" "author source" "ro ro";
 }
 .st-form label { display: grid; grid-template-rows: auto 32px auto; gap: 3px; min-width: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .f-title { grid-area: title; } .f-id { grid-area: id; } .f-bpm { grid-area: bpm; } .f-bar { grid-area: bar; }
 .f-author { grid-area: author; } .f-source { grid-area: source; }
 .st-form .f-instr { grid-area: instr; grid-template-columns: 1fr auto; }
 .f-instr input, .f-instr .err { grid-column: 1 / -1; }
+.f-id input { font-family: var(--font-mono); }
 .st-count { color: var(--muted); font: 500 11px var(--font-mono); font-variant-numeric: tabular-nums; }
 .st-count.over { color: var(--danger); }
 .st-unit { display: flex; align-items: center; gap: 6px; }
 .st-unit input { width: 100%; }
 .st-unit span { font-weight: 400; }
-.st-readonly { grid-area: ro; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; color: var(--muted); font-size: 12px; }
+.st-readonly { grid-area: ro; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 .st-readonly b { color: var(--fg); font-weight: 600; }
-.st-sections { display: flex; flex-direction: column; align-items: start; gap: 6px; }
-.st-seclist { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.st-sec { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px 32px 32px; gap: 8px; align-items: center; }
+.st-sections { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: start; gap: 6px; }
+.st-seclist, .st-comlist { flex: 0 1 auto; min-height: 0; width: 100%; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; }
+.st-seclist { gap: 6px; }
+.st-sec { display: grid; grid-template-columns: minmax(0, 1fr) 58px 58px 28px 28px; gap: 6px; align-items: center; }
 .st-sec.head { color: var(--muted); font-size: 12px; font-weight: 600; }
-.st-sec .ibtn { width: 32px; height: 32px; }
+.st-sec .ibtn { width: 28px; height: 28px; border-color: transparent; background: none; }
+.st-sec .ibtn:hover { background: var(--surface-2); }
+.st-sec .ibtn svg.i { width: 16px; height: 16px; }
 .st-sec.now input[name="name"] { border-color: var(--bamboo); }
-/* Comments: one row per comment (range in bars and beats, text on one line, the full text in the tooltip). A click
+.st-sections > .btn { flex: none; height: 32px; font-size: 13px; }
+/* Comments: one row per comment, the text on one line (the full text in the tooltip) and the range under it. A click
    goes to the comment in the roll and opens its editor. */
-.st-comlist { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-.st-com { display: grid; grid-template-columns: 300px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+.st-comlist { gap: 2px; }
+.st-com { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
 .st-com:hover { background: var(--surface-2); }
-.st-com span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.st-com b { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.st-com svg.i { width: 16px; height: 16px; color: var(--danger); }
+.st-com b { grid-area: 1 / 1; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.st-com span { grid-area: 2 / 1; overflow: hidden; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.st-com svg.i { grid-area: 1 / 2 / 3 / 3; width: 16px; height: 16px; color: var(--danger); }
 
 /* Empty state */
-.st-empty { display: none; grid-row: 2 / 4; grid-column: 2 / 4; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+.st-empty { display: none; grid-row: 2; grid-column: 2 / 4; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .st-mark { width: 120px; height: 120px; opacity: .09; }
 .st-empty h2 { margin: 0; font: 700 18px var(--font-display); }
 .nodraft .st-empty { display: flex; }
-.nodraft .st-main, .nodraft .st-bottom, .nodraft .st-preview { display: none !important; }
+.nodraft .st-main, .nodraft .st-side { display: none !important; }
 
 /* Menus, keyboard help, dialogs, toast, drop zone */
 .st-menu { position: fixed; inset: auto; min-width: 220px; margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
@@ -197,15 +268,24 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-card { display: grid; gap: 4px; width: 100%; padding: 12px; border-radius: 8px; background: var(--surface-2); }
 .st-card span { color: var(--muted); font-size: 13px; }
 
-/* Below 1180 px the preview covers the right part of the roll instead of taking a column. */
-@media (max-width: 1179px) {
-  .st-app.haspreview { grid-template-columns: 260px minmax(0, 1fr) 0; }
-  .st-preview { grid-row: 2 / 4; grid-column: 2; justify-self: end; z-index: 3; width: min(300px, 45%); }
+/* Below 1280 px the right column opens over the roll, under the overview and the toolbar, closed at each load. */
+@media (max-width: 1279px) {
+  .st-app, .st-app:is(.pv-on, .ls-on):not(.nodraft) { grid-template-columns: var(--drafts-w) minmax(0, 1fr) 0; }
+  .st-side { grid-area: main; justify-self: end; z-index: 4; width: min(340px, 75%); margin: calc(var(--ov-h) + var(--tb-h)) 0 var(--status-h);
+    border-bottom: 1px solid var(--line); box-shadow: -8px 0 24px -12px color-mix(in srgb, var(--fg) 45%, transparent); }
+  .st-doc span { display: none; }
+}
+/* Narrow header: the count of points to check and the icon of "Importer" only (the text stays for screen readers). */
+@media (max-width: 1099px) {
+  .st-checksn { display: inline; }
+  .st-checkstxt, .st-btntxt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .st-checks { padding: 0 10px; }
+  #importbtn { width: 36px; padding: 0; }
 }
 @media (max-width: 899px) {
-  .st-app, .st-app.haspreview { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px auto minmax(0, 1fr); grid-template-areas: "top" "narrow" "drafts"; }
+  .st-app, .st-app:is(.pv-on, .ls-on):not(.nodraft) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px auto minmax(0, 1fr); grid-template-areas: "top" "narrow" "drafts"; }
   .st-narrow { display: grid; }
-  .st-main, .st-bottom, .st-preview, .st-empty, .st-wide, .st-doc, .st-checks, .st-item .ibtn, .nodraft .st-empty { display: none !important; }
+  .st-main, .st-side, .st-empty, .st-wide, .st-doc, .st-checks, .st-itembtns, .nodraft .st-empty { display: none !important; }
   .st-drafts { border-right: 0; }
   .st-top { gap: 8px; padding: 0 12px; }
 }

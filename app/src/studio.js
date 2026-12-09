@@ -1,14 +1,17 @@
-// Teacher studio page: drafts, editor, playback, learner preview, import, export, autosave.
+// Teacher studio page: drafts, overview, editor, playback, learner preview, import, export, autosave.
 import { loadTuning, loadPath, COMMENT_MAX } from './lesson.js';
 import { stringForMidi } from './tuning.js';
 import { createAudio } from './audio.js';
-import { createLanes } from './lanes.js';
+import { createOverview } from './lanes.js';
+import { createRing } from './ring.js';
+import { createRadial } from './radial.js';
+import { firstGroup, CHORD } from './score.js';
 import { isTextField } from './input.js';
 import { createRoll } from './studio-roll.js';
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
-  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange,
+  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder,
 } from './studio-model.js';
 import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
@@ -26,20 +29,21 @@ const BASE = '.';
 const $ = (id) => document.getElementById(id);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wide = matchMedia('(min-width: 900px)'); // Below: read only, with export.
+const big = matchMedia('(min-width: 1280px)'); // From here the right column is a column; below, it opens over the roll.
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const norm = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const BPM_ERROR = `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_MAX} bpm.`;
 
 /* ---------- State ---------- */
-let tuning = null, roll = null, lanes = null, hist = null, lessonMemo = null;
+let tuning = null, roll = null, overview = null, ring = null, radial = null, hist = null, lessonMemo = null;
 let store = loadStore();
-const view = store.view; // { tool, grid, snap, strumMs }, kept in the store.
-let playing = false, loop = false, metro = false, playhead = 0, section = -1, previewOpen = false;
+const view = store.view; // { tool, grid, snap, strumMs, preview, panel }, kept in the store.
+let playing = false, loop = false, metro = false, playhead = 0, section = -1, playFrom = 0; // playFrom: beat where the sound started.
 let checks = { errors: [], warnings: [] }, warnIds = new Set();
 const touched = new Set(); // Form fields that show their error.
 let saveTimer = 0, saveFailed = false, lastStamp = 0;
-let micSet = { micGain: 1, micLatencyMs: 0 }; // Microphone settings of the learner app (valiha.settings.v1).
+let settings = { micGain: 1, micLatencyMs: 0 }; // Settings of the learner app (valiha.settings.v1): microphone, preview.
 const audio = createAudio();
 const draft = () => hist?.draft ?? null;
 const EMPTY = newDraft(0); // What the roll reads when no draft is open.
@@ -47,21 +51,28 @@ const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1)); // Unique
 const lesson = () => (lessonMemo ??= draftToLesson(draft(), tuning));
 
 /* ---------- Theme and canvas colours ---------- */
-const C = {};
+// C: the page tokens (roll, radial notes of the preview). O: the paper tokens of the overview strip (studio.css).
+const C = {}, O = {};
+const NOTES = ['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`);
 function readTokens() {
-  const cs = getComputedStyle(document.documentElement);
-  for (const k of ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'on-accent', 'glow', 'blade',
-    ...['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`)]) C[k] = cs.getPropertyValue(`--${k}`).trim();
+  const cs = getComputedStyle(document.documentElement), os = getComputedStyle($('ovstrip'));
+  for (const k of ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'on-accent', 'glow', 'blade', 'lane',
+    ...NOTES]) C[k] = cs.getPropertyValue(`--${k}`).trim();
+  for (const k of ['fg', 'bamboo', ...NOTES]) O[k] = os.getPropertyValue(`--${k}`).trim();
   if (hist) roll?.invalidate();
 }
+// Theme, hand palette and the display settings of the preview (effects, hand guide, hand pictures, arrival).
 async function applyTheme() {
   try {
     const { loadSettings, applySettings } = await import('./settings.js');
-    micSet = loadSettings();
-    applySettings(micSet, document.documentElement);
+    settings = loadSettings();
+    applySettings(settings, document.documentElement);
   } catch {
     // No settings module or no storage: the system theme stays.
   }
+  $('app').classList.toggle('no-fx', settings.effects === false);
+  $('app').classList.toggle('no-hands', settings.handGuide === false);
+  $('app').classList.toggle('no-handpics', settings.handPictures === false);
   readTokens();
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readTokens);
@@ -238,6 +249,7 @@ function refresh() {
   renderForm();
   renderSections();
   renderComments();
+  renderOverview();
   renderToolbar();
   roll.invalidate();
 }
@@ -247,11 +259,14 @@ function renderHeader() {
   const title = d ? d.title.trim() || 'Sans titre' : '';
   $('doctitle').textContent = title;
   $('doctitle').title = title;
-  document.title = d ? `${title} · Studio · Valiha` : 'Studio · Valiha';
+  document.title = d ? `${title}, studio Valiha` : 'Studio Valiha';
   $('checks').hidden = !n;
+  $('checksn').textContent = n;
   $('checkstxt').textContent = n === 1 ? '1 point à vérifier' : `${n} points à vérifier`;
   $('checks').title = 'Aller au point suivant';
   setDisabled($('exportbtn'), !d, "Ouvrez ou créez une leçon pour l'exporter.", 'Exporter la leçon');
+  setDisabled($('previewbtn'), !d, "Ouvrez ou créez une leçon pour voir l'aperçu élève.", 'Aperçu élève');
+  setDisabled($('panelbtn'), !d, 'Ouvrez ou créez une leçon pour la régler.', 'Réglages de la leçon');
   setDisabled($('trybtn'), !d?.notes.length, d ? 'Ajoutez au moins une note pour essayer la leçon.' : "Ouvrez ou créez une leçon pour l'essayer.", "Essayer dans l'appli élève");
 }
 
@@ -265,13 +280,29 @@ function renderList() {
   const open = draft()?.uid;
   $('draftlist').replaceChildren(...list.map((d) => {
     const date = new Date(d.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    const btn = h('button', { type: 'button', className: 'st-open', onclick: () => { if (d.uid !== open) openDraft(d.uid); } },
-      h('b', { textContent: d.title.trim() || 'Sans titre' }), h('small', { textContent: `${plural(d.notes.length, 'note')} · ${date}` }));
+    const title = d.title.trim() || 'Sans titre', meta = `${plural(d.notes.length, 'note')}, ${date}`;
+    const btn = h('button', { type: 'button', className: 'st-open', title: `${title}\n${meta}`, onclick: () => { if (d.uid !== open) openDraft(d.uid); } },
+      thumb(d), h('b', { textContent: title }), h('small', { textContent: meta }));
     if (d.uid === open) btn.setAttribute('aria-current', 'true');
-    return h('li', { className: `st-item${d.uid === open ? ' now' : ''}` }, btn,
+    return h('li', { className: `st-item${d.uid === open ? ' now' : ''}` }, btn, h('span', { className: 'st-itembtns' },
       ibtn('copy', 'Dupliquer le brouillon', () => duplicateDraft(d.uid)),
-      ibtn('trash', 'Supprimer le brouillon', () => askDelete(d.uid)));
+      ibtn('trash', 'Supprimer le brouillon', () => askDelete(d.uid))));
   }));
+}
+// A small picture of the notes of a draft: one line per note, high strings at the top, in the colour of its hand.
+// Kept per draft object: a saved change gives a new object.
+const thumbs = new WeakMap();
+function thumb(d) {
+  if (!thumbs.has(d)) {
+    const end = Math.max(4, ...d.notes.map((n) => n.beat + n.length)), S = tuning?.strings ?? [], { rank } = pitchOrder({ strings: S });
+    const x = (b) => (2 + (b / end) * 36).toFixed(1), top = Math.max(1, S.length - 1);
+    const t = document.createElement('template');
+    t.innerHTML = `<svg class="st-thumb" viewBox="0 0 40 28" aria-hidden="true">${d.notes.filter((n) => S[n.string]).map((n) =>
+      `<rect class="${S[n.string].hand}" x="${x(n.beat)}" y="${(2.5 + ((top - rank[n.string]) / top) * 22).toFixed(1)}" width="${Math.max(1, (n.length / end) * 36).toFixed(1)}" height="1.6" rx=".8"/>`).join('')}</svg>`;
+    if (!tuning) return t.content.firstChild; // The strings are not loaded yet: an empty picture, not kept.
+    thumbs.set(d, t.content.firstChild);
+  }
+  return thumbs.get(d).cloneNode(true);
 }
 $('draftsearch').addEventListener('input', renderList);
 
@@ -280,7 +311,7 @@ function renderNarrow() {
   $('narrowdraft').hidden = !d;
   if (!d) return;
   $('nd-title').textContent = d.title.trim() || 'Sans titre';
-  $('nd-meta').textContent = `${plural(d.notes.length, 'note')} · ${plural(d.sections.length, 'passage')} · ${d.bpm} bpm`;
+  $('nd-meta').textContent = `${plural(d.notes.length, 'note')}, ${plural(d.sections.length, 'passage')}, ${d.bpm} bpm`;
   $('nd-instruction').textContent = d.instruction;
 }
 
@@ -351,6 +382,7 @@ field('instruction').addEventListener('input', renderCount);
 /* ---------- Tabs ---------- */
 const TABS = ['lesson', 'sections', 'comments'];
 function selectTab(name) {
+  if (!sideOn('panel')) toggleSide('panel', true); // The tabs are in the lesson panel.
   for (const t of TABS) {
     const on = t === name, tab = $(`tab-${t}`);
     tab.setAttribute('aria-selected', String(on));
@@ -375,6 +407,7 @@ function selectSection(k) {
   const s = draft().sections[k];
   if (s) { playhead = s.startBeat; roll.reveal(s.startBeat); }
   renderSections();
+  renderOverview();
   roll.invalidate();
 }
 
@@ -382,12 +415,13 @@ function renderSections() {
   const d = draft(), list = $('seclist'), active = document.activeElement;
   const focus = list.contains(active) ? { k: active.closest('li')?.dataset.k, name: active.name } : null;
   $('nosections').hidden = d.sections.length > 0;
+  $('secunit').hidden = !d.sections.length;
   const num = (name, value, label) => {
     const el = h('input', { type: 'number', name, value, min: 0, step: view.grid });
     el.setAttribute('aria-label', label);
     return el;
   };
-  const head = h('li', { className: 'st-sec head' }, h('span', { textContent: 'Nom' }), h('span', { textContent: 'Début (temps)' }), h('span', { textContent: 'Fin (temps)' }));
+  const head = h('li', { className: 'st-sec head' }, h('span', { textContent: 'Nom' }), h('span', { textContent: 'Début' }), h('span', { textContent: 'Fin' }));
   head.setAttribute('aria-hidden', 'true');
   list.replaceChildren(...(d.sections.length ? [head] : []),
   ...d.sections.map((s, k) => {
@@ -496,7 +530,7 @@ function renderComments() {
   $('nocomments').hidden = d.comments.length > 0;
   $('comlist').replaceChildren(...d.comments.map((c, k) => {
     const why = bad.get(`comment-${k}`), b = h('button', { type: 'button', className: 'st-com', onclick: () => editComment(k) },
-      h('span', { textContent: fmtRange(c.startBeat, c.endBeat, d.beatsPerBar) }), h('b', { textContent: c.text.trim() }));
+      h('b', { textContent: c.text.trim() }), h('span', { textContent: fmtRange(c.startBeat, c.endBeat, d.beatsPerBar) }));
     b.title = why ?? c.text.trim();
     if (why) b.append(icon('alert'));
     return h('li', {}, b);
@@ -521,6 +555,7 @@ function togglePlay() {
   if (playhead < r.start || playhead >= r.end) playhead = r.start;
   audio.unlock(tuning.strings.map((s) => s.midi));
   playing = true;
+  playFrom = playhead;
   renderPlay();
   syncTake(); // In the click: a browser plays an audio element only after a user gesture.
 }
@@ -538,17 +573,17 @@ function advance(dt) {
     if (n.beat < playhead || n.beat >= next || n.beat < r.start || n.beat >= r.end) continue;
     audio.pluck(tuning.strings[n.string].midi);
     roll.light(n.string);
-    lanes.light(n.string);
+    lightRing(n.string);
   }
   if (metro) for (let b = Math.ceil(playhead); b < next; b++) if (b >= r.start && b < r.end) audio.click(b % d.beatsPerBar === 0);
   if (next >= r.end) {
-    if (loop) next = r.start;
+    if (loop) next = playFrom = r.start;
     else { next = r.end; stop(); }
   }
   playhead = next;
 }
 
-let last = performance.now(), shownClock = '';
+let last = performance.now(), shownClock = '', shownPos = '', shownFrame = '';
 function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000);
   last = ts;
@@ -557,14 +592,128 @@ function frame(ts) {
     if (playing) advance(dt);
     if (take) runTake(ts);
     if (ghost && ts > ghost.until) { ghost = null; roll.invalidate(); }
-    renderClean();
+    renderTools();
     roll.draw(ts);
     const l = lesson(), t = (playhead * 60) / draft().bpm;
-    if (previewOpen) lanes.draw(t, l.notes, () => null, ts / 1000);
+    overview.draw(t, l, l.sections[section] ?? null, () => null);
+    renderFrame(l);
+    if (sideOn('preview')) drawPreview(l, t, ts / 1000);
     const clock = `${mmss(t)} / ${mmss(l.notes.length ? l.duration : 0)}`;
     if (clock !== shownClock) $('clock').textContent = shownClock = clock;
+    renderPos();
   }
   requestAnimationFrame(frame);
+}
+
+/* ---------- Learner preview ---------- */
+// The ring of the learner app with its radial notes, in the arrival mode of the learner ("in", else "out"), at the
+// playhead. The centre names the next string and its hand, as the ring of the app. While the studio plays, the
+// notes that the playhead passes are shown as hits (as the listen mode of the app).
+function drawPreview(l, t, now) {
+  const pending = l.notes.filter((n) => n.time >= t - 1e-6), group = firstGroup(pending), targets = {};
+  for (const hand of ['left', 'right']) {
+    const own = group.filter((n) => n.hand === hand), mine = pending.filter((n) => n.hand === hand);
+    targets[hand] = (own.length ? own : mine.slice(0, 3).filter((n) => n.time - mine[0].time <= CHORD)).map((n) => n.string);
+  }
+  ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
+  const heard = (id) => (playing && l.notes[id].beat >= playFrom - 1e-6 && l.notes[id].time <= t ? 'perfect' : null);
+  radial.draw(t, l.notes, heard, now, { mode: settings.arrival === 'in' ? 'in' : 'out', beat: l.beat, effects: settings.effects });
+}
+// A string sounds: its point flashes on the ring and its name pulses (no pulse with reduced motion or no effects).
+function lightRing(i) {
+  ring.light(i);
+  if (!reduce && settings.effects !== false) ring.pulse(i, 0.5);
+}
+
+/* ---------- Right column ---------- */
+// The learner preview and the lesson panel. From 1280 px their state is kept in view; below, the column opens over
+// the roll, closed at each load, and its state is not kept.
+const over = { preview: false, panel: false };
+const sideOn = (k) => (big.matches ? view[k] : over[k]);
+function toggleSide(k, on = !sideOn(k)) {
+  if (big.matches) setView({ [k]: on });
+  else { over[k] = on; renderSide(); }
+}
+function renderSide() {
+  for (const [k, cls, btn] of [['preview', 'pv-on', 'previewbtn'], ['panel', 'ls-on', 'panelbtn']]) {
+    $('app').classList.toggle(cls, sideOn(k));
+    $(btn).setAttribute('aria-pressed', String(sideOn(k)));
+  }
+}
+big.addEventListener('change', () => { over.preview = over.panel = false; renderSide(); });
+$('previewbtn').onclick = (e) => { if (!disabled(e.currentTarget)) toggleSide('preview'); };
+$('panelbtn').onclick = (e) => { if (!disabled(e.currentTarget)) toggleSide('panel'); };
+$('previewclose').onclick = () => { toggleSide('preview', false); $('previewbtn').focus(); };
+$('panelclose').onclick = () => { toggleSide('panel', false); $('panelbtn').focus(); };
+
+/* ---------- Overview ---------- */
+// The whole lesson (createOverview of lanes.js), the passages as chapters above it, the comments under it, the
+// visible part of the roll as a frame. Positions in the same scale as the canvas: 8 px margin on each side.
+// left and width in % of the range a to b (0 to 1 is the whole strip), cut to the strip.
+const clamp01 = (x) => Math.min(1, Math.max(0, x)), pct = (x) => `${(x * 100).toFixed(3)}%`;
+const place = (a, b) => ({ left: pct(clamp01(a)), width: pct(Math.max(0, clamp01(b) - clamp01(a))) });
+function renderOverview() {
+  const d = draft(), l = lesson(), at = (beat) => (beat * l.beat) / l.duration;
+  $('chapters').replaceChildren(...d.sections.map((s, k) => {
+    const on = section === k, b = h('button', { type: 'button', textContent: s.name, onclick: () => selectSection(on ? -1 : k) });
+    b.title = on ? `Arrêter la boucle sur ce passage : ${s.name}` : `Lire ce passage en boucle : ${s.name}`;
+    b.setAttribute('aria-pressed', String(on));
+    Object.assign(b.style, place(at(s.startBeat), at(s.endBeat)));
+    return b;
+  }));
+  $('ovmarks').replaceChildren($('ovview'), ...d.comments.map((c) => {
+    const i = h('i', { className: 'st-ovc' });
+    Object.assign(i.style, place(at(c.startBeat), at(c.endBeat)));
+    return i;
+  }));
+}
+// ponytail: roll.span ({ start, end } in beats) and roll.scrollTo(beat) come from studio-roll.js; with no such API
+// the frame stays hidden and a drag does not move the roll.
+function renderFrame(l) {
+  const s = roll.span, at = (beat) => (beat * l.beat) / l.duration, box = s && place(at(s.start), at(s.end));
+  const key = box ? `${box.left}|${box.width}` : '';
+  if (key === shownFrame) return;
+  shownFrame = key;
+  $('ovview').hidden = !box;
+  if (box) Object.assign($('ovview').style, box);
+}
+// A click moves the playhead and the roll there, as the ruler; a drag moves the roll only.
+$('ovstrip').addEventListener('pointerdown', (e) => {
+  if (!hist || !overview || e.button !== 0) return;
+  const strip = e.currentTarget, x0 = e.clientX;
+  const beatAt = (x) => (overview.timeAt(x, lesson().duration) * draft().bpm) / 60;
+  const centre = (b) => {
+    const s = roll.span;
+    if (s && roll.scrollTo) roll.scrollTo(b - (s.end - s.start) / 2); else roll.reveal(b);
+  };
+  let moved = false;
+  strip.setPointerCapture(e.pointerId);
+  strip.onpointermove = (m) => {
+    if (!moved && Math.abs(m.clientX - x0) < 4) return;
+    moved = true;
+    centre(beatAt(m.clientX));
+  };
+  strip.onpointerup = strip.onpointercancel = (u) => {
+    strip.onpointermove = strip.onpointerup = strip.onpointercancel = null;
+    if (moved || u.type === 'pointercancel') return;
+    playhead = snap(beatAt(u.clientX), view.snap ? view.grid : 0);
+    centre(playhead);
+  };
+});
+
+/* ---------- Status line ---------- */
+// Right of the hint: the string and the time under the pointer (roll.at from studio-roll.js), else the selection.
+let pointer = null;
+$('roll').addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; });
+$('roll').addEventListener('pointerleave', () => { pointer = null; });
+function renderPos() {
+  const d = draft(), at = pointer && roll.at?.(pointer.x, pointer.y), n = roll.selection.length;
+  let text = n === 1 ? '1 note sélectionnée' : n ? `${n} notes sélectionnées` : '';
+  if (at) {
+    const s = tuning.strings[at.string], g = view.snap ? view.grid : 1 / 16, b = barBeat(Math.floor(at.beat / g + 1e-9) * g, d.beatsPerBar);
+    text = `Corde ${at.string + 1} (${s.name} ${s.octave}), ${b}`;
+  }
+  if (text !== shownPos) $('pos').textContent = shownPos = text;
 }
 
 /* ---------- Prise audio ---------- */
@@ -611,15 +760,9 @@ $('takebtn').onclick = () => {
   syncTake();
 };
 
-function setPreview(on) {
-  previewOpen = on;
-  $('preview').hidden = !on;
-  $('app').classList.toggle('haspreview', on);
-  $('previewbtn').setAttribute('aria-pressed', String(on));
-}
-
 /* ---------- Toolbar ---------- */
-// Tool, grid, snap and strum spread. Saved with the drafts, with no "saved" message: they are not lesson data.
+// Tool, grid, snap, strum spread and the right column. Saved with the drafts, with no "saved" message: they are not
+// lesson data.
 function setView(patch) {
   Object.assign(view, patch);
   saveStore(store);
@@ -630,6 +773,7 @@ function renderView() {
   $('grid').value = String(view.grid);
   $('snap').setAttribute('aria-pressed', String(view.snap));
   for (const el of $('seclist').querySelectorAll('input[type="number"]')) el.step = view.grid;
+  renderSide();
   roll.refreshHint();
   roll.invalidate();
 }
@@ -642,6 +786,7 @@ $('strumbtn').onclick = (e) => showStrumMenu(e.currentTarget);
 $('zoomin').onclick = (e) => { if (!disabled(e.currentTarget)) roll.zoom(1.25); };
 $('zoomout').onclick = (e) => { if (!disabled(e.currentTarget)) roll.zoom(0.8); };
 $('fit').onclick = () => roll.fit();
+$('home').onclick = () => { playhead = 0; roll.reveal(0); };
 $('play').onclick = (e) => { if (!disabled(e.currentTarget)) togglePlay(); };
 $('loop').onclick = (e) => {
   loop = !loop;
@@ -652,7 +797,6 @@ $('metro').onclick = (e) => {
   metro = !metro;
   e.currentTarget.setAttribute('aria-pressed', String(metro));
 };
-$('previewbtn').onclick = () => setPreview(!previewOpen);
 $('checks').onclick = () => {
   const w = checks.warnings.find((x) => x.beat > playhead + 1e-6) ?? checks.warnings[0];
   if (!w) return;
@@ -764,7 +908,7 @@ function stopCapture() {
 function onSamples(block, first) {
   const now = performance.now(), sr = mic.sampleRate;
   let sum = 0;
-  for (let j = 0; j < block.length; j++) { block[j] *= micSet.micGain; sum += block[j] * block[j]; }
+  for (let j = 0; j < block.length; j++) { block[j] *= settings.micGain; sum += block[j] * block[j]; }
   // performance.now() at audio time 0, from the block that came with the shortest delay (it may rise 0.01 ms per block).
   const off = now - ((first + block.length) / sr) * 1000;
   clock = { audio: 0, perf: clock ? Math.min(off, clock.perf + 0.01) : off };
@@ -789,9 +933,10 @@ function onSamples(block, first) {
 
 function heard(string, index) {
   roll.light(string);
+  lightRing(string);
   if (mode === 'step') pending.push({ string, time: index / mic.sampleRate });
   else if (take) {
-    const beat = attackBeat(index, mic.sampleRate, clock, { perf: take.perf, song: take.beat }, draft().bpm, micSet.micLatencyMs);
+    const beat = attackBeat(index, mic.sampleRate, clock, { perf: take.perf, song: take.beat }, draft().bpm, settings.micLatencyMs);
     if (beat >= take.beat - EARLY) take.notes.push({ string, beat: Math.max(0, beat), length: entryLength() });
   }
 }
@@ -878,15 +1023,30 @@ function cleanUp() {
   const ids = cleanIds(), set = new Set(ids), before = draft()?.notes.filter((n) => set.has(n.id));
   if (ids.length && commit(cleanNotes(ids, view.snap ? view.grid : 0, tuning))) ghost = { notes: before, until: performance.now() + 4000 };
 }
-let shownClean = '';
-function renderClean() {
-  const off = !cleanIds().length, label = off ? CLEAN_WHY : roll.selection.length ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
-  if (label === shownClean) return;
-  shownClean = label;
-  setDisabled($('cleanbtn'), off, CLEAN_WHY, label);
+// "Commenter": the range of the selection, else the passage that loops.
+const COMMENT_WHY = 'Sélectionnez des notes ou choisissez un passage.';
+function commentTarget() {
+  const d = draft(), s = d.sections[section];
+  return notesRange(d, roll.selection) ?? (s ? { start: s.startBeat, end: s.endBeat } : null);
+}
+// "Nettoyer" and "Commenter" follow the selection of the roll: checked at each frame.
+let shownTools = '';
+function renderTools() {
+  const cleanOff = !cleanIds().length, sel = roll.selection.length > 0, comOff = !commentTarget();
+  const clean = cleanOff ? CLEAN_WHY : sel ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
+  const com = comOff ? COMMENT_WHY : sel ? 'Commenter la sélection' : 'Commenter le passage';
+  if (`${clean}|${com}` === shownTools) return;
+  shownTools = `${clean}|${com}`;
+  setDisabled($('cleanbtn'), cleanOff, CLEAN_WHY, clean);
+  setDisabled($('commentbtn'), comOff, COMMENT_WHY, com);
 }
 $('capturebtn').onclick = (e) => showCaptureMenu(e.currentTarget);
 $('cleanbtn').onclick = (e) => { if (!disabled(e.currentTarget)) cleanUp(); };
+$('commentbtn').onclick = (e) => {
+  if (disabled(e.currentTarget)) return;
+  const r = commentTarget();
+  commentRange(r.start, r.end);
+};
 
 /* ---------- Menus ---------- */
 function openMenu(menu, x, y) {
@@ -1266,7 +1426,7 @@ async function start() {
     selectSection,
     loopRange,
     warnIds: () => warnIds,
-    pluck: (i) => { audio.pluck(tuning.strings[i].midi); lanes.light(i); },
+    pluck: (i) => { audio.pluck(tuning.strings[i].midi); lightRing(i); },
     hint: (t) => { rollHint = t; if (mode === 'off') $('hint').textContent = t; },
     menu: showRollMenu,
     undo, redo,
@@ -1279,11 +1439,12 @@ async function start() {
     editComment,
     commentRange: () => (editing ? { start: editing.startBeat, end: editing.endBeat } : null),
   });
-  lanes = createLanes($('lanes'), tuning, C, reduce);
+  overview = createOverview($('ovmap'), tuning, O);
+  ring = createRing($('ring'), tuning, { name: [$('hudname')], hand: [$('hudhand')] });
+  radial = createRadial($('radial'), $('ring'), tuning, C, reduce);
   renderView();
   renderCapture();
   $('metro').hidden = typeof audio.click !== 'function';
-  setPreview(innerWidth >= 1280);
   const asked = new URLSearchParams(location.search).get('draft'); // The learner app links to a draft.
   openDraft((store.drafts.find((d) => d.uid === asked) ?? store.drafts.find((d) => d.uid === store.open) ?? latest())?.uid);
   requestAnimationFrame(frame);

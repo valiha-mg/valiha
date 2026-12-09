@@ -391,13 +391,15 @@ export function draftToLesson(d, tuning) {
 
 /* ---------- Storage ---------- */
 
-// Roll options of the page: tool, grid step, snap to grid, strum spread in ms. Invalid values give the default.
+// Options of the page: tool, grid step, snap to grid, strum spread in ms, and the two parts of the right column
+// (learner preview, lesson panel) from 1280 px. Invalid values give the default.
 export function readView(v) {
-  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40 };
+  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true };
   if (TOOLS.includes(v?.tool)) view.tool = v.tool;
   if (GRIDS.includes(v?.grid)) view.grid = v.grid;
   if (typeof v?.snap === 'boolean') view.snap = v.snap;
   if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;
+  for (const k of ['preview', 'panel']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
   return view;
 }
 

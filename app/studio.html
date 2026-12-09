@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Studio enseignant de Valiha : écrire une leçon, l'écouter et l'exporter vers la bibliothèque.">
 <meta name="theme-color" content="#8f650e">
-<title>Studio · Valiha</title>
+<title>Studio Valiha</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,7 +39,6 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
-  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
@@ -55,13 +54,16 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-wand" viewBox="0 0 24 24"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
   <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M6 4v16"/><path d="m18 6-8 6 8 6V6z"/></symbol>
+  <symbol id="i-form" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h5"/></symbol>
+  <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="3" r="1"/><circle cx="20" cy="9" r="1"/><circle cx="4" cy="9" r="1"/><circle cx="18" cy="18" r="1"/><circle cx="6" cy="18" r="1"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
 <div class="st-app nodraft" id="app">
   <header class="st-top">
     <a class="st-brand" href="index.html" title="Retour à l'appli élève">
-      <svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 34 34" aria-hidden="true">
         <circle cx="17" cy="17" r="13" fill="none" stroke="var(--tube-deep)" stroke-width="5"/>
         <circle cx="17" cy="4" r="2.4" fill="var(--bamboo)"/><circle cx="6" cy="10.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="10.5" r="2.4" fill="var(--right)"/>
         <circle cx="6" cy="23.5" r="2.4" fill="var(--left)"/><circle cx="28" cy="23.5" r="2.4" fill="var(--right)"/><circle cx="17" cy="30" r="2.4" fill="var(--left)"/>
@@ -69,20 +71,22 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <h1>Studio</h1>
     </a>
     <div class="st-doc"><b id="doctitle"></b><span id="savestate"></span></div>
-    <button class="pill st-checks" id="checks" type="button" hidden><svg class="i"><use href="#i-alert"/></svg><span id="checkstxt"></span></button>
     <div class="st-actions">
-      <button class="btn st-wide" id="importbtn" type="button"><svg class="i"><use href="#i-upload"/></svg>Importer</button>
-      <button class="ibtn" id="trybtn" type="button" aria-label="Essayer dans l'appli élève" title="Essayer dans l'appli élève"><svg class="i"><use href="#i-try"/></svg></button>
+      <button class="pill st-checks" id="checks" type="button" hidden><svg class="i"><use href="#i-alert"/></svg><b class="st-checksn" id="checksn" aria-hidden="true"></b><span class="st-checkstxt" id="checkstxt"></span></button>
+      <span class="st-sep st-wide"></span>
+      <button class="btn st-wide" id="importbtn" type="button" title="Importer"><svg class="i"><use href="#i-upload"/></svg><span class="st-btntxt">Importer</span></button>
+      <button class="ibtn st-flat" id="trybtn" type="button" aria-label="Essayer dans l'appli élève" title="Essayer dans l'appli élève"><svg class="i"><use href="#i-try"/></svg></button>
       <button class="btn primary" id="exportbtn" type="button"><svg class="i"><use href="#i-download"/></svg>Exporter</button>
-      <a class="ibtn" href="index.html" aria-label="Appli élève" title="Appli élève"><svg class="i"><use href="#i-back"/></svg></a>
+      <span class="st-sep st-wide"></span>
+      <button class="ibtn st-flat st-wide" id="previewbtn" type="button" aria-pressed="false" aria-controls="preview" aria-label="Aperçu élève" title="Aperçu élève"><svg class="i"><use href="#i-ring"/></svg></button>
+      <button class="ibtn st-flat st-wide" id="panelbtn" type="button" aria-pressed="false" aria-controls="lessonpanel" aria-label="Réglages de la leçon" title="Réglages de la leçon"><svg class="i"><use href="#i-form"/></svg></button>
+      <a class="ibtn st-flat" href="index.html" aria-label="Appli élève" title="Appli élève"><svg class="i"><use href="#i-back"/></svg></a>
     </div>
   </header>
 
   <aside class="st-drafts" aria-labelledby="draftslabel">
-    <div class="st-drafts-head">
-      <p class="label" id="draftslabel">Brouillons</p>
-      <button class="btn st-wide" id="newbtn" type="button"><svg class="i"><use href="#i-plus"/></svg>Nouvelle leçon</button>
-    </div>
+    <p class="label" id="draftslabel">Brouillons</p>
+    <button class="btn st-wide" id="newbtn" type="button"><svg class="i"><use href="#i-plus"/></svg>Nouvelle leçon</button>
     <label class="st-search" id="draftsearchbox" hidden><svg class="i"><use href="#i-search"/></svg><input type="search" id="draftsearch" placeholder="Rechercher un brouillon" aria-label="Rechercher un brouillon"></label>
     <ul class="st-list" id="draftlist"></ul>
     <p class="st-none" id="nodrafts">Aucun brouillon sur cet appareil.</p>
@@ -100,6 +104,18 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   </section>
 
   <main class="st-main">
+    <!-- Overview: the whole lesson (createOverview of lanes.js), the passages as chapters above it, the comments, the
+         visible part of the roll and the playhead. A click moves the playhead and the roll, a drag moves the roll. -->
+    <div class="st-ovrow">
+      <div class="st-ov">
+        <div class="st-chap" id="chapters"></div>
+        <div class="st-ovstrip" id="ovstrip" title="Cliquez pour placer la tête de lecture, glissez pour faire défiler les notes.">
+          <canvas id="ovmap" aria-label="Vue d'ensemble de la leçon. Cliquez pour placer la tête de lecture."></canvas>
+          <div class="st-ovmarks" id="ovmarks"><i class="st-ovview" id="ovview" hidden></i></div>
+        </div>
+      </div>
+      <output id="clock" class="st-clock">0:00 / 0:00</output>
+    </div>
     <div class="st-toolbar" role="toolbar" aria-label="Édition et lecture">
       <button class="ibtn" id="undo" type="button" aria-label="Annuler" title="Annuler"><svg class="i"><use href="#i-undo"/></svg></button>
       <button class="ibtn" id="redo" type="button" aria-label="Rétablir" title="Rétablir"><svg class="i"><use href="#i-redo"/></svg></button>
@@ -134,19 +150,20 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <button class="ibtn" id="zoomin" type="button" aria-label="Zoom avant" title="Zoom avant"><svg class="i"><use href="#i-zoomin"/></svg></button>
       <button class="ibtn" id="fit" type="button" aria-label="Tout afficher" title="Tout afficher"><svg class="i"><use href="#i-fit"/></svg></button>
       <span class="st-sep"></span>
-      <button class="ibtn" id="play" type="button" aria-label="Écouter" title="Écouter"><svg class="i"><use href="#i-play"/></svg></button>
+      <button class="ibtn" id="commentbtn" type="button" aria-label="Commenter" title="Commenter"><svg class="i"><use href="#i-comment"/></svg></button>
+      <span class="st-grow"></span>
+      <button class="ibtn" id="home" type="button" aria-keyshortcuts="Home" aria-label="Tête de lecture au début" title="Tête de lecture au début"><svg class="i"><use href="#i-home"/></svg></button>
+      <button class="ibtn st-play" id="play" type="button" aria-label="Écouter" title="Écouter"><svg class="i"><use href="#i-play"/></svg></button>
       <button class="ibtn" id="loop" type="button" aria-pressed="false" aria-label="Boucle sur le passage choisi ou sur les notes choisies" title="Boucle sur le passage choisi ou sur les notes choisies"><svg class="i"><use href="#i-loop"/></svg></button>
       <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome" hidden><svg class="i"><use href="#i-timer"/></svg></button>
       <button class="ibtn" id="takebtn" type="button" aria-pressed="true" aria-label="Prise audio : écouter le son enregistré avec les notes" title="Prise audio : écouter le son enregistré avec les notes" hidden><svg class="i"><use href="#i-wave"/></svg></button>
-      <output id="clock" class="st-clock">0:00 / 0:00</output>
-      <span class="st-grow"></span>
+      <span class="st-sep"></span>
       <button class="ibtn" id="keyhelpbtn" type="button" popovertarget="keyhelp" aria-label="Raccourcis clavier" title="Raccourcis clavier"><svg class="i"><use href="#i-help"/></svg></button>
-      <button class="ibtn" id="previewbtn" type="button" aria-pressed="false" aria-label="Aperçu élève" title="Aperçu élève"><svg class="i"><use href="#i-panel"/></svg></button>
     </div>
     <div class="st-roll">
       <canvas id="roll" tabindex="0" aria-label="Notes de la leçon, une ligne par corde" aria-describedby="hint"></canvas>
     </div>
-    <p class="st-hint" id="hint" aria-live="polite"></p>
+    <div class="st-status"><p class="st-hint" id="hint" aria-live="polite"></p><span class="st-pos" id="pos"></span></div>
   </main>
 
   <section class="st-empty" id="empty" aria-labelledby="emptytitle">
@@ -164,39 +181,52 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
     <p class="st-none">Vous pouvez aussi déposer un fichier MIDI sur cette page.</p>
   </section>
 
-  <aside class="st-preview" id="preview" aria-labelledby="previewlabel" hidden>
-    <p class="label" id="previewlabel">Aperçu élève</p>
-    <canvas id="lanes" aria-label="Les notes telles que l'élève les voit, à la tête de lecture"></canvas>
+  <!-- Right column: the learner preview (the ring of the learner app with its radial notes) and the lesson panel.
+       Each part closes. Below 1280 px the column opens over the roll. -->
+  <aside class="st-side" aria-label="Aperçu et réglages de la leçon">
+    <section class="st-preview" id="preview" aria-labelledby="previewlabel">
+      <header class="st-sidehead"><p class="label" id="previewlabel">Aperçu élève</p><button class="ibtn st-close" id="previewclose" type="button" aria-label="Fermer l'aperçu élève" title="Fermer l'aperçu élève"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="st-ringbox">
+        <svg id="ring" viewBox="0 0 600 600" role="img" aria-label="Le valiha comme l'élève le voit, à la tête de lecture"></svg>
+        <canvas class="radial" id="radial" aria-hidden="true"></canvas>
+        <div class="ringhud" aria-hidden="true"><p class="rn" id="hudname"></p><p class="rh" id="hudhand"></p></div>
+      </div>
+    </section>
+    <section class="st-lesson" id="lessonpanel" aria-label="Réglages de la leçon">
+      <header class="st-sidehead">
+        <div class="st-tabs" role="tablist" aria-label="Réglages de la leçon">
+          <button role="tab" id="tab-lesson" type="button" aria-selected="true" aria-controls="panel-lesson">Leçon</button>
+          <button role="tab" id="tab-sections" type="button" aria-selected="false" aria-controls="panel-sections" tabindex="-1">Passages</button>
+          <button role="tab" id="tab-comments" type="button" aria-selected="false" aria-controls="panel-comments" tabindex="-1">Commentaires</button>
+        </div>
+        <button class="ibtn st-close" id="panelclose" type="button" aria-label="Fermer les réglages de la leçon" title="Fermer les réglages de la leçon"><svg class="i"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="st-tabbody">
+        <form class="st-panel st-form" role="tabpanel" id="panel-lesson" aria-labelledby="tab-lesson" novalidate>
+          <label class="f-title">Titre<input name="title" id="f-title" autocomplete="off" required aria-describedby="e-title"><small class="err" id="e-title"></small></label>
+          <label class="f-id">Identifiant<input name="id" id="f-id" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="e-id"><small class="err" id="e-id"></small></label>
+          <label class="f-bpm">Tempo de base<span class="st-unit"><input name="bpm" id="f-bpm" type="number" min="30" max="240" step="1" inputmode="numeric" aria-describedby="e-bpm"><span>bpm</span></span><small class="err" id="e-bpm"></small></label>
+          <label class="f-bar">Temps par mesure<select name="beatsPerBar" id="f-bar"><option>2</option><option>3</option><option>4</option><option>6</option></select><small class="err"></small></label>
+          <label class="f-instr">Consigne<span class="st-count" id="instrcount">0 / 160</span><input name="instruction" id="f-instruction" autocomplete="off" aria-describedby="e-instruction instrcount"><small class="err" id="e-instruction"></small></label>
+          <label class="f-author">Auteur<input name="author" id="f-author" autocomplete="name" aria-describedby="e-author"><small class="err" id="e-author"></small></label>
+          <label class="f-source">Source<input name="source" id="f-source" list="sources" autocomplete="off" aria-describedby="e-source"><small class="err" id="e-source"></small></label>
+          <datalist id="sources"><option value="Exercice original"><option value="Mélodie traditionnelle"></datalist>
+          <p class="st-readonly"><span title="Les leçons de la bibliothèque sont publiées sous CC BY-SA 4.0.">Licence <b>CC BY-SA 4.0</b></span><span>Accord <b id="f-tuning">Valiha 16 cordes</b></span></p>
+        </form>
+        <div class="st-panel st-sections" role="tabpanel" id="panel-sections" aria-labelledby="tab-sections" hidden>
+          <ol class="st-seclist" id="seclist"></ol>
+          <p class="st-note" id="secunit">Début et fin en temps.</p>
+          <p class="st-none" id="nosections">Aucun passage. Glissez dans la bande au-dessus des notes pour en créer un.</p>
+          <p class="err" id="e-sections" role="alert"></p>
+          <button class="btn" id="addsection" type="button"><svg class="i"><use href="#i-plus"/></svg>Ajouter un passage</button>
+        </div>
+        <div class="st-panel st-sections" role="tabpanel" id="panel-comments" aria-labelledby="tab-comments" hidden>
+          <ol class="st-comlist" id="comlist"></ol>
+          <p class="st-none" id="nocomments">Aucun commentaire. Faites un clic droit sur un passage de la bande ou sur des notes sélectionnées, puis choisissez « Commenter ».</p>
+        </div>
+      </div>
+    </section>
   </aside>
-
-  <section class="st-bottom">
-    <div class="st-tabs" role="tablist" aria-label="Réglages de la leçon">
-      <button role="tab" id="tab-lesson" type="button" aria-selected="true" aria-controls="panel-lesson">Leçon</button>
-      <button role="tab" id="tab-sections" type="button" aria-selected="false" aria-controls="panel-sections" tabindex="-1">Passages</button>
-      <button role="tab" id="tab-comments" type="button" aria-selected="false" aria-controls="panel-comments" tabindex="-1">Commentaires</button>
-    </div>
-    <form class="st-panel st-form" role="tabpanel" id="panel-lesson" aria-labelledby="tab-lesson" novalidate>
-      <label class="f-title">Titre<input name="title" id="f-title" autocomplete="off" required aria-describedby="e-title"><small class="err" id="e-title"></small></label>
-      <label class="f-id">Identifiant<input name="id" id="f-id" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="e-id"><small class="err" id="e-id"></small></label>
-      <label class="f-bpm">Tempo de base<span class="st-unit"><input name="bpm" id="f-bpm" type="number" min="30" max="240" step="1" inputmode="numeric" aria-describedby="e-bpm"><span>bpm</span></span><small class="err" id="e-bpm"></small></label>
-      <label class="f-bar">Temps par mesure<select name="beatsPerBar" id="f-bar"><option>2</option><option>3</option><option>4</option><option>6</option></select><small class="err"></small></label>
-      <label class="f-instr">Consigne<span class="st-count" id="instrcount">0 / 160</span><input name="instruction" id="f-instruction" autocomplete="off" aria-describedby="e-instruction instrcount"><small class="err" id="e-instruction"></small></label>
-      <label class="f-author">Auteur<input name="author" id="f-author" autocomplete="name" aria-describedby="e-author"><small class="err" id="e-author"></small></label>
-      <label class="f-source">Source<input name="source" id="f-source" list="sources" autocomplete="off" aria-describedby="e-source"><small class="err" id="e-source"></small></label>
-      <datalist id="sources"><option value="Exercice original"><option value="Mélodie traditionnelle"></datalist>
-      <p class="st-readonly"><span>Licence <b>CC BY-SA 4.0</b></span><span>Accord <b id="f-tuning">Valiha 16 cordes</b></span><small>Les leçons de la bibliothèque sont publiées sous CC BY-SA 4.0.</small></p>
-    </form>
-    <div class="st-panel st-sections" role="tabpanel" id="panel-sections" aria-labelledby="tab-sections" hidden>
-      <ol class="st-seclist" id="seclist"></ol>
-      <p class="st-none" id="nosections">Aucun passage. Glissez dans la bande au-dessus des notes pour en créer un.</p>
-      <p class="err" id="e-sections" role="alert"></p>
-      <button class="btn" id="addsection" type="button"><svg class="i"><use href="#i-plus"/></svg>Ajouter un passage</button>
-    </div>
-    <div class="st-panel st-sections" role="tabpanel" id="panel-comments" aria-labelledby="tab-comments" hidden>
-      <ol class="st-comlist" id="comlist"></ol>
-      <p class="st-none" id="nocomments">Aucun commentaire. Faites un clic droit sur un passage de la bande ou sur des notes sélectionnées, puis choisissez « Commenter ».</p>
-    </div>
-  </section>
 </div>
 
 <div id="importmenu" class="st-menu" role="menu" popover>
