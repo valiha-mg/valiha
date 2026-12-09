@@ -668,7 +668,7 @@ export function createRoll(canvas, o) {
     ctx.globalAlpha = 0.7 * e; ctx.drawImage(soft(o.C.glow), x - R, y - R, 2 * R, 2 * R);
     ctx.globalAlpha = e; ctx.strokeStyle = col; ctx.lineWidth = 2 * e;
     ctx.beginPath(); ctx.arc(x, y, h * (0.5 + 1.6 * q), 0, 2 * Math.PI); ctx.stroke();
-    const end = Math.min(xOf(n.beat + n.length), x + 120), segs = Math.max(3, Math.round((end - x) / 10));
+    const end = Math.min(xOf(n.beat + n.length) - h * 0.35, W), segs = Math.min(200, Math.max(3, Math.round((end - x) / 10)));
     if (end > x + 8) {
       for (let i = 0; i < 2; i++) {
         const seed = n.id * 31 + i * 17 + flick;
