@@ -20,7 +20,7 @@ const NAME = 156; // Radius of the note names inside the ring: a note that cross
 const EXT = 350; // Half the size of the canvas.
 const LEN = 22, WIDTH = 12; // Length and width of a note at scale 1.
 const K_IN = DOT / IN - 1, K_OUT = 1 - DOT / OUT; // Depth of a lane: z goes from 1 to DOT / IN, or to DOT / OUT.
-const PASS = 0.25, SMOKE = 0.4; // Seconds a missed note goes on after the miss, then seconds of its smoke.
+const PAST = 0.25, SMOKE = 0.35; // Song seconds a late note takes to fade after the string point; seconds of the smoke of a miss.
 const RING_MAX = 34; // Radius of an approach circle when it starts.
 const HIT = { perfect: { dur: 0.45, flash: 4, embers: 10 }, good: { dur: 0.3, flash: 2.5, embers: 5 } }; // Hit effects.
 const MISS = 0.5; // Seconds of the miss effect, the longest effect.
@@ -248,21 +248,21 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
           if (!fx || !(age < FADE)) continue;
           alpha = 1 - age / FADE;
         } else if (grade === 'miss') {
-          // A missed note goes on through the string point for PASS seconds, then turns to smoke (no effects: fades).
+          // A missed note turns to a light smoke where it is (no effects: it is gone).
           const age = now - missAt.get(n);
-          if (!(age < (fx ? PASS + SMOKE : PASS))) continue;
-          if (age >= PASS) smoke = (age - PASS) / SMOKE;
-          else alpha = fx ? 1 - 0.4 * (age / PASS) : 1 - age / PASS;
-        }
+          if (!fx || !(age < SMOKE)) continue;
+          smoke = age / SMOKE;
+        } else if (dt < 0) alpha = clamp(1 + dt / PAST); // A late note fades as it goes through the string point.
         // A note that is not hit keeps its speed after its time: it goes through the string point.
-        const { r, k, a: da } = depth(hit ? 0 : Math.min(1, dt / FALL), out);
+        // It goes at most PAST song seconds past the string point: there it has faded, and a miss turns to smoke.
+        const { r, k, a: da } = depth(hit ? 0 : Math.min(1, Math.max(-PAST, dt) / FALL), out);
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a);
         const R0 = WIDTH * k * 0.5;
         alpha *= da;
         if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(r - NAME) / 16); // Keep the note names readable.
         if (smoke >= 0) {
           // Smoke: soft sprites in the colour of the note and in grey grow, drift on with the note and fade.
-          ctx.globalAlpha = alpha * 0.45 * (1 - smoke);
+          ctx.globalAlpha = alpha * 0.3 * (1 - smoke);
           for (let i = 0; i < 4; i++) {
             const g = n.id * 7 + i, w = (hash(g) - 0.5) * 2 * R0 * (1 + 2 * smoke);
             spr(i % 2 ? C.muted : col, ...P(r + (hash(g + 1) - 0.5) * 2 * R0 * smoke, w, sa, ca), R0 * (1 + 2.5 * smoke) * u);
