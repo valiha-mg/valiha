@@ -156,6 +156,9 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .top .dot { position: absolute; top: .4rem; right: .4rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--left); }
 /* Phone only: "Parcours", and one button "Entrée" with a menu for the microphone and the MIDI keyboard. */
 #pathbtn, #inputbtn { display: none; }
+/* "Garder ce que je viens de jouer": in the header next to the microphone, on the floor on a phone in portrait. */
+.top .keepbtn { color: var(--fg); }
+.floor .keepbtn { display: none; }
 
 .room { position: relative; min-height: 0; display: flex; align-items: flex-end; justify-content: center; gap: 2.4rem; padding: 0 2.4rem; }
 .room > .path, .room > .desk { margin-bottom: -.6rem; }
@@ -757,6 +760,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .tempo { grid-row: 2; grid-column: 2 / 4; justify-self: end; }
   .transport { grid-row: 3; grid-column: 2; gap: .2rem; }
   #metro { grid-row: 3; grid-column: 3; justify-self: start; }
+  .top .keepbtn { display: none; }
+  .floor .keepbtn { display: grid; grid-row: 3; grid-column: 1; justify-self: end; }
   #sound { display: none; }
   .floor .ibtn { width: 3.6rem; height: 3.6rem; }
   .floor .ibtn.play { width: 6rem; height: 6rem; }
@@ -801,6 +806,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .floor .arrival { grid-row: 2; grid-column: 1; justify-self: end; }
   .arrival button { padding: 0 .4rem; font-size: 1rem; }
   .mixer { display: flex; grid-row: 2; grid-column: 3; gap: .4rem; }
+  .top .keepbtn { display: grid; }
+  .floor .keepbtn { display: none; }
   .transport { grid-row: 2; }
   .app[data-mode="tune"] .tube { flex: none; }
   .app[data-mode="tune"] .tube svg#ring { position: static; width: min(20vw, calc(100dvh - 64px)); height: min(20vw, calc(100dvh - 64px)); }

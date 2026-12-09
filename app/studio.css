@@ -150,6 +150,7 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-dlg-body { display: grid; gap: 14px; align-content: start; min-height: 0; overflow: auto; padding: 4px 18px 14px; }
 .st-dlg-body > p { margin: 0; }
 .st-dlg footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.st-dlg-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } /* Export: the download buttons. */
 .st-dlg fieldset { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
 .st-dlg legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
 .st-file { display: grid; gap: 4px; font-weight: 600; }

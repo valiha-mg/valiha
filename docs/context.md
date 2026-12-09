@@ -92,3 +92,5 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | step entry | pas à pas | Mode of the entry by the valiha: each chord or string heard goes at the playhead, then the playhead moves on by one grid step. No tempo. |
 | take | prise | Mode "En temps réel" of the entry by the valiha: after one bar of count-in, the notes heard go in at their time, at the bpm of the draft. One command "enregistrer n notes" at the end. |
 | clean | nettoyer | Studio command on the selection or the last take: removes double detections, puts notes and strum groups on the grid, rounds the lengths (`cleanTake`). Key N. |
+| keep | Garder ce que je viens de jouer | Learner app: while the microphone is on, the last 3 minutes of free play stay in memory; the button turns them into a studio draft with the real sound, shown in Mes disques (`keep.js`). |
+| audio take | prise audio | The real sound of a kept draft, in IndexedDB (`takes.js`). Learner app: "Écouter la prise" in the menu of the disc. Studio: toggle "Prise audio", the sound plays with the notes. Not the "take" of the entry by the valiha (prise en temps réel). |

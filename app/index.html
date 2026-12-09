@@ -56,6 +56,7 @@ try {
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+  <symbol id="i-keep" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/></symbol>
 </svg>
 
 <div class="app">
@@ -67,6 +68,9 @@ try {
     <span class="offline" id="offline" hidden>Hors ligne</span>
     <nav class="tools" aria-label="Commandes">
       <button class="ibtn" id="pathbtn" type="button" aria-expanded="false" aria-controls="path" aria-label="Parcours" title="Parcours"><svg class="i"><use href="#i-book"/></svg></button>
+      <!-- "Garder ce que je viens de jouer": two buttons for one action (app.js, showKeep). This one on a computer and a
+           phone in landscape, the one of the floor on a phone in portrait. -->
+      <button class="ibtn keepbtn" type="button" aria-label="Garder ce que je viens de jouer" title="Garder ce que je viens de jouer" hidden><svg class="i"><use href="#i-keep"/></svg></button>
       <button class="ibtn" id="midi" type="button" aria-label="Demander l'accès au clavier MIDI" title="Demander l'accès au clavier MIDI"><svg class="i"><use href="#i-keys"/></svg><span class="sr" id="miditxt">Connecter un clavier MIDI</span><span class="dot" hidden></span></button>
       <button class="ibtn" id="micbtn" type="button" aria-pressed="false" aria-label="Jouer au micro" title="Jouer au micro"><svg class="i"><use href="#i-mic"/></svg><span class="sr" id="mictxt">Jouer au micro</span><span class="dot" hidden></span></button>
       <button class="ibtn" id="inputbtn" type="button" popovertarget="inputmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Entrée : micro ou clavier MIDI" title="Entrée : micro ou clavier MIDI"><svg class="i"><use href="#i-mic"/></svg><span class="dot" hidden></span></button>
@@ -289,6 +293,7 @@ try {
       <button class="ibtn" id="loop" type="button" aria-pressed="false" aria-label="Boucle sur le passage choisi" title="Boucle sur le passage choisi"><svg class="i"><use href="#i-loop"/></svg></button>
       <button class="ibtn" id="listen" type="button" aria-pressed="false" aria-label="Écouter la leçon" title="Écouter la leçon"><svg class="i"><use href="#i-listen"/></svg></button>
     </div>
+    <button class="ibtn keepbtn" type="button" aria-label="Garder ce que je viens de jouer" title="Garder ce que je viens de jouer" hidden><svg class="i"><use href="#i-keep"/></svg></button>
     <div class="mixer">
       <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome"><svg class="i"><use href="#i-metronome"/></svg></button>
       <button class="ibtn" id="sound" type="button" aria-pressed="true" aria-label="Son de la valiha" title="Son de la valiha"><svg class="i"><use href="#i-vol"/></svg></button>
@@ -347,6 +352,7 @@ try {
     <p>Pour recevoir un disque, ouvrez son lien de partage. Ou cliquez sur le dossier à côté de « Mes disques », puis choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.</p>
     <p>Le bouton à droite du titre de la feuille partage le lien du disque en cours. Il ouvre aussi un brouillon dans le studio, ou retire un disque reçu.</p>
     <p>« À rejouer » marque une leçon ou un disque joué pour la dernière fois il y a 3 semaines ou plus.</p>
+    <p>Quand le micro est actif et qu'aucune leçon ne joue, l'appli retient vos 3 dernières minutes de jeu. Le bouton « Garder ce que je viens de jouer » (le disque) en fait un brouillon de Mes disques, avec le son. Dans le menu du disque, « Écouter la prise » fait entendre ce son.</p>
   </div>
   </div>
 </div>

@@ -200,6 +200,8 @@ Decisions of step 3:
 | `app/src/retune.js`, `pitch.js`, `mic.js`, `mic-worklet.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input and its AudioWorklet. `pitch.js` is pure |
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
 | `app/src/disks.js` | UI agent | "Mes disques": share code of a disc, zip reading, received discs in storage. Pure |
+| `app/src/keep.js` | UI agent | "Garder ce que je viens de jouer": microphone buffer, notes, sound window, draft. Pure |
+| `app/src/takes.js` | UI agent | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`). Both pages |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `hands.js`, `lanes.js`, `radial.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
@@ -253,10 +255,15 @@ All data stays in `localStorage` on the device. Every read and write is in
 | `valiha.settings.v1` | `settings.js` | Settings object (below). Also read by an inline script in the `<head>` of `index.html` and `studio.html`, so that the theme and hand colours apply before the first paint |
 | `valiha.tour.v1` | `tour.js` | `'done'` when the guided tour was shown |
 | `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
-| `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`). The learner app reads it for "Mes disques" and never writes it |
+| `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`). The learner app reads it for "Mes disques". It writes it only to add a draft ("Keep what I just played"), through `loadStore` and `saveStore` of `studio-model.js`; `open` and `view` do not change |
 | `valiha.disks.v1` | `disks.js` | Received discs of "Mes disques": `{ list: [{ id, meta, midi, added }] }` (section "Mes disques") |
 | `valiha.instruments.v1` | `instruments.js` | Valihas of the learner: `{ current: id, list: [instrument], way: 'follow' \| 'tune' }` (below). Not a setting: the settings reset keeps it |
 | `valiha.tuning.v1` | `instruments.js` | Old tuning of the learner (until 2026-12-08): `{ base: 'valiha-16', pitches: [16 numbers], way }`. Read once by the migration, then removed |
+
+IndexedDB (not `localStorage`: a sound is too large): database `valiha`,
+object store `takes` (`takes.js`), key the draft uid, value `{ wav: Blob,
+startBeat, bpm }`. The sound of a draft kept from free play (section "Keep
+what I just played"). The studio reads it and deletes it with its draft.
 
 ## Module API (ES modules, no dependency except `Midi`)
 
@@ -1535,6 +1542,68 @@ its tuning (tuner screen) are the only setting. Tune first.
   Tab "Repères": the sheet names the next string, the hand and the finger
   ("le centre du cercle, si les notes arrivent sur le cercle").
 
+### Keep what I just played
+
+Players forget the music they knew. While the microphone is on, the app keeps
+the last 3 minutes of free play in memory; one button turns them into a
+studio draft with the real sound. The draft shows in "Mes disques" and opens
+in the studio. Not in the studio preview.
+
+- Buffer (`createKeep` of `keep.js`, made when the microphone opens, removed
+  when it stops; nothing goes on the disk before the learner keeps it):
+  - the sound: each block after the gain `micGain`, downsampled to 16 kHz
+    (`RATE`) mono Int16 (`createDownsampler`: each output sample is the
+    average of the input samples in its time span, and the spans go on across
+    the blocks, so there is no drift at 44.1 kHz). A ring of 180 s
+    (`KEEP_S`), 5.8 MB.
+  - the strings heard that `heard()` shows as played: not weak, not an app
+    sound, not during the calibration, the tuner screen, listen mode or
+    "Écouter la prise", and only while no lesson plays (`!playing`) and no
+    count-in runs. Each one is `{ string, ms }`: the string of `valiha-16`
+    (`refString`: the same index when the valiha of the learner has 16
+    strings, else the nearest string by pitch, `nearestString`) and the time
+    of its attack in ms on the microphone clock (sample index / sample
+    rate). The sound and the notes then use one clock. Notes older than the
+    ring go.
+- Button "Garder ce que je viens de jouer" (`.keepbtn`, disc icon, the same
+  text in `aria-label` and tooltip). It shows from 4 notes (`MIN_NOTES`).
+  Two buttons for one action, as "Plein écran": in the header just before the
+  MIDI and microphone buttons (a computer, a phone in landscape), and on the
+  floor in row 3, left of the play buttons (a phone in portrait: the header
+  has no room there). It never covers the lanes or the ring. When it hides
+  with the focus on it, the focus goes to "Jouer".
+- Keep (`keepPlay`): a new draft goes at the end of `valiha.studio.v1`
+  (`loadStore`, `saveStore`; `open` does not change):
+  - `freeDraft`: title "Jeu libre du 9 déc. à 21 h 30" (local date and time,
+    short French month, `keepTitle`), id and instruction empty, `bpm` 60,
+    `beatsPerBar` 4, tuning `valiha-16`, author of the most recent draft (else
+    empty), source "Jeu libre", licence "CC BY-SA 4.0", no section.
+  - notes (`keepNotes`): the first note at beat 2, then `beat = 2 + (ms -
+    ms0) / 1000` (one beat per second at 60 bpm), rounded to one tick
+    (`TICK`). Length 1/2 beat, shorter when the same string sounds again
+    before its end, 1/16 beat at least. One string twice at one beat is one
+    note.
+  - the sound (`clip`, `trimWindow`): from 1 s before the first note to 2 s
+    after the last note, inside the ring, as a WAV (`encodeWav`, 16 kHz) in
+    the IndexedDB store `takes` (`putTake`): `{ wav, startBeat, bpm: 60 }`,
+    where `startBeat` is the beat of the first sample (1 when the full second
+    exists).
+  - the notes of the buffer are cleared, the level "Mes disques" updates at
+    once, toast "Gardé dans Mes disques.". When IndexedDB fails, the draft
+    stays without sound: "Gardé dans Mes disques, sans le son : ce navigateur
+    n'a pas pu l'enregistrer.". When `localStorage` refuses the write,
+    nothing is kept and the buffer stays: "Le jeu n'a pas pu être gardé :
+    l'espace de stockage est plein ou bloqué.".
+- A draft disc with a take: its menu "Options du disque" starts with "Écouter
+  la prise" (an audio element with the WAV; "Arrêter la prise" while it
+  plays). The take is read when the disc opens; another disc stops it. While
+  it plays, the microphone ignores the strings heard.
+- Help, tab "Mes disques": "Quand le micro est actif et qu'aucune leçon ne
+  joue, l'appli retient vos 3 dernières minutes de jeu. Le bouton « Garder ce
+  que je viens de jouer » (le disque) en fait un brouillon de Mes disques,
+  avec le son. Dans le menu du disque, « Écouter la prise » fait entendre ce
+  son."
+
 ### Tuner screen "Accorder"
 
 A mode of the main screen, as in a guitar tuner app. The root `.app` has
@@ -1764,7 +1833,8 @@ send, on the same device. No account, no server.
 - Not in the studio preview (`?preview`): no level, no link, no import.
 - Help, tab "Mes disques": where the discs come from, how to receive one
   (a link, or the folder button and a file), the button "Options du
-  disque", and "À rejouer" (3 weeks or more). The guided tour step
+  disque", "À rejouer" (3 weeks or more), and "Garder ce que je viens de
+  jouer". The guided tour step
   "Votre parcours" adds: "En bas, Mes disques range vos morceaux du studio
   et les disques reçus."
 
@@ -1775,7 +1845,8 @@ send, on the same device. No account, no server.
   `progress.lessons[id]` with `recordRun`. A disc never changes the path,
   `firstToPlay` or "Leçon suivante" (hidden for a disc).
 - Head of the sheet, on the right: the button "Options du disque" (only
-  for a disc of Mes disques). Its menu: "Partager le lien"; then "Ouvrir
+  for a disc of Mes disques). Its menu: "Écouter la prise" for a draft with
+  a take (section "Keep what I just played"); "Partager le lien"; then "Ouvrir
   dans le studio" for a draft (`studio.html?draft=<uid>`, same tab), or
   "Retirer de Mes disques…" for a received disc (dialog "Retirer ce disque
   ?", "« title » quitte Mes disques. Son record reste sur cet appareil.",

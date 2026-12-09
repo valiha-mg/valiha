@@ -8,7 +8,7 @@ import {
 import {
   DISKS_KEY, BAD_LINK, BAD_FILE, decodeDisk, encodeDisk, shareUrl, diskId, metaProblem, readZip, loadDisks, saveDisks, fromBase64,
 } from './disks.js';
-import { STORE_KEY, loadStore, draftToLesson } from './studio-model.js';
+import { STORE_KEY, loadStore, saveStore, draftToLesson } from './studio-model.js';
 import { draftToMidi, lessonMeta, toBase64 } from './studio-midi.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
@@ -21,8 +21,10 @@ import { buildInstrument } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.js';
 import { loadInstruments, saveInstruments, makeInstrument, copyName } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
-import { openMic, micProblem, micPerf, attackSongTime } from './mic.js';
+import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.js';
 import { createHearing, WEAK } from './hear.js';
+import { createKeep, keepNotes, freeDraft, refString, RATE, MIN_NOTES } from './keep.js';
+import { getTake, putTake } from './takes.js';
 
 const BASE = '.';
 const TUNING = 'valiha-16';
@@ -1075,13 +1077,37 @@ bindMenu($('diskmenu'), $('diskbtn'), () => {
   if (!d) { m.replaceChildren(); return; }
   shareLink = Promise.resolve().then(() => { const f = diskFiles(d); return shareUrl(f.meta, f.midi); });
   shareLink.catch(() => {});
-  m.replaceChildren(
+  m.replaceChildren(...[
+    diskTake?.uid === d.id && menuItem(m, diskAudio ? 'Arrêter la prise' : 'Écouter la prise', toggleDiskAudio),
     menuItem(m, 'Partager le lien', () => shareDisk(d)),
     d.kind === 'draft'
       ? menuItem(m, 'Ouvrir dans le studio', () => location.assign(`studio.html?draft=${encodeURIComponent(d.draft.uid)}`))
       : menuItem(m, 'Retirer de Mes disques…', () => removeDisk(d)),
-  );
+  ].filter(Boolean));
 });
+// The take of the current draft disc (takes.js), read when the disc opens: { uid: disc id, wav }. diskAudio: the take
+// that plays ("Écouter la prise"); a second click stops it.
+let diskTake = null, diskAudio = null;
+function readDiskTake() {
+  stopDiskAudio();
+  diskTake = null;
+  const d = mineOf(lesson?.id);
+  if (d?.kind !== 'draft') return;
+  getTake(d.draft.uid).then((t) => { if (t?.wav && lesson?.id === d.id) diskTake = { uid: d.id, wav: t.wav }; }, () => {});
+}
+function toggleDiskAudio() {
+  if (diskAudio) return stopDiskAudio();
+  const a = new Audio(URL.createObjectURL(diskTake.wav)), end = () => { if (diskAudio === a) stopDiskAudio(); };
+  diskAudio = a;
+  a.onended = a.onerror = end;
+  a.play().catch(end);
+}
+function stopDiskAudio() {
+  if (!diskAudio) return;
+  diskAudio.pause();
+  URL.revokeObjectURL(diskAudio.src);
+  diskAudio = null;
+}
 // lesson.json object and song.mid bytes of a disc. A draft gives them as the studio preview does.
 function diskFiles(d) {
   if (d.kind === 'received') return { meta: d.entry.meta, midi: fromBase64(d.entry.midi) };
@@ -1265,6 +1291,7 @@ function showLesson() {
   setReady(true);
   renderPath();
   selectRange(-1);
+  readDiskTake();
 }
 
 async function openLesson(id) {
@@ -1387,6 +1414,7 @@ function setMic(state) {
   b.setAttribute('aria-label', MIC_OFF || label);
   if (state !== 'on') { micLevel = 0; for (const d of levelDots) d.style.opacity = ''; }
   showInputs();
+  showKeep();
 }
 // Phone: one header button "Entrée" for the microphone and the MIDI keyboard, as the header has no room for both.
 // Its dot shows when one of them is on.
@@ -1411,6 +1439,7 @@ async function startMicPlay(quiet = false) {
     if (run !== micRun) { m.close(); return ''; } // Stopped during the request.
     mic = m;
     hearing = clock = null;
+    kept = preview ? null : createKeep(m.sampleRate);
     setMic('on');
   } catch (e) {
     if (run !== micRun) return '';
@@ -1423,10 +1452,43 @@ async function startMicPlay(quiet = false) {
 function stopMicPlay() {
   micRun++;
   mic?.close();
-  mic = hearing = clock = null;
+  mic = hearing = clock = kept = null;
   setMic('off');
 }
 const toggleMic = () => (micState === 'off' ? startMicPlay() : stopMicPlay());
+
+/* ---------- Keep what I just played ---------- */
+// While the microphone is on, `kept` (keep.js) holds its last KEEP_S seconds and the strings heard in free play
+// (no lesson playing, no count-in). From MIN_NOTES strings the button "Garder ce que je viens de jouer" shows: it turns
+// them into a studio draft (Mes disques), and the sound into a take (takes.js). Nothing goes on the disk before.
+let kept = null;
+const keepBtns = document.querySelectorAll('.keepbtn');
+function showKeep() {
+  const off = !kept || kept.notes.length < MIN_NOTES;
+  if (keepBtns[0].hidden === off) return;
+  if (off && [...keepBtns].includes(document.activeElement)) $('play').focus({ preventScroll: true });
+  for (const b of keepBtns) b.hidden = off;
+}
+async function keepPlay() {
+  if (!kept || kept.notes.length < MIN_NOTES) return;
+  const s = loadStore(store), d = freeDraft(keepNotes(kept.notes), s.drafts), { samples, startBeat } = kept.clip();
+  if (!saveStore({ ...s, drafts: [...s.drafts, d] }, store)) {
+    toast("Le jeu n'a pas pu être gardé : l'espace de stockage est plein ou bloqué.", 5000);
+    return;
+  }
+  kept.clear();
+  showKeep();
+  readMine();
+  renderPath();
+  try {
+    const wav = new Blob([encodeWav(Float32Array.from(samples, (v) => v / 32767), RATE)], { type: 'audio/wav' });
+    await putTake(d.uid, { wav, startBeat, bpm: d.bpm });
+    toast('Gardé dans Mes disques.');
+  } catch {
+    toast("Gardé dans Mes disques, sans le son : ce navigateur n'a pas pu l'enregistrer.", 5000);
+  }
+}
+for (const b of keepBtns) b.onclick = keepPlay;
 
 // The listen function of runCalibration (calibrate.js), for the settings. Call in a user gesture. It starts the
 // microphone when it is off, and the stop function stops it only then.
@@ -1450,6 +1512,7 @@ function onSamples(block, first) {
   // ponytail: it may rise by 0.01 ms per block (about 0.5 ms/s), so that a drift of the two clocks does not stay hidden.
   const off = now - ((first + block.length) / sr) * 1000;
   clock = { audio: 0, perf: clock ? Math.min(off, clock.perf + 0.01) : off };
+  if (kept) { kept.push(block, first); showKeep(); }
   if (!reduce) { // Reduced motion: a still dot, and the text "Micro actif" says it.
     const db = 20 * Math.log10(Math.sqrt(sum / block.length) + 1e-9);
     micLevel = Math.max(Math.min(1, Math.max(0, (db + 60) / 45)), micLevel * 0.85);
@@ -1471,9 +1534,11 @@ function heard(string, strength, index, weak = false) {
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
   if (micCalib) { if (!weak) micCalib(at); return; } // Calibration: no score, no light.
-  if (tuneOn() || (listen && playing)) return; // Listen mode: the app plays the lesson, the microphone pauses.
+  // Listen mode or "Écouter la prise": the app plays, the microphone pauses.
+  if (tuneOn() || (listen && playing) || diskAudio) return;
   bump(string, strength, true);
   if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
+  if (kept && !playing && !countin) { kept.note(refString(tuning, reference, string), index); showKeep(); }
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
   press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));

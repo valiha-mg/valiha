@@ -53,6 +53,8 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
   <symbol id="i-wand" viewBox="0 0 24 24"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
 <div class="st-app nodraft" id="app">
@@ -134,6 +136,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <button class="ibtn" id="play" type="button" aria-label="Écouter" title="Écouter"><svg class="i"><use href="#i-play"/></svg></button>
       <button class="ibtn" id="loop" type="button" aria-pressed="false" aria-label="Boucle sur le passage choisi ou sur les notes choisies" title="Boucle sur le passage choisi ou sur les notes choisies"><svg class="i"><use href="#i-loop"/></svg></button>
       <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome" hidden><svg class="i"><use href="#i-timer"/></svg></button>
+      <button class="ibtn" id="takebtn" type="button" aria-pressed="true" aria-label="Prise audio : écouter le son enregistré avec les notes" title="Prise audio : écouter le son enregistré avec les notes" hidden><svg class="i"><use href="#i-wave"/></svg></button>
       <output id="clock" class="st-clock">0:00 / 0:00</output>
       <span class="st-grow"></span>
       <button class="ibtn" id="keyhelpbtn" type="button" popovertarget="keyhelp" aria-label="Raccourcis clavier" title="Raccourcis clavier"><svg class="i"><use href="#i-help"/></svg></button>
@@ -289,10 +292,14 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <p class="st-note" id="exportnote"></p>
       <ul class="st-issues" id="exportlist"></ul>
     </div>
-    <footer id="exportbtns">
-      <button class="btn" type="button" id="x-json"><svg class="i"><use href="#i-download"/></svg>lesson.json</button>
-      <button class="btn" type="button" id="x-mid"><svg class="i"><use href="#i-download"/></svg>song.mid</button>
-      <button class="btn primary" type="button" id="x-zip"><svg class="i"><use href="#i-download"/></svg>Dossier (.zip)</button>
+    <footer>
+      <button class="btn" type="button" id="x-share" title="Copier le lien de partage"><svg class="i"><use href="#i-link"/></svg>Lien de partage</button>
+      <span class="st-grow"></span>
+      <span class="st-dlg-btns" id="exportbtns">
+        <button class="btn" type="button" id="x-json"><svg class="i"><use href="#i-download"/></svg>lesson.json</button>
+        <button class="btn" type="button" id="x-mid"><svg class="i"><use href="#i-download"/></svg>song.mid</button>
+        <button class="btn primary" type="button" id="x-zip"><svg class="i"><use href="#i-download"/></svg>Dossier (.zip)</button>
+      </span>
     </footer>
   </form>
 </dialog>

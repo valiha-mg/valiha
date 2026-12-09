@@ -6,7 +6,7 @@ import { createLanes } from './lanes.js';
 import { isTextField } from './input.js';
 import { createRoll } from './studio-roll.js';
 import {
-  PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
+  STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
   addNotes, removeNotes, cleanNotes, nextId, snap,
 } from './studio-model.js';
@@ -19,6 +19,8 @@ import {
 import {
   readMidi, bestShift, mapNotes, pitchLabel, draftToMidi, lessonJson, lessonMeta, lessonToDraft, zipStore, toBase64,
 } from './studio-midi.js';
+import { shareUrl } from './disks.js';
+import { getTake, putTake, deleteTake } from './takes.js';
 
 const BASE = '.';
 const $ = (id) => document.getElementById(id);
@@ -130,6 +132,14 @@ function saveNow() {
   saveFailed = true;
 }
 addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+// The learner app adds drafts ("Garder ce que je viens de jouer"): they join the list, so that the next save keeps them.
+addEventListener('storage', (e) => {
+  if (e.key !== STORE_KEY) return;
+  const known = new Set(store.drafts.map((d) => d.uid)), added = loadStore().drafts.filter((d) => !known.has(d.uid));
+  if (!added.length) return;
+  store.drafts.push(...added);
+  refresh();
+});
 
 function openDraft(uid) {
   const d = store.drafts.find((x) => x.uid === uid) ?? null, prev = store.open;
@@ -144,6 +154,7 @@ function openDraft(uid) {
   touched.clear();
   $('savestate').textContent = '';
   roll?.reset();
+  loadTakeSound(store.open);
   refresh();
   if (store.open !== prev) scheduleSave();
 }
@@ -177,16 +188,20 @@ function askDelete(uid) {
   dlg.showModal();
 }
 
+// The take of the draft goes too; "Annuler" puts it back.
 function removeDraft(uid) {
   const i = store.drafts.findIndex((x) => x.uid === uid);
   const [d] = store.drafts.splice(i, 1);
+  const sound = getTake(uid).then(async (t) => { if (t) await deleteTake(uid); return t; }).catch(() => null);
   if (draft()?.uid === uid) openDraft(latest()?.uid);
   else refresh();
   saveNow();
-  toast('Brouillon supprimé', () => {
+  toast('Brouillon supprimé', async () => {
     store.drafts.splice(Math.min(i, store.drafts.length), 0, d);
-    openDraft(d.uid);
     saveNow();
+    const t = await sound;
+    if (t) await putTake(uid, t).catch(() => {});
+    openDraft(d.uid);
   });
 }
 
@@ -435,6 +450,7 @@ function togglePlay() {
   audio.unlock(tuning.strings.map((s) => s.midi));
   playing = true;
   renderPlay();
+  syncTake(); // In the click: a browser plays an audio element only after a user gesture.
 }
 function stop() {
   if (!playing) return;
@@ -464,6 +480,7 @@ let last = performance.now(), shownClock = '';
 function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000);
   last = ts;
+  syncTake();
   if (hist && wide.matches) {
     if (playing) advance(dt);
     if (take) runTake(ts);
@@ -477,6 +494,50 @@ function frame(ts) {
   }
   requestAnimationFrame(frame);
 }
+
+/* ---------- Prise audio ---------- */
+// The take of the open draft (takes.js), written by "Garder ce que je viens de jouer" in the learner app. While the
+// toggle "Prise audio" is on, an audio element follows the playhead: rate draft bpm / take bpm, the pitch stays.
+let takeSound = null, takeOn = true, takeRun = 0;
+function loadTakeSound(uid) {
+  const run = ++takeRun;
+  if (takeSound) { takeSound.audio.pause(); URL.revokeObjectURL(takeSound.audio.src); }
+  takeSound = null;
+  takeOn = true;
+  renderTake();
+  if (!uid) return;
+  getTake(uid).then((t) => {
+    if (run !== takeRun || !t?.wav) return;
+    const audio = new Audio(URL.createObjectURL(t.wav));
+    audio.preservesPitch = true;
+    takeSound = { audio, startBeat: t.startBeat, bpm: t.bpm };
+    renderTake();
+  }, () => {});
+}
+function renderTake() {
+  $('takebtn').hidden = !takeSound;
+  $('takebtn').setAttribute('aria-pressed', String(takeOn));
+}
+// At each frame: play, pause, seek, loop and stop follow the transport. During the entry by the valiha the take is
+// silent. ponytail: a gap over 0.15 s (a seek, a loop, a slow frame) moves the sound to the playhead; a smaller drift
+// stays until then.
+function syncTake() {
+  const s = takeSound;
+  if (!s) return;
+  const at = ((playhead - s.startBeat) * 60) / s.bpm; // Seconds in the take.
+  if (!playing || !takeOn || mode !== 'off' || at < 0 || at >= s.audio.duration) {
+    if (!s.audio.paused) s.audio.pause();
+    return;
+  }
+  s.audio.playbackRate = draft().bpm / s.bpm;
+  if (Math.abs(s.audio.currentTime - at) > 0.15) s.audio.currentTime = at;
+  if (s.audio.paused) s.audio.play().catch(() => {});
+}
+$('takebtn').onclick = () => {
+  takeOn = !takeOn;
+  renderTake();
+  syncTake();
+};
 
 function setPreview(on) {
   previewOpen = on;
@@ -1007,8 +1068,29 @@ function openExport() {
     return h('li', { className: bad ? 'bad' : '' }, canGo ? h('button', { type: 'button', onclick: () => goTo(it) }, ...body) : h('span', {}, ...body));
   }));
   $('exportbtns').hidden = bad;
+  const n = d.notes.length;
+  setDisabled($('x-share'), !n, 'Ajoutez au moins une note pour partager la leçon.', 'Copier le lien de partage');
+  // Made now: navigator.share needs the click, and the link takes a moment.
+  shareLink = n ? Promise.resolve().then(() => { const f = previewFiles(d); return shareUrl(f.meta, f.midi, new URL('index.html', location.href)); }) : null;
+  shareLink?.catch(() => {});
   $('dlg-export').showModal();
 }
+let shareLink = null; // Promise of the share link of the draft (disks.js), made when the export dialog opens.
+// A link to the learner app with the whole draft in it. The share sheet of the system when it exists, else the clipboard.
+$('x-share').onclick = async (e) => {
+  if (disabled(e.currentTarget)) return;
+  let url;
+  try { url = await shareLink; } catch { return toast("Le lien de partage n'a pas pu être créé."); }
+  if (navigator.share) {
+    try { await navigator.share({ title: draft().title.trim() || 'Sans titre', url }); return $('dlg-export').close(); } catch (err) { if (err.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    exported('Lien copié.');
+  } catch {
+    toast("Le lien n'a pas pu être copié. Autorisez le presse-papiers, puis réessayez.");
+  }
+};
 const exportFiles = (d) => ({ json: new TextEncoder().encode(lessonJson(d)), mid: draftToMidi(d, tuning) });
 function exported(text) { $('dlg-export').close(); toast(text); }
 $('exportbtn').onclick = (e) => { if (!disabled(e.currentTarget)) openExport(); };
@@ -1020,15 +1102,21 @@ $('x-zip').onclick = () => {
 $('x-json').onclick = () => { download('lesson.json', exportFiles(draft()).json, 'application/json'); exported('Fichier exporté : lesson.json'); };
 $('x-mid').onclick = () => { download('song.mid', exportFiles(draft()).mid, 'audio/midi'); exported('Fichier exporté : song.mid'); };
 
-// The learner app reads this key with ?preview, plays the draft with scoring and saves no progress.
-$('trybtn').onclick = (e) => {
-  if (disabled(e.currentTarget)) return;
-  const d = draft(), meta = lessonMeta(d);
+// lesson.json object and song.mid bytes of the preview and of the share link: id "apercu" and title "Sans titre"
+// when empty, sections with start before end only.
+function previewFiles(d) {
+  const meta = lessonMeta(d);
   meta.id ||= 'apercu';
   meta.title ||= 'Sans titre';
   meta.sections = meta.sections.filter((s) => s.startBeat < s.endBeat);
+  return { meta, midi: draftToMidi(d, tuning) };
+}
+// The learner app reads this key with ?preview, plays the draft with scoring and saves no progress.
+$('trybtn').onclick = (e) => {
+  if (disabled(e.currentTarget)) return;
+  const { meta, midi } = previewFiles(draft());
   try {
-    localStorage.setItem(PREVIEW_KEY, JSON.stringify({ meta, midi: toBase64(draftToMidi(d, tuning)) }));
+    localStorage.setItem(PREVIEW_KEY, JSON.stringify({ meta, midi: toBase64(midi) }));
   } catch {
     return toast("L'aperçu n'a pas pu être préparé : l'espace de stockage est plein ou bloqué.");
   }

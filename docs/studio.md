@@ -15,6 +15,7 @@ format version 1). The studio needs no account and no server.
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`). |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, validation, `draftToLesson`, storage. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
+| `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
 | `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js` | `npm test`. |
 
@@ -25,7 +26,7 @@ hides when `click` is missing),
 `settings.js` (`loadSettings`, `applySettings`, loaded by dynamic `import()`;
 when it fails, the system theme stays), `mic.js` (`openMic`, `micProblem`,
 `micPerf`, `attackSongTime`), `hear.js` (`createHearing`), `instruments.js`
-(`loadInstruments`), `vendor/Midi.js`.
+(`loadInstruments`), `disks.js` (`shareUrl`), `vendor/Midi.js`.
 
 ## Draft
 
@@ -112,6 +113,16 @@ two notes that overlap on one string. Each warning has `ids` and `beat`.
 
 No new key: the entry by the valiha keeps nothing on the device except the notes of the draft.
 
+The learner app also adds drafts to `valiha.studio.v1` ("Garder ce que je
+viens de jouer", `docs/learner-app.md`). A `storage` event of this key adds
+the drafts that the studio does not have to its list, so that its next save
+keeps them.
+
+IndexedDB, database `valiha`, object store `takes`: the sound of a draft
+kept in the learner app, key the draft uid, value `{ wav: Blob, startBeat,
+bpm }` (see "Prise audio"). Deleting a draft deletes its take ("Annuler"
+puts both back). Duplicating a draft does not copy the take.
+
 URL parameter `?draft=<uid>`: the studio opens this draft when it exists (the
 learner app links to it). An unknown uid gives the normal start (the open
 draft, else the most recent one).
@@ -128,6 +139,15 @@ draft, else the most recent one).
   names. The export dialog downloads `<id>.zip` with `<id>/lesson.json` and
   `<id>/song.mid`, or each file alone. Errors from `validate` block the
   export; each error moves to its field or note.
+- "Lien de partage" (button with a link icon and the tooltip "Copier le lien de partage", left of the dialog footer):
+  the share link of the learner app (`docs/learner-app.md`, "Share link")
+  with the same files as the preview (`lessonMeta`, id "apercu" and title
+  "Sans titre" when empty, sections with start before end, `draftToMidi`),
+  through `shareUrl` of `disks.js` with the URL of `index.html` next to
+  `studio.html`. The link is made when the dialog opens (`navigator.share`
+  needs the click). `navigator.share` when it exists, else the clipboard and
+  the toast "Lien copié.". Active with one note or more ("Ajoutez au moins
+  une note pour partager la leçon."), also when errors block the export.
 
 ## Import
 
@@ -254,6 +274,24 @@ notes. The mouse only corrects. The engine is `hear.js` of the learner app.
   puis jouez au tempo. Espace ou Échap arrête la prise.", "Prise en cours :
   jouez au tempo. Espace ou Échap arrête la prise."
 - Opening another draft stops the entry (a take goes in first).
+
+### Prise audio
+
+A draft kept from free play in the learner app ("Garder ce que je viens de
+jouer") has a take: the real sound, in IndexedDB (`takes.js`). The studio
+reads it when the draft opens.
+
+- Toolbar toggle "Prise audio" (`#takebtn`, wave icon, after the metronome,
+  `aria-pressed`, tooltip "Prise audio : écouter le son enregistré avec les
+  notes"). Hidden when the draft has no take; on when a draft opens.
+- While it is on, "Écouter" (and the loop, the sections) also plays the take
+  in an audio element: `playbackRate = draft bpm / take bpm`,
+  `preservesPitch = true`, time in the take `(playhead - startBeat) * 60 /
+  take bpm`. At each frame (`syncTake`) pause, stop, seek and loop follow the
+  transport: a gap of more than 0.15 s moves the sound to the playhead.
+  Before `startBeat` or after the end of the take there is no sound. The
+  first play starts in the click (a browser needs a user gesture).
+- During the entry by the valiha the take does not play.
 
 ### Nettoyer
 
