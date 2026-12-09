@@ -7,7 +7,7 @@ const SHELL = [
   'src/app.js', 'src/ring.js', 'src/lanes.js', 'src/audio.js', 'src/input.js',
   'src/tuning.js', 'src/lesson.js', 'src/score.js', 'src/progress.js',
   'src/settings.js', 'src/tour.js', 'src/calibrate.js', 'src/pitch.js', 'src/retune.js', 'src/mic.js', 'src/mic-worklet.js', 'src/hear.js', 'src/instruments.js', 'src/fingers.js', 'src/membrane.js', 'src/hands.js', 'src/radial.js', 'src/disks.js',
-  'studio.html', 'studio.css', 'src/studio.js', 'src/studio-roll.js', 'src/studio-model.js', 'src/studio-midi.js',
+  'studio.html', 'studio.css', 'src/studio.js', 'src/studio-roll.js', 'src/studio-model.js', 'src/studio-midi.js', 'src/studio-capture.js',
   'tunings/valiha-16.json', 'lessons/index.json',
 ];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];

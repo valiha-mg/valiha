@@ -65,7 +65,15 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 @container (max-width: 720px) {
   .st-toolbar .ibtn { width: 28px; height: 28px; }
 }
+@container (max-width: 680px) {
+  .st-toolbar { gap: 1px; }
+  .st-toolbar .ibtn { width: 26px; height: 26px; }
+  .st-sep { display: none; }
+}
 .st-grow { flex: 1; }
+/* Entry by the valiha: the dot shows the input level (still under reduced motion). */
+.st-capture { position: relative; }
+.st-capture .dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--left); }
 .st-field-inline { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .st-clock { margin-left: 8px; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-roll { position: relative; min-height: 0; }
@@ -128,6 +136,8 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; font-size: 13px; align-items: baseline; }
 .st-keys dt { white-space: nowrap; }
 .st-keys dd { margin: 0; color: var(--muted); }
+.st-keys-capture { grid-column: 1 / -1; }
+.st-keys-capture .label { margin: 0 0 6px; }
 .studio kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); font: 500 11px var(--font-mono); }
 .st-menu kbd { padding: 0; border: 0; background: none; }
 

@@ -31,7 +31,9 @@ let clipboard = []; // Shared by all drafts of the page.
   tool() -> 'select' | 'pencil' | 'strum', strumBeats() (strum spread in beats), setView(patch),
   playhead(), playing(), seek(beat),
   section() -> index or -1, selectSection(k), loopRange() -> { start, end } | null, warnIds() -> Set,
-  pluck(stringIndex), hint(text), menu(clientX, clientY), undo(), redo(), play(), view() (zoom changed)
+  pluck(stringIndex), hint(text), menu(clientX, clientY), undo(), redo(), play(), view() (zoom changed),
+  preview() -> draft to draw instead of the draft (live take) | null, cursor() -> { beat, length } (step entry) | null,
+  ghost() -> notes drawn as dashed outlines (before "Nettoyer") | null, clean()
 } */
 export function createRoll(canvas, o) {
   const ctx = canvas.getContext('2d');
@@ -373,6 +375,7 @@ export function createRoll(canvas, o) {
     else if (digit) o.setView({ tool: TOOLS[digit - 1] });
     else if (key === 'g') o.setView({ snap: !o.snap() });
     else if (key === 'q') actions.quantize();
+    else if (key === 'n') o.clean();
     else if (key === 's') actions.strum(e.shiftKey ? 'down' : 'up');
     else if (key === 'Escape') { if (!sel.size) return; select([]); }
     else if (key === ' ') o.play();
@@ -402,7 +405,7 @@ export function createRoll(canvas, o) {
     if (!dirty && !playing && !lit && head === lastHead) return;
     dirty = false;
     lastHead = head;
-    const C = o.C, d = drag?.preview ?? o.draft(), g = o.grid(), bar = d.beatsPerBar;
+    const C = o.C, d = drag?.preview ?? o.preview() ?? o.draft(), g = o.grid(), bar = d.beatsPerBar;
     if (playing) { const x = xOf(head); if (x > W - 24 || x < HEAD) setScroll(head - 0.5); }
     const warn = o.warnIds(), focus = document.activeElement === canvas;
     const b0 = Math.max(0, Math.floor(scroll)), b1 = beatAt(W);
@@ -435,6 +438,19 @@ export function createRoll(canvas, o) {
       ctx.fillRect(Math.round(xOf(b)), TOP, 1, H - TOP);
     }
 
+    // Step entry cursor: one box at the playhead on every row, one entry length wide.
+    const cur = o.cursor();
+    if (cur) {
+      const x = xOf(cur.beat), w = Math.max(3, cur.length * ppb - 1);
+      ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      for (let r = 0; r < N; r++) {
+        const y = yOf(r) + 2;
+        ctx.fillStyle = C.bamboo; ctx.globalAlpha = 0.12; ctx.fillRect(x + 0.5, y, w, rowH - 4);
+        ctx.globalAlpha = 0.7; ctx.strokeRect(x + 0.5, y, w, rowH - 4);
+      }
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
+    }
+
     // Notes.
     ctx.textAlign = 'center';
     for (const n of d.notes) {
@@ -446,6 +462,16 @@ export function createRoll(canvas, o) {
       if (w >= 28 && h >= 12) { ctx.fillStyle = C['on-accent']; ctx.fillText(s.name, x0 + w / 2, y + h / 2 + 1); }
       if (sel.has(n.id)) { ctx.strokeStyle = C.fg; ctx.lineWidth = 2; ctx.setLineDash([]); ctx.beginPath(); ctx.roundRect(x0 - 0.5, y - 1, w + 2, h + 2, 5); ctx.stroke(); }
       else if (warn.has(n.id)) { ctx.strokeStyle = C.bamboo; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.roundRect(x0 - 0.5, y - 1, w + 2, h + 2, 5); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    // The notes before "Nettoyer", as dashed outlines.
+    const ghost = o.ghost();
+    if (ghost) {
+      ctx.strokeStyle = C.fg; ctx.lineWidth = 1; ctx.globalAlpha = 0.5; ctx.setLineDash([3, 3]);
+      for (const n of ghost) {
+        const x0 = xOf(n.beat), w = Math.max(3, n.length * ppb - 1);
+        ctx.beginPath(); ctx.roundRect(x0 + 0.5, yOf(rank[n.string]) + 2, w, rowH - 4, 4); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
     if (drag?.rect) {
       ctx.fillStyle = C.fg; ctx.globalAlpha = 0.06; ctx.fillRect(...drag.rect);

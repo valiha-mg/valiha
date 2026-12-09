@@ -179,6 +179,57 @@ export function strum(ids, direction, spread, tuning) {
   });
 }
 
+export const DOUBLE_GAP = 1 / 8; // Beats. A note this near after a note of the same string is a double detection.
+export const CLEAN_GRID = 1 / 4; // Beats. The grid of cleanTake when snap is off (grid 0).
+
+// Cleans the notes of a take played on the real valiha. Returns the notes that stay, with the same ids:
+// 1. A note is removed when the same string has another note of the set that starts less than DOUBLE_GAP before it.
+// 2. Strum groups (2 notes or more on different strings, each one less than STRUM_GAP after the previous one,
+//    in pitch order up or down) keep their inner spread: only the group start goes to the grid.
+// 3. The other notes start on the nearest grid step.
+// 4. Lengths go to the nearest grid step, one step at least.
+export function cleanTake(notes, grid, tuning) {
+  const g = grid > 0 ? grid : CLEAN_GRID, { rank } = pitchOrder(tuning), last = new Map();
+  const sorted = [...notes].sort((a, b) => a.beat - b.beat || rank[a.string] - rank[b.string] || a.id - b.id);
+  const kept = sorted.filter((n) => {
+    const prev = last.get(n.string);
+    last.set(n.string, n);
+    return !(prev && n.beat - prev.beat < DOUBLE_GAP);
+  });
+  const groups = [];
+  for (const n of kept) {
+    const grp = groups.at(-1), p = grp?.at(-1);
+    const dir = grp?.length > 1 ? Math.sign(rank[grp[1].string] - rank[grp[0].string]) : 0;
+    const step = p ? Math.sign(rank[n.string] - rank[p.string]) : 0;
+    const joins = p && n.beat - p.beat < STRUM_GAP && !grp.some((x) => x.string === n.string) && (!dir || step === dir);
+    if (joins) grp.push(n); else groups.push([n]);
+  }
+  const length = (n) => Math.max(clean(g), snap(n.length, g));
+  return groups.flatMap((grp) => {
+    if (grp.length === 1) return [{ ...grp[0], beat: snap(grp[0].beat, g), length: length(grp[0]) }];
+    const shift = snap(grp[0].beat, g) - grp[0].beat;
+    return grp.map((n) => ({ ...n, beat: Math.max(0, snap(n.beat + shift, 0)), length: length(n) }));
+  });
+}
+
+// The command of cleanTake on the notes `ids`. Notes keep their place in the list.
+export function cleanNotes(ids, grid, tuning) {
+  const set = new Set(ids);
+  return cmd(`nettoyer ${many(set.size)}`, (d) => {
+    const done = new Map(cleanTake(d.notes.filter((n) => set.has(n.id)), grid, tuning).map((n) => [n.id, n]));
+    let changed = false;
+    const notes = d.notes.flatMap((n) => {
+      if (!set.has(n.id)) return [n];
+      const v = done.get(n.id);
+      if (!v) { changed = true; return []; }
+      if (v.beat === n.beat && v.length === n.length) return [n];
+      changed = true;
+      return [v];
+    });
+    return changed ? withNotes(d, notes) : d;
+  });
+}
+
 const FIELDS = {
   title: 'le titre', id: "l'identifiant", instruction: 'la consigne', bpm: 'le tempo',
   beatsPerBar: 'les temps par mesure', author: "l'auteur", source: 'la source',

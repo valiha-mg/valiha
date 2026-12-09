@@ -7,7 +7,7 @@ import { parseLesson } from '../app/src/lesson.js';
 import {
   newDraft, slugify, createHistory, addNotes, removeNotes, moveNotes, resizeNotes, setMeta, setSections,
   snap, copyNotes, paste, duplicate, sectionsOverlap, validate, draftToLesson, loadStore, saveStore, nextId, STORE_KEY,
-  quantize, strum, readView,
+  quantize, strum, readView, cleanTake, cleanNotes,
 } from '../app/src/studio-model.js';
 import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
 
@@ -235,4 +235,61 @@ test('storage: never throws, keeps the drafts and the open draft', () => {
   assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50 }), readView());
   mem.set(STORE_KEY, '{bad');
   assert.deepEqual(loadStore(storage).drafts, []);
+});
+
+// cleanTake returns the notes by id, to compare without the order.
+const byId = (notes) => Object.fromEntries(notes.map((n) => [n.id, { string: n.string, beat: n.beat, length: n.length }]));
+
+test('cleanTake: a second note on the same string less than 1/8 beat later is a double detection', () => {
+  const out = byId(cleanTake([
+    { id: 1, string: 3, beat: 1.02, length: 0.48 },
+    { id: 2, string: 3, beat: 1.1, length: 0.4 }, // 0.08 beat after note 1: removed.
+    { id: 3, string: 3, beat: 2.3, length: 0.5 }, // Far after: kept.
+  ], 0.5, tuning));
+  assert.deepEqual(out, { 1: { string: 3, beat: 1, length: 0.5 }, 3: { string: 3, beat: 2.5, length: 0.5 } });
+});
+
+test('cleanTake: a strum group keeps its inner spread, its start goes to the grid', () => {
+  const out = byId(cleanTake([
+    { id: 1, string: 1, beat: 2.03, length: 0.45 }, // Up: strings 1, 3, 5.
+    { id: 2, string: 3, beat: 2.08, length: 0.45 },
+    { id: 3, string: 5, beat: 2.13, length: 0.45 },
+    { id: 4, string: 5, beat: 4.1, length: 0.6 }, // Down: strings 5, 3, 1.
+    { id: 5, string: 3, beat: 4.15, length: 0.6 },
+    { id: 6, string: 1, beat: 4.2, length: 0.6 },
+  ], 0.5, tuning));
+  assert.deepEqual(out, {
+    1: { string: 1, beat: 2, length: 0.5 }, 2: { string: 3, beat: 2.05, length: 0.5 }, 3: { string: 5, beat: 2.1, length: 0.5 },
+    4: { string: 5, beat: 4, length: 0.5 }, 5: { string: 3, beat: 4.05, length: 0.5 }, 6: { string: 1, beat: 4.1, length: 0.5 },
+  });
+});
+
+test('cleanTake: notes out of a strum group start on the nearest grid step, lengths one step at least', () => {
+  const out = byId(cleanTake([
+    { id: 1, string: 1, beat: 0, length: 0.3 }, // Group up: strings 1 and 5.
+    { id: 2, string: 5, beat: 0.1, length: 0.3 },
+    { id: 3, string: 3, beat: 0.2, length: 0.1 }, // Goes down after an up step: not in the group.
+    { id: 4, string: 7, beat: 0.9, length: 0.6 }, // Alone.
+  ], 0.25, tuning));
+  assert.deepEqual(out, {
+    1: { string: 1, beat: 0, length: 0.25 }, 2: { string: 5, beat: 0.1, length: 0.25 },
+    3: { string: 3, beat: 0.25, length: 0.25 }, 4: { string: 7, beat: 1, length: 0.5 },
+  });
+});
+
+test('cleanTake: grid 0 (snap off) uses 1/4 beat', () => {
+  assert.deepEqual(byId(cleanTake([{ id: 1, string: 2, beat: 0.6, length: 0.2 }], 0, tuning)), { 1: { string: 2, beat: 0.5, length: 0.25 } });
+});
+
+test('cleanNotes: one command on the chosen notes, undo restores them', () => {
+  const d = { ...draft(), notes: [
+    { id: 1, string: 3, beat: 1.02, length: 0.48 }, { id: 2, string: 3, beat: 1.1, length: 0.4 }, { id: 3, string: 9, beat: 3.07, length: 1 },
+  ] };
+  const h = createHistory(d);
+  assert.ok(h.push(cleanNotes([1, 2], 0.5, tuning)));
+  assert.equal(h.undoLabel, 'nettoyer 2 notes');
+  assert.deepEqual(h.draft.notes, [{ id: 1, string: 3, beat: 1, length: 0.5 }, { id: 3, string: 9, beat: 3.07, length: 1 }]);
+  assert.equal(h.push(cleanNotes([1], 0.5, tuning)), false); // Clean already: no history step.
+  h.undo();
+  assert.deepEqual(h.draft, d);
 });

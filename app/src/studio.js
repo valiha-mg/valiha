@@ -8,7 +8,14 @@ import { createRoll } from './studio-roll.js';
 import {
   PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
+  addNotes, removeNotes, cleanNotes, nextId, snap,
 } from './studio-model.js';
+import { openMic, micProblem, micPerf } from './mic.js';
+import { createHearing } from './hear.js';
+import { loadInstruments } from './instruments.js';
+import {
+  takeGroups, attackBeat, addSound, ignored, clickStrings, hearingPitches, EARLY,
+} from './studio-capture.js';
 import {
   readMidi, bestShift, mapNotes, pitchLabel, draftToMidi, lessonJson, lessonMeta, lessonToDraft, zipStore, toBase64,
 } from './studio-midi.js';
@@ -30,6 +37,7 @@ let playing = false, loop = false, metro = false, playhead = 0, section = -1, pr
 let checks = { errors: [], warnings: [] }, warnIds = new Set();
 const touched = new Set(); // Form fields that show their error.
 let saveTimer = 0, saveFailed = false, lastStamp = 0;
+let micSet = { micGain: 1, micLatencyMs: 0 }; // Microphone settings of the learner app (valiha.settings.v1).
 const audio = createAudio();
 const draft = () => hist?.draft ?? null;
 const EMPTY = newDraft(0); // What the roll reads when no draft is open.
@@ -47,7 +55,8 @@ function readTokens() {
 async function applyTheme() {
   try {
     const { loadSettings, applySettings } = await import('./settings.js');
-    applySettings(loadSettings(), document.documentElement);
+    micSet = loadSettings();
+    applySettings(micSet, document.documentElement);
   } catch {
     // No settings module or no storage: the system theme stays.
   }
@@ -124,7 +133,10 @@ addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 
 function openDraft(uid) {
   const d = store.drafts.find((x) => x.uid === uid) ?? null, prev = store.open;
+  stopCapture();
   stop();
+  lastTake = [];
+  ghost = null;
   hist = d ? createHistory(d) : null;
   store.open = d?.uid ?? null;
   playhead = 0;
@@ -186,6 +198,7 @@ function commit(cmd) {
   return true;
 }
 function changed() {
+  ghost = null;
   putDraft(hist.draft);
   scheduleSave();
   refresh();
@@ -262,7 +275,8 @@ function renderToolbar() {
 function renderPlay() {
   if (!hist) return;
   setIcon($('play'), playing ? 'pause' : 'play');
-  setDisabled($('play'), !draft().notes.length, 'Ajoutez des notes pour écouter la leçon.', playing ? 'Pause' : 'Écouter');
+  setDisabled($('play'), !draft().notes.length || mode !== 'off',
+    mode !== 'off' ? 'Arrêtez la saisie au valiha pour écouter.' : 'Ajoutez des notes pour écouter la leçon.', playing ? 'Pause' : 'Écouter');
 }
 function renderZoom() {
   setDisabled($('zoomin'), !roll.canZoom(2), 'Zoom maximum atteint', 'Zoom avant');
@@ -414,7 +428,7 @@ const loopRange = () => (section >= 0 || (loop && roll.selection.length) ? playR
 
 function togglePlay() {
   const d = draft();
-  if (!d?.notes.length) return;
+  if (!d?.notes.length || mode !== 'off') return;
   if (playing) return stop();
   const r = playRange();
   if (playhead < r.start || playhead >= r.end) playhead = r.start;
@@ -452,6 +466,9 @@ function frame(ts) {
   last = ts;
   if (hist && wide.matches) {
     if (playing) advance(dt);
+    if (take) runTake(ts);
+    if (ghost && ts > ghost.until) { ghost = null; roll.invalidate(); }
+    renderClean();
     roll.draw(ts);
     const l = lesson(), t = (playhead * 60) / draft().bpm;
     if (previewOpen) lanes.draw(t, l.notes, () => null, ts / 1000);
@@ -513,6 +530,231 @@ $('checks').onclick = () => {
   $('hint').textContent = w.text;
 };
 
+/* ---------- Entry by the valiha (microphone) ---------- */
+// The teacher plays the real valiha and hear.js finds the strings. "Pas à pas": each onset group becomes notes at
+// the playhead, then the playhead moves on by one entry length. "En temps réel": a take at the bpm of the draft,
+// after one bar of count-in; the take goes in as one command when it stops. The studio never takes its own sounds
+// for the valiha: see the wraps of audio.pluck and audio.click below.
+const MIC_OFF = micProblem(true); // Why this browser cannot hear the valiha, or ''.
+const CLEAN_WHY = 'Sélectionnez des notes ou enregistrez une prise en temps réel.';
+const CAPTURE_HINTS = {
+  wait: 'Le micro démarre. Autorisez-le si le navigateur le demande.',
+  step: 'Pas à pas : jouez une corde ou un accord. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.',
+  count: "Décompte d'une mesure, puis jouez au tempo. Espace ou Échap arrête la prise.",
+  take: 'Prise en cours : jouez au tempo. Espace ou Échap arrête la prise.',
+};
+let mode = 'off'; // 'off', 'step' or 'take'. The microphone is open (mic), or opening, while mode is not 'off'.
+let mic = null, micRun = 0, hearing = null, hearBase = 0, clock = null, micLevel = 0, pitches = [], clickSet = new Set();
+let sounds = []; // Studio sounds: { at: performance.now() of the start, strings: Set, or null for all } (studio-capture.js).
+let pending = [], steps = []; // Step entry: strings heard and not yet grouped, entered groups { beat, ids } for Backspace.
+let take = null, lastTake = [], ghost = null, rollHint = '';
+const entryLength = () => (view.snap ? view.grid : 0.5);
+
+function renderCapture() {
+  const b = $('capturebtn'), on = mode !== 'off', dot = b.querySelector('.dot');
+  const state = !mic ? 'démarrage du micro' : mode === 'step' ? 'pas à pas, micro actif' : 'en temps réel, micro actif';
+  const label = MIC_OFF || (on ? `Saisie au valiha : ${state}` : 'Saisie au valiha');
+  if (MIC_OFF) b.setAttribute('aria-disabled', 'true');
+  b.setAttribute('aria-pressed', String(on));
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  dot.hidden = !mic;
+  if (!mic) { micLevel = 0; dot.style.opacity = ''; }
+  $('hint').textContent = !on ? rollHint : CAPTURE_HINTS[!mic ? 'wait' : mode === 'step' ? 'step' : take?.counting ? 'count' : 'take'];
+  if (hist) { renderPlay(); roll.invalidate(); }
+}
+
+function showCaptureMenu(btn) {
+  if (disabled(btn)) return;
+  if (take) return stopCapture(); // The button stops a take.
+  const m = $('capturemenu');
+  const item = (label, value) => {
+    const b = menuItem(m, label, '', false, '', () => startCapture(value));
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(mode === value));
+    b.lastChild.replaceWith(mode === value ? icon('check') : '');
+    return b;
+  };
+  m.replaceChildren(item('Pas à pas', 'step'), item('En temps réel', 'take'), h('hr'),
+    menuItem(m, 'Arrêter le micro', 'Échap', mode === 'off', 'Le micro est arrêté.', stopCapture));
+  openMenuAt(m, btn);
+}
+
+// Call in a user gesture: the microphone starts in it.
+function startCapture(next) {
+  if (!hist || !wide.matches) return;
+  if (MIC_OFF) return toast(MIC_OFF);
+  stop();
+  if (take) finishTake();
+  mode = next;
+  pending = [];
+  steps = [];
+  if (mic) return begin();
+  const { current, list } = loadInstruments();
+  pitches = hearingPitches(list.find((x) => x.id === current), tuning);
+  clickSet = clickStrings(pitches);
+  const run = ++micRun;
+  renderCapture();
+  openMic({ onSamples: (block, first) => { if (run === micRun && mic) onSamples(block, first); } }).then((m) => {
+    if (run !== micRun) return m.close(); // Stopped during the request.
+    mic = m;
+    hearing = clock = null;
+    sounds = [];
+    begin();
+  }, (e) => {
+    if (run !== micRun) return;
+    mode = 'off';
+    renderCapture();
+    toast(e.message);
+  });
+}
+function begin() {
+  if (mode === 'take') startTake();
+  renderCapture();
+}
+
+// Stops the entry and the microphone. A take in progress goes in first.
+function stopCapture() {
+  if (mode === 'off') return;
+  if (take) finishTake();
+  micRun++;
+  mic?.close();
+  mic = hearing = clock = null;
+  mode = 'off';
+  pending = [];
+  steps = [];
+  sounds = [];
+  renderCapture();
+}
+
+// One block of the microphone (1024 samples, no gap): gain, level, clock, then the strings heard (as app.js).
+function onSamples(block, first) {
+  const now = performance.now(), sr = mic.sampleRate;
+  let sum = 0;
+  for (let j = 0; j < block.length; j++) { block[j] *= micSet.micGain; sum += block[j] * block[j]; }
+  // performance.now() at audio time 0, from the block that came with the shortest delay (it may rise 0.01 ms per block).
+  const off = now - ((first + block.length) / sr) * 1000;
+  clock = { audio: 0, perf: clock ? Math.min(off, clock.perf + 0.01) : off };
+  if (!reduce) { // Reduced motion: a still dot, and the label says "micro actif".
+    const db = 20 * Math.log10(Math.sqrt(sum / block.length) + 1e-9);
+    micLevel = Math.max(Math.min(1, Math.max(0, (db + 60) / 45)), micLevel * 0.85);
+    $('capturebtn').querySelector('.dot').style.opacity = (0.15 + 0.85 * micLevel).toFixed(2);
+  }
+  if (!hearing) {
+    hearing = createHearing({ sampleRate: sr, pitches });
+    hearBase = first; // Times of hear.js count from this sample.
+  }
+  for (const e of hearing.push(block)) {
+    const index = hearBase + Math.round(e.time * sr);
+    if (!e.weak && !ignored(sounds, micPerf(index, sr, clock), e.string)) heard(e.string, index);
+  }
+  if (mode !== 'step') return;
+  const { groups, rest } = takeGroups(pending, (first + block.length) / sr);
+  pending = rest;
+  for (const strings of groups) stepAdd(strings);
+}
+
+function heard(string, index) {
+  roll.light(string);
+  if (mode === 'step') pending.push({ string, time: index / mic.sampleRate });
+  else if (take) {
+    const beat = attackBeat(index, mic.sampleRate, clock, { perf: take.perf, song: take.beat }, draft().bpm, micSet.micLatencyMs);
+    if (beat >= take.beat - EARLY) take.notes.push({ string, beat: Math.max(0, beat), length: entryLength() });
+  }
+}
+
+// Step entry: one command per group, at the playhead. No timing: the tempo does not matter.
+function stepAdd(strings) {
+  const beat = playhead, id = nextId(draft());
+  if (commit(addNotes(strings.map((string) => ({ string, beat, length: entryLength() }))))) steps.push({ beat, ids: strings.map((_, k) => id + k) });
+  stepTo(beat + entryLength());
+}
+function stepTo(beat) {
+  playhead = snap(Math.max(0, beat), 0);
+  roll.reveal(playhead);
+}
+function stepBack() {
+  const g = steps.pop();
+  if (!g) return;
+  commit(removeNotes(g.ids));
+  stepTo(g.beat);
+}
+
+// Take: the playhead runs from its position at the bpm of the draft after one bar of count-in. The clicks are
+// planned on the audio clock; start.perf is the performance.now() of the start beat.
+function startTake() {
+  const d = draft(), spb = 60 / d.bpm, at = audio.now + 0.1 + d.beatsPerBar * spb;
+  take = { beat: playhead, perf: performance.now() + (at - audio.now) * 1000, audio: at, spb, bar: d.beatsPerBar,
+    next: playhead - d.beatsPerBar, clicks: [], notes: [], counting: true };
+}
+function runTake(ts) {
+  const t = take, timeOf = (b) => t.audio + (b - t.beat) * t.spb;
+  // One bar of count-in before the start beat (accent on its first click), then each beat (accent on the bar).
+  for (let b = t.next; timeOf(b) <= audio.now + 0.15; b = t.next) {
+    const count = b < t.beat - 1e-9;
+    const osc = audio.click(count ? b === t.beat - t.bar : ((b % t.bar) + t.bar) % t.bar === 0, timeOf(b));
+    if (osc) t.clicks.push(osc);
+    t.next = count && b + 1 >= t.beat - 1e-9 ? Math.ceil(t.beat - 1e-9) : b + 1;
+  }
+  playhead = t.beat + Math.max(0, ts - t.perf) / 1000 / t.spb;
+  if (t.counting && ts >= t.perf) { t.counting = false; renderCapture(); }
+}
+function finishTake() {
+  const t = take, n = t.notes.length;
+  take = null;
+  for (const osc of t.clicks) osc.disconnect(); // Cancels the clicks planned ahead.
+  if (!n) return toast('Aucune corde entendue pendant la prise.');
+  const id = nextId(draft());
+  if (!commit(addNotes(t.notes, `enregistrer ${n === 1 ? 'une note' : `${n} notes`}`))) return;
+  lastTake = t.notes.map((_, k) => id + k);
+  roll.select(lastTake);
+}
+
+// Every studio sound goes through pluck or click: the microphone must not take it for the valiha (as app.js).
+// A pluck: each string heard in the next APP_SOUND ms is ignored, and hear.js forgets its onsets in progress.
+// A click: only the strings that look like a click are ignored, so that a string played on the beat still counts.
+const { pluck, click } = audio;
+audio.pluck = function (...args) {
+  if (this.on && mic) { sounds = addSound(sounds, performance.now(), null); hearing?.reset(); }
+  return pluck.apply(this, args);
+};
+audio.click = function (accent = false, when = 0) {
+  const osc = click.call(this, accent, when);
+  if (osc && mic) sounds = addSound(sounds, performance.now() + Math.max(0, when - this.now) * 1000, clickSet);
+  return osc;
+};
+
+// Keys of the entry, before the roll and the page keys: Space, Backspace, Escape.
+addEventListener('keydown', (e) => {
+  if (mode === 'off' || e.ctrlKey || e.metaKey || e.altKey || isTextField(e.target) || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.key === 'Escape' || (e.key === ' ' && mode === 'take')) stopCapture();
+  else if (e.key === ' ' && mic) stepTo(playhead + entryLength());
+  else if (e.key === 'Backspace' && mode === 'step') stepBack();
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+// "Nettoyer": the selection, else the notes of the last take that still exist.
+function cleanIds() {
+  if (roll.selection.length) return roll.selection;
+  const ids = new Set(draft()?.notes.map((n) => n.id));
+  return lastTake.filter((id) => ids.has(id));
+}
+function cleanUp() {
+  const ids = cleanIds(), set = new Set(ids), before = draft()?.notes.filter((n) => set.has(n.id));
+  if (ids.length && commit(cleanNotes(ids, view.snap ? view.grid : 0, tuning))) ghost = { notes: before, until: performance.now() + 4000 };
+}
+let shownClean = '';
+function renderClean() {
+  const off = !cleanIds().length, label = off ? CLEAN_WHY : roll.selection.length ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
+  if (label === shownClean) return;
+  shownClean = label;
+  setDisabled($('cleanbtn'), off, CLEAN_WHY, label);
+}
+$('capturebtn').onclick = (e) => showCaptureMenu(e.currentTarget);
+$('cleanbtn').onclick = (e) => { if (!disabled(e.currentTarget)) cleanUp(); };
+
 /* ---------- Menus ---------- */
 function openMenu(menu, x, y) {
   menu.showPopover();
@@ -561,6 +803,7 @@ function showRollMenu(x, y) {
     menuItem(m, 'Supprimer', 'Suppr', none, pick, A.remove),
     h('hr'),
     menuItem(m, 'Aligner sur la grille', 'Q', none, pick, A.quantize),
+    menuItem(m, 'Nettoyer', 'N', !cleanIds().length, CLEAN_WHY, cleanUp),
     ...strumItems(m),
     h('hr'),
     menuItem(m, 'Annuler', 'Ctrl+Z', !hist.canUndo, 'Rien à annuler', undo),
@@ -826,7 +1069,7 @@ addEventListener('keydown', (e) => {
 const unlock = () => { if (tuning) audio.unlock(tuning.strings.map((s) => s.midi)); };
 addEventListener('pointerdown', unlock, true);
 addEventListener('keydown', unlock, true);
-wide.addEventListener('change', () => { stop(); refresh(); });
+wide.addEventListener('change', () => { stopCapture(); stop(); refresh(); });
 
 /* ---------- Start ---------- */
 async function start() {
@@ -848,24 +1091,30 @@ async function start() {
     strumBeats: () => (view.strumMs / 1000) * ((hist?.draft.bpm ?? 72) / 60),
     setView,
     playhead: () => playhead,
-    playing: () => playing,
+    playing: () => playing || Boolean(take),
     seek: (b) => { playhead = b; },
     section: () => section,
     selectSection,
     loopRange,
     warnIds: () => warnIds,
     pluck: (i) => { audio.pluck(tuning.strings[i].midi); lanes.light(i); },
-    hint: (t) => { $('hint').textContent = t; },
+    hint: (t) => { rollHint = t; if (mode === 'off') $('hint').textContent = t; },
     menu: showRollMenu,
     undo, redo,
     play: togglePlay,
     view: renderZoom,
+    preview: () => (take?.notes.length ? addNotes(take.notes).apply(draft()) : null),
+    cursor: () => (mode === 'step' && mic ? { beat: playhead, length: entryLength() } : null),
+    ghost: () => ghost?.notes ?? null,
+    clean: cleanUp,
   });
   lanes = createLanes($('lanes'), tuning, C, reduce);
   renderView();
+  renderCapture();
   $('metro').hidden = typeof audio.click !== 'function';
   setPreview(innerWidth >= 1280);
-  openDraft((store.drafts.find((d) => d.uid === store.open) ?? latest())?.uid);
+  const asked = new URLSearchParams(location.search).get('draft'); // The learner app links to a draft.
+  openDraft((store.drafts.find((d) => d.uid === asked) ?? store.drafts.find((d) => d.uid === store.open) ?? latest())?.uid);
   requestAnimationFrame(frame);
 }
 

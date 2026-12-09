@@ -13,16 +13,19 @@ format version 1). The studio needs no account and no server.
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` come from `style.css`. Hand palette from `settings.css`. |
 | `app/src/studio.js` | Page logic: drafts, autosave, form, sections tab, transport, preview, import, export, menus, drop zone. |
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`). |
-| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, validation, `draftToLesson`, storage. |
+| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, validation, `draftToLesson`, storage. |
+| `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
-| `test/studio-model.test.js`, `test/studio-midi.test.js` | `npm test`. |
+| `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js` | `npm test`. |
 
 Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`),
 `audio.js` (`createAudio`, `unlock`, `pluck`, `click`; the metronome button
 hides when `click` is missing),
 `lanes.js` (`createLanes`, 4-argument `draw`), `input.js` (`isTextField`),
 `settings.js` (`loadSettings`, `applySettings`, loaded by dynamic `import()`;
-when it fails, the system theme stays), `vendor/Midi.js`.
+when it fails, the system theme stays), `mic.js` (`openMic`, `micProblem`,
+`micPerf`, `attackSongTime`), `hear.js` (`createHearing`), `instruments.js`
+(`loadInstruments`), `vendor/Midi.js`.
 
 ## Draft
 
@@ -66,6 +69,8 @@ undo restores the previous state exactly. One gesture is one command.
 | `setMeta(key, value)` | modifier le titre, l'identifiant, ... |
 | `setSections(list)` | modifier les passages (sorted by start) |
 | `paste(clip, atBeat)`, `duplicate(ids)` | coller ..., dupliquer ... |
+| `cleanNotes(ids, grid, tuning)` | nettoyer ... `cleanTake` on the chosen notes. See "Entry by the valiha". |
+| `addNotes(notes, label)` of a take | enregistrer une note / enregistrer n notes |
 
 `snap(beat, grid)` rounds to the nearest grid step. Grid 0 (snap off) rounds
 to one tick (`TICK`, 1/480 beat, the resolution of `song.mid`), so that free
@@ -102,7 +107,14 @@ two notes that overlap on one string. Each warning has `ids` and `beat`.
 |---|---|
 | `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs } }`. `view` keeps the roll options: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
-| `valiha.settings.v1` | Read only: theme and hand palette of the learner app. |
+| `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha. |
+| `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
+
+No new key: the entry by the valiha keeps nothing on the device except the notes of the draft.
+
+URL parameter `?draft=<uid>`: the studio opens this draft when it exists (the
+learner app links to it). An unknown uid gives the normal start (the open
+draft, else the most recent one).
 
 ## Export
 
@@ -184,7 +196,88 @@ one string (playhead and keyboard row when nothing is selected), Shift+arrows
 change the length, Delete, Ctrl+A, C, X, V, D, Z, Y, Ctrl+Shift+Z, Escape,
 Space, Home, 1, 2, 3 (tool, by key position, so AZERTY needs no Shift), G
 (snap), Q (align the selection to the grid), S (strum up), Shift+S (strum
-down). The keyboard help ("Raccourcis du studio") lists them.
+down), N ("Nettoyer"). The keyboard help ("Raccourcis du studio") lists them,
+with the keys of the entry by the valiha.
+
+## Entry by the valiha
+
+The teacher plays the real valiha on the microphone and the studio writes the
+notes. The mouse only corrects. The engine is `hear.js` of the learner app.
+
+- Toolbar button "Saisie au valiha" (microphone icon, `#capturebtn`), with a
+  menu: "Pas à pas", "En temps réel", "Arrêter le micro" (Échap). The button
+  is pressed while the entry is on. A dot shows the input level, as "Jouer au
+  micro" in the learner app: it stays still under reduced motion, and the
+  label says the state ("Saisie au valiha : pas à pas, micro actif"). The
+  button is inactive with the `micProblem(true)` text when the browser cannot
+  hear the microphone. An `openMic` error goes to a toast. A click on the
+  button during a take stops the take.
+- Microphone: `openMic({ onSamples })` in the click of the menu. Each block:
+  gain `micGain`, level, clock (as `app.js`), then `hear.push`. Settings come
+  from `valiha.settings.v1` (`loadSettings`). Weak events are ignored.
+- Pitches (`hearingPitches`): the strings of the current valiha of the learner
+  (`valiha.instruments.v1`) when it has as many strings as the draft tuning,
+  else the pitches of the draft tuning.
+- Studio sounds: `audio.pluck` and `audio.click` are wrapped as in `app.js`.
+  A pluck: the strings heard in the next 0.5 s (`APP_SOUND`) are ignored and
+  `hearing.reset()` runs. A click: only the strings with a harmonic 1 to 4
+  within 50 cents of 1000 or 1400 Hz (`clickStrings`) are ignored, in the next
+  80 ms only (`CLICK_SOUND`): a click is short, and with 0.5 s these strings
+  were lost for 60 % of a take at 72 bpm.
+- "Pas à pas" (step entry): the playhead is the cursor. The roll draws a ghost
+  box at the playhead on every row, one entry length wide. Entry length: the
+  grid step, or 1/2 beat when snap is off. The strings heard less than 50 ms
+  (`ONSET_GROUP`) after the first one are one group (`takeGroups`; a group is
+  complete 0.25 s, `HEAR_WAIT`, after its end, because `hear.js` gives a string
+  about 0.2 s after its attack). Each group is one command `addNotes` at the
+  playhead beat, then the playhead moves on by one entry length. The tempo
+  does not matter. The studio plays nothing: the real valiha sounds. Keys:
+  Space adds a rest (the playhead moves on by one entry length), Backspace
+  removes the last group entered and moves the playhead back to it (one
+  command `removeNotes`), Escape stops the entry and the microphone.
+- "En temps réel" (take): after the microphone starts, one bar of count-in
+  (`beatsPerBar` clicks of the draft, accent on the first one), then the
+  playhead runs from its position at the bpm of the draft. The metronome
+  clicks on each beat (accent on the bar), with or without the metronome
+  button. The notes of the draft do not sound. The clicks are planned on the
+  audio clock 0.15 s ahead. Each string heard becomes a note at its attack
+  (`attackBeat`: the sample time through `attackSongTime` with the rate
+  `bpm / 60`, minus `micLatencyMs`, rounded to one tick), one grid step long
+  (1/2 beat when snap is off). A string heard more than 1/2 beat (`EARLY`)
+  before the start is ignored. The roll shows the notes of the take while it
+  runs. Space, Escape, the menu or the button stop the take: all its notes go
+  in as one command ("enregistrer n notes") and stay selected. The play button
+  is inactive during the entry ("Arrêtez la saisie au valiha pour écouter.").
+- Hint line: "Le micro démarre. Autorisez-le si le navigateur le demande.",
+  "Pas à pas : jouez une corde ou un accord. Espace ajoute un silence, Retour
+  arrière reprend la dernière saisie, Échap arrête.", "Décompte d'une mesure,
+  puis jouez au tempo. Espace ou Échap arrête la prise.", "Prise en cours :
+  jouez au tempo. Espace ou Échap arrête la prise."
+- Opening another draft stops the entry (a take goes in first).
+
+### Nettoyer
+
+Toolbar button "Nettoyer" (wand icon, key N, also in the roll menu). It acts
+on the selection, else on the notes of the last take that still exist. It is
+inactive with neither ("Sélectionnez des notes ou enregistrez une prise en
+temps réel."). Command `cleanNotes` ("nettoyer n notes") with the pure
+`cleanTake(notes, grid, tuning)`:
+
+1. A note is removed when the same string has another note of the set that
+   starts less than 1/8 beat (`DOUBLE_GAP`) before it (double detection).
+2. Strum groups: 2 notes or more on different strings, each one less than
+   `STRUM_GAP` after the previous one, in pitch order up or down. A group
+   keeps its inner spread: only its start goes to the grid.
+3. The other notes start on the nearest grid step.
+4. Lengths go to the nearest grid step, one step at least.
+
+Grid: the grid step, or 1/4 beat (`CLEAN_GRID`) when snap is off. After
+"Nettoyer", the roll draws the notes before the command as dashed outlines
+until the next command or for 4 seconds.
+
+Limit: a fast run of single notes in pitch order, less than `STRUM_GAP` apart,
+is taken as a strum group and keeps its spread. Use "Aligner sur la grille"
+(Q) for it.
 
 ## Layout
 

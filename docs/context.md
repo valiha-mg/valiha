@@ -88,3 +88,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | membrane | membrane | The layer around the ring that each sounding string pushes out, in the colour of its note (`membrane.js`). Setting "Sensibilité de la membrane". |
 | note colour | couleur de la note | One of 7 rainbow colours for each note name, placed along the circle of fifths (do red, sol orange, ré yellow, la green, mi blue, si indigo, fa violet). |
 | hand pictures | illustration des mains | The two drawn hands in the bottom corners of the ring: the fingers to play, then the finger that plays (`hands.js`). |
+| entry by the valiha | saisie au valiha | Studio: the teacher plays the real valiha on the microphone and the studio writes the notes (`hear.js`). Toolbar button "Saisie au valiha", modes "Pas à pas" and "En temps réel". |
+| step entry | pas à pas | Mode of the entry by the valiha: each chord or string heard goes at the playhead, then the playhead moves on by one grid step. No tempo. |
+| take | prise | Mode "En temps réel" of the entry by the valiha: after one bar of count-in, the notes heard go in at their time, at the bpm of the draft. One command "enregistrer n notes" at the end. |
+| clean | nettoyer | Studio command on the selection or the last take: removes double detections, puts notes and strum groups on the grid, rounds the lengths (`cleanTake`). Key N. |
