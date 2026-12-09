@@ -134,7 +134,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .app::after { content: ''; position: fixed; inset: 0; z-index: 5; pointer-events: none; mix-blend-mode: multiply; background: var(--light); }
 
 /* Header */
-.top { position: relative; z-index: 6; display: flex; align-items: center; gap: 1.4rem; min-width: 0; padding: 0 2.4rem; }
+.top { position: relative; z-index: 8; display: flex; align-items: center; gap: 1.4rem; min-width: 0; padding: 0 2.4rem; }
 .who { margin: 0; font: 700 2.3rem/1 var(--font-text); white-space: nowrap; }
 .inst {
   display: inline-flex; align-items: center; gap: .3rem; min-width: 0; height: 3.4rem; padding: 0 .6rem; border: 0; border-radius: .4rem;
@@ -146,7 +146,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .previewbar { display: flex; align-items: center; gap: 1rem; }
 .acc { margin: 0 0 0 auto; color: var(--muted); font-style: italic; font-size: 1.55rem; white-space: nowrap; }
 .acc b { margin-left: .3rem; color: var(--fg); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
-.offline { color: var(--fg); font-style: italic; font-size: 1.45rem; white-space: nowrap; }
+/* "Hors ligne": a small badge under the middle of the header, out of the flow: it never moves "Précision" or the
+   buttons, and never adds a line on a phone. The header is over the ring and the sheet (z-index 8) for it. */
+.offline { position: absolute; top: calc(100% + .2rem); left: 50%; translate: -50% 0; padding: .2rem 1rem; border-radius: 999px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); font-style: italic; font-size: max(10px, 1.25rem); line-height: 1.4; white-space: nowrap; letter-spacing: 0; word-spacing: .15em; pointer-events: none; }
 .tools { display: flex; align-items: center; gap: .1rem; }
 .top .ibtn { position: relative; width: 3.6rem; height: 3.6rem; border: 0; border-radius: .4rem; background: none; color: var(--muted); }
 .top .ibtn:hover { color: var(--fg); background: var(--hover); }
@@ -158,6 +161,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 #pathbtn, #inputbtn { display: none; }
 /* "Garder ce que je viens de jouer": in the header next to the microphone, on the floor on a phone in portrait. */
 .top .keepbtn { color: var(--fg); }
+/* Hidden, the header button keeps its place: the other buttons and "Précision" do not move when it shows. */
+@media (min-width: 961px), (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
+  .top .keepbtn[hidden] { display: grid !important; visibility: hidden; }
+}
 .floor .keepbtn { display: none; }
 
 .room { position: relative; min-height: 0; display: flex; align-items: flex-end; justify-content: center; gap: 2.4rem; padding: 0 2.4rem; }
@@ -529,17 +536,25 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .remark .k { color: inherit; font: 700 max(10px, 1.1rem)/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
 .remark.open .t { display: block; } /* A tap shows the whole text of a cut comment (phone). */
 .remark .t { display: -webkit-box; margin-top: .4rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow-wrap: anywhere; font: 400 max(10px, 1.3rem)/1.3 var(--font-text); }
+/* The key of the lesson is not the key of the valiha (app.js, showKeyHint): a paper label of fixed height at the place
+   of the comment, with one line and a button. The comment goes under it. */
+.keyhint { position: absolute; top: .8rem; left: 0; right: 0; height: 8.2rem; display: grid; grid-template-rows: 3.4rem 3.2rem; align-content: center; gap: .4rem; padding: 0 .8rem;
+  color: var(--label-ink); background: var(--paper), var(--label); box-shadow: inset 0 0 0 1px var(--label-edge), 0 .2rem .4rem rgba(40, 24, 8, .25); }
+/* Two lines: the sentence (room for 2 lines, so it is never cut), then the button on the right. */
+.keyhint p { align-self: center; margin: 0; font: 600 max(10px, 1.3rem)/1.3 var(--font-text); }
+.keyhint .btn { justify-self: end; height: 3.2rem; padding: 0 1rem; font-size: max(10px, 1.3rem); white-space: nowrap; }
+.remarkat:has(.keyhint:not([hidden])) .remark { top: 9.6rem; }
 .lanes canvas { display: block; width: 100%; height: 100%; }
 /* Next string: name and octave (a dot in the colour of each note), then the hand and the finger in italics. */
 .next { flex: none; min-height: 6.4rem; margin-top: 1.2rem; padding-top: 1rem; box-shadow: inset 0 1px 0 var(--rule); }
 .next p { margin: 0; }
-.next p:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.2rem; }
+.next p:first-child { display: flex; align-items: baseline; gap: .3rem 1.2rem; min-width: 0; overflow-x: clip; white-space: nowrap; } /* One line: a chord does not push the lanes. */
 .next .k { letter-spacing: .14em; font-size: max(10px, 1.15rem); }
 #nextname { font-size: 2.4rem; font-weight: 600; line-height: 1.1; }
 #nextname i { display: inline-block; width: 1.1rem; height: 1.1rem; margin-right: .4rem; border-radius: 50%; vertical-align: .15em; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
 #nextname span:not(:first-child) i { margin-left: .3rem; }
 #nextname sub { font-size: .6em; line-height: 0; vertical-align: -.25em; }
-.next .h { margin-top: .5rem; font-style: italic; font-size: 1.6rem; }
+.next .h { margin-top: .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; font-size: 1.6rem; }
 /* Arrival modes "out" and "in": no columns on the sheet. The accuracy of each section and the record of the lesson,
    in the middle of the sheet. The next string and the judgement show at the centre of the ring (.ringhud): on the
    sheet they stay for screen readers only (the rules of .sr). The box of the lanes, with no canvas, is a strip over the
@@ -732,9 +747,13 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   /* Phone: 3 lines over the lanes, 2 lines over the short ledger of the radial modes, so that the note stays on the
      sheet. A tap shows the whole text. */
   .remark { top: .4rem; padding: .4rem .8rem .5rem; }
+  .keyhint { top: .4rem; }
+  .remarkat:has(.keyhint:not([hidden])) .remark { top: 9.2rem; }
   .remark .t { -webkit-line-clamp: 3; font-size: 1.3rem; }
   :root[data-arrival] .remark .t { -webkit-line-clamp: 2; }
-  .next { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; min-height: 3.4rem; margin-top: .5rem; padding-top: .5rem; }
+  .next { display: flex; align-items: baseline; gap: .1rem .8rem; min-height: 3.4rem; margin-top: .5rem; padding-top: .5rem; overflow-x: clip; }
+  .next p:first-child { flex: none; }
+  .next .h { min-width: 0; }
   .next .k { font-size: 1rem; letter-spacing: .06em; }
   #nextname { font-size: 2rem; }
   .next .h { margin: 0; font-size: 1.45rem; }

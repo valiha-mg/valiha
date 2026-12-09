@@ -8,7 +8,7 @@ import {
   loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay, toReplay,
 } from './progress.js';
 import {
-  DISKS_KEY, BAD_LINK, BAD_FILE, decodeDisk, encodeDisk, shareUrl, diskId, metaProblem, readZip, loadDisks, saveDisks, fromBase64,
+  DISKS_KEY, TUNINGS, BAD_LINK, BAD_FILE, decodeDisk, encodeDisk, shareUrl, diskId, metaProblem, readZip, loadDisks, saveDisks, fromBase64,
 } from './disks.js';
 import { STORE_KEY, loadStore, saveStore, draftToLesson } from './studio-model.js';
 import { draftToMidi, lessonMeta, toBase64 } from './studio-midi.js';
@@ -19,9 +19,9 @@ import { createMembrane, lift, noteColor } from './membrane.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createRadial } from './radial.js';
 import { createAudio } from './audio.js';
-import { buildInstrument } from './tuning.js';
+import { buildInstrument, KEYS, keyOf as tuningKey } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.js';
-import { loadInstruments, saveInstruments, makeInstrument, copyName } from './instruments.js';
+import { loadInstruments, saveInstruments, makeInstrument, copyName, isPreset } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.js';
 import { createHearing, WEAK } from './hear.js';
@@ -29,7 +29,7 @@ import { createKeep, keepNotes, freeDraft, refString, RATE, MIN_NOTES } from './
 import { getTake, putTake } from './takes.js';
 
 const BASE = '.';
-const TUNING = 'valiha-16';
+const TUNING = 'valiha-16'; // The reference tuning of a lesson with an unknown tuning.
 const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi: base64 of song.mid }.
 const NO_LESSON = 'Aucune leçon chargée';
 const TUNING_ON = "Inactif pendant l'accordage";
@@ -59,9 +59,15 @@ const dayLabel = (date) => {
 };
 
 /* ---------- State ---------- */
-// reference: the tuning valiha-16 of the lessons. tuning: the valiha of the learner (buildInstrument), one object
-// for the whole page, so that the MIDI input keeps it. codes: computer key -> string index, filled by setKeys.
-let reference = null, tuning = null, ring, lanes, radial, overview, keys;
+// refs: the reference tunings of the lessons (TUNINGS of disks.js), tuning id -> tuning. A lesson is read with the
+// tuning of its field `tuning`. tuning: the valiha of the learner (buildInstrument), one object for the whole page,
+// so that the MIDI input keeps it. codes: computer key -> string index, filled by setKeys.
+const refs = new Map();
+const refOf = (id) => refs.get(id) ?? refs.get(TUNING);
+// The reference tuning in the key of the valiha of the learner: the strings of free play ("Garder ce que je viens de
+// jouer") go on it.
+const keyRef = () => KEYS.find((k) => k.id === tuningKey(tuning)).tuning;
+let tuning = null, ring, lanes, radial, overview, keys;
 // membrane: the layer around the ring that a sounding string pushes out (membrane.js). None with reduced motion.
 // bump: string i sounds, strength 0 to 1, follow for a string heard on the microphone. Nothing with effects off.
 // The setting membraneGain multiplies the strength. The note name inside the ring pulses with the same height.
@@ -113,6 +119,7 @@ function useSettings() {
   readTokens();
   audio.volume = settings.volume;
   audio.metronomeVolume = settings.metronomeVolume;
+  audio.sound = settings.sound;
   $('metro').setAttribute('aria-pressed', settings.metronome);
   app.classList.toggle('no-fx', !settings.effects);
   app.classList.toggle('no-hands', !settings.handGuide);
@@ -244,6 +251,7 @@ let laterToast = ''; // A toast for the end of the tuner screen, where the toast
 function fitLesson(announce) {
   const { notes, moved, removed } = fitNotes(raw.notes, tuning), n = tuning.strings.length;
   lesson = { ...raw, notes };
+  showKeyHint();
   if (!announce || !(moved || removed)) return;
   const text = [
     moved && `${moved} ${moved > 1 ? "notes changées d'octave" : "note changée d'octave"} pour votre valiha de ${n} cordes`,
@@ -302,8 +310,21 @@ function place(menu, el) {
   menu.style.top = `${Math.max(8, Math.min(top, innerHeight - m.height - 8))}px`;
   menu.dataset.placed = '';
 }
+// The key of the open lesson (its reference tuning) is not the key of the valiha of the learner: one sentence and a
+// button to the predefined valiha in the key of the lesson. It stays until the lesson or the valiha changes. The notes
+// still go on the strings of the valiha (fitNotes).
+function showKeyHint() {
+  const k = raw && KEYS.find((x) => x.tuning === raw.tuning), off = !k || k.id === tuningKey(tuning);
+  $('keyhint').hidden = off;
+  if (off) return;
+  const text = k.id === 'sol' ? "Leçon en Sol : montez les cordes fa d'un demi-ton." : "Leçon en Do : baissez les cordes fa♯ d'un demi-ton.";
+  $('keyhinttxt').textContent = text;
+  $('keyhintbtn').textContent = `Passer au valiha en ${k.name}`;
+  $('keyhintbtn').onclick = () => useInstrument(k.tuning);
+}
+
 const separator = () => document.createElement('hr');
-const ONLY_ONE = 'Impossible de supprimer le seul valiha. Créez-en un autre avant.';
+const PRESET = 'Valiha prédéfini : impossible de le supprimer. Dupliquez-le pour en faire un autre.';
 // Header: the valihas, then "Accorder…" and "Nouveau valiha…".
 bindMenu($('instmenu'), $('instbtn'), () => {
   const m = $('instmenu');
@@ -322,7 +343,7 @@ bindMenu($('managemenu'), $('tun-manage'), () => {
     menuItem(m, 'Nouveau valiha…', () => openInstDialog(false)),
     menuItem(m, 'Renommer…', () => openInstDialog(true)),
     menuItem(m, 'Dupliquer', () => addInstrument(makeInstrument(copyName(inst.name), inst.strings.length, inst))),
-    menuItem(m, 'Supprimer…', () => deleteInstrument(inst), { why: instruments.list.length < 2 ? ONLY_ONE : '' }),
+    menuItem(m, 'Supprimer…', () => deleteInstrument(inst), { why: isPreset(inst.id) ? PRESET : '' }),
   );
 });
 $('tun-inst').onchange = (e) => useInstrument(e.target.value);
@@ -1000,19 +1021,19 @@ let mine = [];
 const mineOf = (id) => mine.find((d) => d.id === id);
 function readMine() {
   mine = [];
-  if (preview || !reference) return;
+  if (preview || !refs.size) return;
   for (const d of loadStore(store).drafts) {
     try {
-      if (!d.notes.length || d.tuning !== TUNING) continue;
-      const id = `brouillon-${d.uid}`, title = d.title.trim() || 'Sans titre', l = draftToLesson(d, reference);
+      if (!d.notes.length || !refs.has(d.tuning)) continue;
+      const id = `brouillon-${d.uid}`, title = d.title.trim() || 'Sans titre', l = draftToLesson(d, refs.get(d.tuning));
       mine.push({ id, kind: 'draft', title, date: d.updated, draft: d,
-        lesson: { ...l, id, title, sections: l.sections.filter((x) => x.start < x.end) } });
+        lesson: { ...l, id, title, tuning: d.tuning, sections: l.sections.filter((x) => x.start < x.end) } });
     } catch { /* A broken draft stays out. */ }
   }
   for (const e of loadDisks(store)) {
     try {
       if (metaProblem(e.meta, BAD_LINK)) continue;
-      const l = parseLesson(e.meta, fromBase64(e.midi), reference), title = e.meta.title.trim() || 'Sans titre';
+      const l = parseLesson(e.meta, fromBase64(e.midi), refs.get(e.meta.tuning)), title = e.meta.title.trim() || 'Sans titre';
       if (!l.notes.length) continue;
       const instruction = typeof l.instruction === 'string' ? l.instruction : '';
       mine.push({ id: e.id, kind: 'received', title, date: e.added, entry: e, lesson: { ...l, id: e.id, title, instruction } });
@@ -1127,7 +1148,7 @@ function diskFiles(d) {
   meta.id ||= 'brouillon';
   meta.title ||= 'Sans titre';
   meta.sections = meta.sections.filter((s) => s.startBeat < s.endBeat);
-  return { meta, midi: draftToMidi(d.draft, reference) };
+  return { meta, midi: draftToMidi(d.draft, refOf(d.draft.tuning)) };
 }
 // The share sheet of the system when it exists, else the clipboard.
 async function shareDisk(d) {
@@ -1182,7 +1203,7 @@ $('diskok').onclick = () => $('diskdlg').close('ok');
 async function offerDisk({ meta, midi }, code, bad) {
   let why = metaProblem(meta, bad), l = null;
   if (!why) {
-    try { l = parseLesson(meta, midi, reference); } catch { /* why below */ }
+    try { l = parseLesson(meta, midi, refs.get(meta.tuning)); } catch { /* why below */ }
     if (!l?.notes.length) why = bad;
   }
   if (why) { toast(why, 5000); return; }
@@ -1233,7 +1254,7 @@ async function readFiles(files) {
 $('diskfile').onchange = async (e) => {
   const files = [...e.target.files];
   e.target.value = '';
-  if (!files.length || !reference) return;
+  if (!files.length || !refs.size) return;
   try {
     const disk = await readFiles(files);
     await offerDisk(disk, await encodeDisk(disk.meta, disk.midi), BAD_FILE);
@@ -1243,11 +1264,11 @@ $('diskfile').onchange = async (e) => {
 };
 // The studio saves its drafts in another tab, a received disc can come from another tab: the level follows.
 addEventListener('storage', (e) => {
-  if (preview || !reference || ![STORE_KEY, DISKS_KEY, null].includes(e.key)) return;
+  if (preview || !refs.size || ![STORE_KEY, DISKS_KEY, null].includes(e.key)) return;
   readMine();
   renderPath();
 });
-addEventListener('hashchange', () => { if (!preview && reference) takeLink(); });
+addEventListener('hashchange', () => { if (!preview && refs.size) takeLink(); });
 
 // "Tout" and the free range on the left of the strip. Above the strip the sections are chapters: each button covers
 // the time of its section (style.css puts the row on the time axis of the canvas). A long name ends with an ellipsis;
@@ -1408,9 +1429,10 @@ async function openLesson(id) {
   setPlaying(false);
   const slow = slowLoad();
   try {
-    raw = mineOf(id)?.lesson ?? await loadLesson(BASE, id, reference);
+    raw = mineOf(id)?.lesson ?? await loadLesson(BASE, id, refOf);
   } catch {
     raw = lesson = null;
+    showKeyHint();
     renderPath();
     setReady(false);
     showState('lesson', () => openLesson(id));
@@ -1427,7 +1449,7 @@ function readPreview() {
   try {
     const { meta, midi } = JSON.parse(store.getItem(PREVIEW_KEY));
     const bytes = Uint8Array.from(atob(midi), (c) => c.charCodeAt(0));
-    return parseLesson(meta, bytes, reference);
+    return parseLesson(meta, bytes, refOf(meta.tuning));
   } catch {
     return null;
   }
@@ -1445,7 +1467,13 @@ async function start() {
   }
   const slow = slowLoad();
   try {
-    [reference, path] = await Promise.all([loadTuning(BASE, TUNING), preview ? [] : loadPath(BASE)]);
+    // The reference tuning valiha-16 is needed. Another one that does not load only leaves out its lessons.
+    const [list, p] = await Promise.all([
+      Promise.all(TUNINGS.map((id) => (id === TUNING ? loadTuning(BASE, id) : loadTuning(BASE, id).catch(() => null)))),
+      preview ? [] : loadPath(BASE),
+    ]);
+    for (const t of list) if (t) refs.set(t.id, t);
+    path = p;
   } catch {
     clearTimeout(slow);
     showState('start', () => location.reload());
@@ -1579,7 +1607,8 @@ function showKeep() {
 }
 async function keepPlay() {
   if (!kept || kept.notes.length < MIN_NOTES) return;
-  const s = loadStore(store), d = freeDraft(keepNotes(kept.notes), s.drafts), { samples, startBeat } = kept.clip();
+  const s = loadStore(store), { samples, startBeat } = kept.clip();
+  const d = freeDraft(keepNotes(kept.notes), s.drafts, new Date(), refOf(keyRef()).id);
   if (!saveStore({ ...s, drafts: [...s.drafts, d] }, store)) {
     toast("Le jeu n'a pas pu être gardé : l'espace de stockage est plein ou bloqué.", 5000);
     return;
@@ -1646,7 +1675,7 @@ function heard(string, strength, index, weak = false) {
   if (tuneOn() || (listen && playing) || diskAudio) return;
   bump(string, strength, true);
   if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
-  if (kept && !playing && !countin) { kept.note(refString(tuning, reference, string), index); showKeep(); }
+  if (kept && !playing && !countin) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
   press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));

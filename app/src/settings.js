@@ -1,7 +1,7 @@
 // Learner settings: defaults, load and save on the device, apply to the page, and the settings dialog.
 import { startTour } from './tour.js';
 import { runCalibration } from './calibrate.js';
-import { createAudio } from './audio.js';
+import { createAudio, SOUNDS } from './audio.js';
 import { changedStrings } from './tuning.js';
 import { FINGERINGS } from './fingers.js';
 
@@ -10,7 +10,7 @@ export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-  membraneGain: 1, arrival: 'fall', focus: false,
+  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard',
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -37,6 +37,7 @@ const RULES = {
   membraneGain: num(0.5, 4),
   arrival: oneOf('fall', 'out', 'in'),
   focus: bool,
+  sound: oneOf(...SOUNDS.map((x) => x.id)),
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
@@ -84,6 +85,8 @@ const dots = (pal) => `<span class="set-dots" data-pal="${pal}" aria-hidden="tru
 // Tabs of the dialog: [id, label]. Each tab fits the dialog with no scroll, also on a phone of 360 x 740.
 const TABS = [['display', 'Affichage'], ['valiha', 'Valiha'], ['sound', 'Son et jeu'], ['input', 'Micro et MIDI']];
 const TAB_KEY = 'valiha.settings.tab.v1'; // The last tab, on the device.
+const PHRASE = [60, 64, 67, 72]; // "Écouter": do 4, mi 4, sol 4, do 5.
+const PHRASE_STEP = 0.28; // s between two notes of the phrase.
 const panel = (id, html) => `<div class="set-panel" role="tabpanel" id="set-panel-${id}" aria-labelledby="set-tab-${id}" hidden>${html}</div>`;
 
 const HTML = `<header><h2 id="set-title">Réglages</h2>
@@ -112,6 +115,9 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
       <button type="button" class="btn" data-act="tune">Accorder</button></div>
   </section>`)}
   ${panel('sound', `<section class="set-group"><h3 class="label">Son</h3>
+    <div class="set-field"><div class="set-head"><span id="set-sound-label">Son du valiha</span>
+      <button type="button" class="btn" data-act="listen">Écouter</button></div>
+      <div class="set-choices" role="radiogroup" aria-labelledby="set-sound-label">${radios('sound', SOUNDS.map((x) => [x.id, x.name]))}</div></div>
     <div class="set-field"><label for="set-volume">Volume de la valiha</label>
       <div class="set-row"><input id="set-volume" type="range" name="volume" min="0" max="100" step="5"><output for="set-volume"></output></div></div>
     <div class="set-field"><label for="set-metro">Volume du métronome</label>
@@ -121,11 +127,13 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <div class="set-field"><label for="set-countin">Décompte avant de jouer</label>
       <select id="set-countin" name="countIn"><option value="0">Aucun</option><option value="1">1 mesure</option><option value="2">2 mesures</option></select></div>
     <div class="set-field"><label class="set-check"><input type="checkbox" name="trainer">Accélérer à chaque boucle réussie</label></div>
+  </section>`)}
+  ${panel('input', `<section class="set-group"><h3 class="label">Toucher et clavier</h3>
     <div class="set-field"><label for="set-latency">Décalage de latence</label>
       <div class="set-row"><input id="set-latency" type="number" name="latencyMs" min="-200" max="200" step="10"><span class="set-unit">ms</span>
       <button type="button" class="btn" data-act="calibrate">Calibrer</button></div></div>
-  </section>`)}
-  ${panel('input', `<section class="set-group"><h3 class="label">Micro</h3>
+  </section>
+  <section class="set-group"><h3 class="label">Micro</h3>
     <div class="set-field"><label for="set-micgain">Sensibilité</label>
       <div class="set-row"><input id="set-micgain" type="range" name="micGain" min="50" max="400" step="10"><output for="set-micgain"></output></div></div>
     <div class="set-field"><label for="set-miclatency">Décalage du micro</label>
@@ -193,10 +201,26 @@ function read(k) {
   if (v !== undefined && v !== current[k]) commit({ ...current, [k]: v }, [k]);
 }
 
+// The undo bar lies over the buttons of the footer for 6 s: the footer keeps its size. The focus goes to "Annuler",
+// then back to the reset button.
 function setUndo(on) {
   clearTimeout(undoTimer);
-  for (const el of dialog.querySelector('.set-undo').children) el.hidden = !on;
-  if (on) undoTimer = setTimeout(() => setUndo(false), 6000);
+  const bar = dialog.querySelector('.set-undo'), undo = bar.querySelector('button'), back = undo === document.activeElement;
+  for (const el of bar.children) el.hidden = !on;
+  bar.toggleAttribute('data-on', on);
+  if (on) { undo.focus(); undoTimer = setTimeout(() => setUndo(false), 6000); }
+  else if (back) dialog.querySelector('[data-act="reset"]').focus();
+}
+
+// "Écouter": a short phrase with the chosen sound, also when the valiha sound is off (the learner asked for it).
+function playPhrase() {
+  audio ??= createAudio();
+  audio.unlock();
+  audio.sound = current.sound;
+  const on = audio.on, at = audio.now + 0.05;
+  audio.on = true;
+  PHRASE.forEach((p, i) => audio.pluck(p, 100, at + i * PHRASE_STEP));
+  audio.on = on;
 }
 
 function changedKeys(a, b) {
@@ -205,6 +229,7 @@ function changedKeys(a, b) {
 
 async function act(name) {
   if (name === 'close') dialog.close();
+  if (name === 'listen') playPhrase();
   if (name === 'tour') {
     dialog.close();
     startTour({ phone: matchMedia('(max-width: 960px)').matches });
@@ -291,7 +316,9 @@ export function openSettings(s, onChange = () => {}, sound = null, tuneWith = nu
   dialog.querySelector('[data-tune]').hidden = !tune;
   if (tune) {
     const t = tune.tuning, n = changedStrings(t);
-    dialog.querySelector('.set-state').textContent = `${t.name}, ${t.strings.length} cordes : ${n ? `${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'accordage standard'}`;
+    const state = dialog.querySelector('.set-state');
+    state.textContent = `${t.name}, ${t.strings.length} cordes : ${n ? `${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'accordage standard'}`;
+    state.title = state.textContent; // One line: a long name is cut.
   }
   let tab = null;
   try {

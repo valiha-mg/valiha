@@ -59,12 +59,24 @@ a real valiha is often hard, so the app tunes to the valiha.
   of `valiha-16`. Strings 17 to 23 continue the scale of do major up to
   do 7 (86, 88, 89, 91, 93, 95, 96). String 24 is fa 3 (53), under the
   lowest string: no note above 96, no note two times. Even index: left
-  hand, odd index: right hand, as in `valiha-16`.
+  hand, odd index: right hand, as in `valiha-16`. In Sol
+  (`defaultStrings(n, 'sol')`) each fa string is one semitone up (fa♯).
+- Valiha in Do and valiha in Sol (2026-12-09). The standard valiha is in Do.
+  Raise each fa string by one semitone and it is in Sol. Two predefined
+  valihas always exist: "Valiha en Do" (id `valiha-16`, `defaultStrings(16)`)
+  and "Valiha en Sol" (id `valiha-16-sol`, `defaultStrings(16, 'sol')`). The
+  learner tunes, renames and copies them like the others, but cannot delete
+  them ("Supprimer…" is inactive, the tooltip says why). Old saved data gets
+  the missing one at the next load. A valiha `valiha-16` that still has the
+  old default name "Valiha 16 cordes" becomes "Valiha en Do".
 - The app builds the tuning of the current valiha with `buildInstrument`.
   `midi = Math.round(pitch)` is the note of the string: it gives the order
   of the lanes columns, the computer keys and the MIDI keyboard notes.
 - A lesson is a list of strings, not of pitches. `parseLesson` reads a
-  lesson with the reference tuning `valiha-16` (string k of reference).
+  lesson with its reference tuning, the tuning of its field `tuning`:
+  `valiha-16` (Do) or `valiha-16-sol` (Sol) (string k of reference). The app
+  loads both at start (`refs` in `app.js`, the ids of `TUNINGS` in
+  `disks.js`); another id gives `valiha-16`.
   Then `fitNotes` places each note on the valiha of the learner: string k
   stays string k when the valiha has it. Else the note goes to the string
   of the same note name, the nearest one below, else the nearest one above.
@@ -74,6 +86,18 @@ a real valiha is often hard, so the app tunes to the valiha.
   rule.
 - A new pitch changes the sound and the name of a string. The lessons keep
   the same strings.
+- Key of the lesson: when the key of the open lesson (`keyOf` of its
+  reference tuning) is not the key of the valiha of the learner (`keyOf` of
+  its tuning), a paper label shows at the place of the comment on the sheet
+  (`#keyhint`, fixed height, it moves nothing; the comment goes under it):
+  "Leçon en Sol : montez les cordes fa d'un demi-ton." and the button
+  "Passer au valiha en Sol" (`#keyhintbtn`), or "Leçon en Do : baissez les
+  cordes fa♯ d'un demi-ton." and "Passer au valiha en Do". The button makes
+  the predefined valiha of that key current. If the learner keeps the other
+  valiha, the notes stay on their strings (`fitNotes`) and the label stays
+  until the lesson or the valiha changes. Two rows of fixed height, the full
+  width of the sheet: the sentence (room for 2 lines, never cut), then the
+  button on the right.
 - The valihas are not settings: "Rétablir les réglages par défaut" keeps
   them. The progress of the lessons does not depend on the valiha.
 
@@ -189,7 +213,7 @@ Decisions of step 3:
 |---|---|---|
 | `package.json` | logic agent | `"type": "module"`, `"private": true`, scripts `test`, `lessons`, `sync` only |
 | `app/vendor/Midi.js` | done | @tonejs/midi 2.0.28 (MIT). Browser global `Midi` (class). Node: `createRequire(import.meta.url)('../app/vendor/Midi.js').Midi` (`app/vendor/package.json` marks it CommonJS) |
-| `app/tunings/valiha-16.json` | library | The tuning table above. Copy of `valiha-library/tunings/` |
+| `app/tunings/valiha-16.json`, `valiha-16-sol.json` | library | The tuning table above ("Valiha en Do"), and the valiha in Sol (fa♯ 4 and fa♯ 5). Copy of `valiha-library/tunings/` |
 | `app/lessons/index.json` | library | Ordered list of lesson ids (the path). Copy of `valiha-library/lessons/` |
 | `app/lessons/<id>/lesson.json`, `song.mid` | library | 10 lessons. Copy of `valiha-library/lessons/` |
 | `tools/make-lessons.mjs` | logic agent | Writes the lesson folders into `../valiha-library/lessons/` from a compact notation (`npm run lessons`) |
@@ -240,7 +264,8 @@ A lesson is a folder `lessons/<id>/` with:
 ```
 
 `bpm` is the base tempo of the lesson. It must match the tempo in
-`song.mid`. Sections are in beats (quarter notes). Format 1.1 adds the
+`song.mid`. `tuning` is `valiha-16` (valiha in Do) or, since format 1.2,
+`valiha-16-sol` (valiha in Sol). Sections are in beats (quarter notes). Format 1.1 adds the
 optional field `comments` after `sections`: `[{ "startBeat": 8, "endBeat":
 12, "text": "Main gauche plus légère ici." }]` (section "Comments").
 
@@ -295,15 +320,24 @@ what I just played"). The studio reads it and deletes it with its draft.
   reference tuning.
 - `MIN_STRINGS = 8`, `MAX_STRINGS = 24`, `MIN_PITCH = 36`,
   `MAX_PITCH = 96`.
-- `defaultStrings(n)` returns the n standard strings
+- `defaultStrings(n, key = 'do')` returns the n standard strings
   `[{ pitch, hand }]` (rule above). `defaultStrings(16)` is `valiha-16`.
+  With `key` `'sol'`, each string with `pitch % 12 === 5` (fa) is one
+  semitone up: `defaultStrings(16, 'sol')` is `valiha-16-sol`.
+- `KEYS`: `[{ id: 'do', name: 'Do', tuning: 'valiha-16' }, { id: 'sol',
+  name: 'Sol', tuning: 'valiha-16-sol' }]`. `tuning` is the id of the
+  reference tuning and of the predefined valiha of the key.
+- `keyOf(tuning)`: `'do'` or `'sol'`. The key of `KEYS` when `tuning.id` is a
+  `KEYS` tuning (a predefined valiha keeps its key when tuned). Else `'sol'`
+  when a string sounds fa♯ (`Math.round(pitch ?? midi) % 12 === 6`) and no
+  string sounds fa, else `'do'`. It takes an instrument or a tuning.
 - `buildInstrument(inst)` returns the tuning of an instrument, in the form
   of `retune`: `{ id, name, strings: [{ index, midi, pitch, name, octave,
   cents, hand, angle }] }`, with `midi = Math.round(pitch)` and
   `angle = stringAngle(index, n)`.
 - `changedStrings(tuning)` returns the number of strings with a pitch
   (`pitch`, else `midi`) or a hand that is not the one of
-  `defaultStrings(n)`. It takes an instrument or a tuning.
+  `defaultStrings(n, keyOf(tuning))`. It takes an instrument or a tuning.
 
 ### `app/src/lesson.js`
 
@@ -312,6 +346,7 @@ what I just played"). The studio reads it and deletes it with its draft.
 ```js
 {
   id, title, instruction, bpm,
+  tuning,              // id of the reference tuning given (valiha-16 or valiha-16-sol)
   beat,                // seconds per beat at base tempo: 60 / bpm
   beatsPerBar,         // numerator of the first time signature of song.mid, 4 if none
   duration,            // seconds at base tempo, last note end + 1 s
@@ -337,7 +372,7 @@ what I just played"). The studio reads it and deletes it with its draft.
   throws and drops bad entries; `saveComments` returns `false` when the
   storage refuses the write.
 - `fitNotes(notes, tuning)` places the notes of a lesson (from
-  `parseLesson` with `valiha-16`) on the tuning of a valiha
+  `parseLesson` with its reference tuning) on the tuning of a valiha
   (`buildInstrument`), with the rule of "Valihas of the learner". Returns
   `{ notes, moved, removed }`: `notes` are new objects with `string` and
   `hand` of the valiha, sorted by time then string, `id` again from 0.
@@ -348,7 +383,9 @@ what I just played"). The studio reads it and deletes it with its draft.
 - `loadTuning(base, id)` fetches `${base}/tunings/${id}.json`, returns
   `buildTuning(json)`.
 - `loadLesson(base, id, tuning)` fetches `lesson.json` and `song.mid`,
-  returns `parseLesson(...)`. It throws on an HTTP error.
+  returns `parseLesson(...)`. `tuning` is the reference tuning, or a function
+  that gives it from the field `tuning` of `lesson.json` (the app gives
+  `refOf`). It throws on an HTTP error.
 - `roman(n)`: `n` (1 to 399) in roman numerals, the number of a lesson on
   its sleeve. `roman(0)` is `''`.
 - `shortTitle(title, max)`: the short title on the edge of a sleeve. The
@@ -456,7 +493,7 @@ Progress object:
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
   micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall',
-  focus: false }`.
+  focus: false, sound: 'standard' }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -464,6 +501,7 @@ Progress object:
 | `labels` | `solfege`, `keys`, `hand`, `none` | Text on the falling notes: note name, computer key, hand (G or D), nothing |
 | `hands` | `default`, `bleu-orange` | Hand colours: green and red, or blue and orange (colour-blind safe, AA contrast) |
 | `volume` | number 0 to 1 | Volume of the valiha |
+| `sound` | `standard`, `metal`, `bambou`, `doux` | "Son du valiha": the sound of the valiha (`SOUNDS` of `audio.js`). A bad value gives `standard` |
 | `metronomeVolume` | number 0 to 1 | Volume of the metronome and count-in clicks |
 | `metronome` | boolean | Metronome on or off (transport button, not in the dialog) |
 | `countIn` | integer 0 to 2 | Bars of count-in before play |
@@ -510,15 +548,25 @@ Progress object:
   - "Valiha": group "Mains" (Couleurs des mains, Doigté with the help
     "Courante : pouces en haut, un doigt par corde en bas. Trois doigts :
     pouce, index, majeur."), group "Accordage" (see `tuneWith`).
-  - "Son et jeu": group "Son" (Volume de la valiha, Volume du métronome),
-    group "Jeu" (Décompte avant de jouer, Accélérer à chaque boucle
-    réussie, Décalage de latence with "Calibrer").
-  - "Micro et MIDI": group "Micro" (Sensibilité, Décalage du micro with
+  - "Son et jeu": group "Son" ("Son du valiha": one choice per sound of
+    `SOUNDS`, "Standard", "Cordes métal", "Cordes de bambou", "Doux", and the
+    button "Écouter" on the line of the label, which plays do 4, mi 4,
+    sol 4, do 5 with the chosen sound, also when the valiha sound is off;
+    Volume de la valiha, Volume du métronome), group "Jeu" (Décompte avant
+    de jouer, Accélérer à chaque boucle réussie).
+  - "Micro et MIDI": group "Toucher et clavier" (Décalage de latence with
+    "Calibrer"; it moved here from "Jeu" on 2026-12-09 so that the tab
+    "Son et jeu" keeps its height with no scroll), group "Micro"
+    (Sensibilité, Décalage du micro with
     "Calibrer" and the help "Calibrez ou avancez si vos notes au micro sont
     notées en retard."), group
     "Clavier MIDI" (Décaler les notes du clavier).
   Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
-  réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
+  réglages par défaut" (asks to confirm, then "Réglages par défaut
+  rétablis." and "Annuler" for 6 s, on a bar that lies over the footer
+  buttons: the footer keeps its size; the focus goes to "Annuler", then
+  back to the reset button). The line of the group "Accordage" is one line:
+  a long name is cut, the tooltip gives the full text.
 - Fourth argument `tuneWith = null`: `{ tuning, open() }`. With it, the
   group "Accordage" shows "Standard" or "Personnalisé : n cordes changées"
   and the button "Accorder" (closes Réglages, then calls `open()` in the
@@ -626,16 +674,23 @@ Pure. Pitch detection for the microphone of the tuner screen.
   'valiha.tuning.v1'`, `NAME_MAX = 40`.
 - `loadInstruments(storage)` returns `{ current, list, way }`. Never throws.
   Strict check: an instrument with a bad id, name, number of strings, pitch
-  or hand is dropped, and so is a second instrument with the same id. An
-  empty list gives one instrument "Valiha 16 cordes" (`standardInstrument()`,
-  id `valiha-16`, `defaultStrings(16)`). A `current` that is not in the
-  list gives the first one. A bad `way` gives `'follow'`. No storage or bad
-  JSON give the standard instrument.
+  or hand is dropped, and so is a second instrument with the same id. A
+  missing predefined valiha (`presets()`) is added at the end of the list,
+  so an empty list gives "Valiha en Do" then "Valiha en Sol". A valiha
+  `valiha-16` named "Valiha 16 cordes" (the old default name) becomes
+  "Valiha en Do". A `current` that is not in the list gives the first one.
+  A bad `way` gives `'follow'`. No storage or bad JSON give the predefined
+  valihas.
+- `presets()`: the predefined valihas, `[{ id: 'valiha-16', name: 'Valiha
+  en Do', strings: defaultStrings(16) }, { id: 'valiha-16-sol', name:
+  'Valiha en Sol', strings: defaultStrings(16, 'sol') }]` (from `KEYS`).
+  `isPreset(id)`: `true` for these two ids. `standardInstrument()`:
+  `presets()[0]`.
 - Migration: when `INSTRUMENTS_KEY` is missing and `OLD_KEY` exists, the
   old pitches become "Mon valiha" (16 strings, hands of `valiha-16`, a bad
   pitch or a pitch more than 12 semitones from the standard one gives the
-  standard one) and `way` stays. An old value with no 16 pitches gives the
-  standard instrument. The app writes the new key and removes the old one.
+  standard one) and `way` stays, then the predefined valihas. An old value
+  with no 16 pitches gives the predefined valihas. The app writes the new key and removes the old one.
 - `saveInstruments(state, storage)`: never throws.
 - `makeInstrument(name, n, from = null)`: a new instrument with a new id,
   the name trimmed, `defaultStrings(n)`, or the first n strings of `from`
@@ -803,15 +858,42 @@ h.reset()
 - `on`: `false` mutes the valiha. The metronome still clicks.
 - `volume`: 0 to 1, default 0.8, clamped. Gain of the master node.
 - `metronomeVolume`: 0 to 1, default 0.6.
+- `sound`: the id of the sound of the valiha, an id of `SOUNDS`, default
+  `'standard'`. An unknown id gives `'standard'`. A new sound clears the
+  buffers (they build again at the next pluck) and sets the body filter.
+  `app.js` sets it from the setting `sound` in `useSettings`.
 - `unlock(pitches = [])`: call on a user gesture. Creates
-  `AudioContext({ latencyHint: 'interactive' })`, the master gain and a
-  peaking filter (800 Hz, Q 1, +4 dB) for the body of the tube, then builds
-  one Karplus-Strong buffer per whole MIDI note (`Math.round(pitch)`).
-- `pluckSamples(midi, sampleRate, length, random = Math.random)` (exported,
-  pure): the Karplus-Strong samples of one whole MIDI note. The test sounds
-  of `hear.js` use it.
-- `pluck(pitch, velocity = 100)`: `pitch` is a MIDI number, a fraction
-  gives the cents. The buffer of `Math.round(pitch)` plays at
+  `AudioContext({ latencyHint: 'interactive' })`, the master gain and the
+  body filter of the tube (`sound.body`; "Standard": peaking, 800 Hz, Q 1,
+  +4 dB), then builds one Karplus-Strong buffer per whole MIDI note
+  (`Math.round(pitch)`), `sound.seconds` long.
+- `SOUNDS` (exported): the 4 sounds, all synthesized (no recorded sample):
+  `{ id, name, colour, loss, seconds, fade, body: { type, frequency, Q,
+  gain } }`.
+
+  | id | name | colour | loss | seconds | fade | body |
+  |---|---|---|---|---|---|---|
+  | `standard` | Standard | 0.6 | 0.4975 | 1.8 | 0 | peaking 800 Hz, Q 1, +4 dB |
+  | `metal` | Cordes métal | 0.15 | 0.4991 | 3 | 0.8 | peaking 3200 Hz, Q 0.9, +5 dB |
+  | `bambou` | Cordes de bambou | 0.75 | 0.4935 | 1 | 0.2 | peaking 380 Hz, Q 1.6, +9 dB |
+  | `doux` | Doux | 0.88 | 0.4965 | 1.8 | 0.4 | lowpass 1600 Hz, Q 0.6 |
+
+  "Cordes métal": the modern valiha with brake cable strings, a bright
+  attack and a long ring. "Cordes de bambou": the traditional strings cut
+  from the skin of the tube, darker, short, with a strong low body.
+  "Doux": soft and round, for the night. `soundOf(id)`: the sound, or
+  `SOUNDS[0]` for an unknown id.
+- `pluckSamples(midi, sampleRate, length, random = Math.random, options)`
+  (exported, pure): the Karplus-Strong samples of one whole MIDI note.
+  `options`: `{ colour = 0.6, loss = 0.4975, fade = 0 }` (a sound of
+  `SOUNDS`). `colour`: the one-pole filter of the noise burst, 0 bright,
+  near 1 dark; the burst keeps the level of "Standard" for every colour.
+  `loss`: the gain of the loop per period (0.5 keeps all). `fade`: seconds
+  of half a cosine to silence at the end of the buffer, so that it ends
+  with no click. No options is "Standard", byte for byte the sound of
+  before. The test sounds of `hear.js` use it.
+- `pluck(pitch, velocity = 100, when = 0)`: `pitch` is a MIDI number, a
+  fraction gives the cents. `when`: audio time, 0 is now. The buffer of `Math.round(pitch)` plays at
   `playbackRate(pitch, sampleRate)`. Gain `0.15 + 0.55 * velocity / 127`.
   Touch and computer keys use 100. The app plays `tuning.strings[i].pitch`
   for each string (press, listen mode, step, preview).
@@ -1102,9 +1184,11 @@ Same visual identity as the mockup.
   chevron (`#instbtn`, label "Valiha : <name>, n cordes. Changer de valiha
   ou accorder"): it opens the menu of the valihas (below). In the studio
   preview: the tag "Aperçu du studio" and the link "Retour au studio".
+- "Hors ligne" when the browser is offline (`#offline`): a small badge under
+  the middle of the header, out of the flow, so it moves nothing and adds no
+  line on a phone. The header is above the ring and the sheet (z-index 8).
 - Right: "Précision" and its value (`#acc`, "-" before the first judged
-  note or wrong press, also out of a run), "Hors ligne" when the browser is
-  offline, then icon buttons with a tooltip: MIDI keyboard, "Jouer au
+  note or wrong press, also out of a run), then icon buttons with a tooltip: MIDI keyboard, "Jouer au
   micro", "Entrée" (phone only, below), "Accorder" (tuner screen), "Plein
   écran", "Mode focus" (section "Focus mode"), "Studio enseignant" (link to
   `studio.html`), "Réglages", the lamp, "Aide".
@@ -1258,7 +1342,8 @@ Same visual identity as the mockup.
   an arrow between them for a strum. Under it, in italics: "Main droite,
   auriculaire" for one note (hand and finger, `fingers.js`), "Ensemble,
   main gauche" for a chord, "Grattez, deux mains" for a strum (the hand is
-  "main gauche", "main droite" or "deux mains").
+  "main gauche", "main droite" or "deux mains"). Each of the two lines stays
+  one line (2026-12-09): a long chord is cut, it never pushes the lanes.
 - Lanes view: on the sheet, one column per string, in pitch order. The names under the
   bridges show on one column in two when the widest name does not fit. The
   bridges get narrower when the columns do. Beat lines and bar lines, bar numbers
@@ -1509,6 +1594,7 @@ in the studio, no scroll):
 
 - MIDI input: see `createMidi`. Velocity sets the gain of the pluck.
 - Sound: Karplus-Strong from the mockup, created on the first user gesture.
+  Four sounds in "Réglages", tab "Son et jeu" (`SOUNDS` of `audio.js`).
 - Clock: song time advances by `dt * bpm / baseBpm` while playing. Wait
   mode: when song time reaches the time of the next group, it stops there
   until all notes of the group are hit. While it stops, a press on the
@@ -1642,7 +1728,9 @@ in the studio. Not in the studio preview.
   - the strings heard that `heard()` shows as played: not weak, not an app
     sound, not during the calibration, the tuner screen, listen mode or
     "Écouter la prise", and only while no lesson plays (`!playing`) and no
-    count-in runs. Each one is `{ string, ms }`: the string of `valiha-16`
+    count-in runs. Each one is `{ string, ms }`: the string of the reference
+    tuning in the key of the valiha (`valiha-16`, or `valiha-16-sol` for a
+    valiha in Sol)
     (`refString`: the same index when the valiha of the learner has 16
     strings, else the nearest string by pitch, `nearestString`) and the time
     of its attack in ms on the microphone clock (sample index / sample
@@ -1654,12 +1742,15 @@ in the studio. Not in the studio preview.
   MIDI and microphone buttons (a computer, a phone in landscape), and on the
   floor in row 3, left of the play buttons (a phone in portrait: the header
   has no room there). It never covers the lanes or the ring. When it hides
-  with the focus on it, the focus goes to "Jouer".
+  with the focus on it, the focus goes to "Jouer". Hidden, the header button
+  keeps its place (`visibility: hidden`): the other buttons and "Précision"
+  do not move when it shows.
 - Keep (`keepPlay`): a new draft goes at the end of `valiha.studio.v1`
   (`loadStore`, `saveStore`; `open` does not change):
   - `freeDraft`: title "Jeu libre du 9 déc. à 21 h 30" (local date and time,
     short French month, `keepTitle`), id and instruction empty, `bpm` 60,
-    `beatsPerBar` 4, tuning `valiha-16`, author of the most recent draft (else
+    `beatsPerBar` 4, tuning `valiha-16` (`valiha-16-sol` when the valiha of
+    the learner is in Sol), author of the most recent draft (else
     empty), source "Jeu libre", licence "CC BY-SA 4.0", no section.
   - notes (`keepNotes`): the first note at beat 2, then `beat = 2 + (ms -
     ms0) / 1000` (one beat per second at 60 bpm), rounded to one tick
@@ -1729,8 +1820,10 @@ ends the mode, and the ring goes back to its normal role.
   the valiha at once, the microphone stays on) and the menu button
   "Gérer": "Nouveau valiha…", "Renommer…" (the same dialog with the name
   only, "Renommer"), "Dupliquer" ("<name> (copie)", it becomes current),
-  "Supprimer…" (asks to confirm; inactive for the last valiha, with the
-  reason in the tooltip). Each action acts on the current valiha.
+  "Supprimer…" (asks to confirm; inactive for the predefined valihas "Valiha
+  en Do" and "Valiha en Sol", with the tooltip "Valiha prédéfini :
+  impossible de le supprimer. Dupliquez-le pour en faire un autre.").
+  Each action acts on the current valiha.
 - Panel, top to bottom, with no scroll: the instruction "Pincez la corde 3
   de votre valiha" and the name of the string in the app with the hand dot
   ("ré 4", plus the cents and "réf. ré 4" when the pitch is not the
@@ -1747,8 +1840,9 @@ ends the mode, and the ring goes back to its normal role.
   phone), "−1/2 ton", "+1/2 ton" and "Réglage fin" (−50 to +50 cents, with
   its value) for the current string; "Tout décaler" with "−1/2 ton" and
   "+1/2 ton"; "Rétablir l'accordage standard" (pitch and hand of
-  `defaultStrings(n)`; asks to confirm, then "Annuler" in its place for
-  6 s; inactive when the tuning is standard);
+  `defaultStrings(n, keyOf(valiha))`, the standard strings in the key of the
+  valiha; asks to confirm, then "Annuler" in its place for 6 s, in the same
+  cell, so nothing moves; inactive when the tuning is standard);
   "Terminer"; the help line "Les leçons gardent les mêmes cordes. Seul le
   son change.". A pitch stays within 12 semitones of the standard pitch of
   its string, and in 36 to 96: a button that would go further is inactive,
@@ -1769,8 +1863,17 @@ ends the mode, and the ring goes back to its normal role.
   tone, the fine slider, a string of the ring), the detection ignores the
   microphone for 1.2 s and starts again from zero (`createStable` reset).
   "Écouter la note de l'appli" lights the string on the ring.
-- Microphone errors: the message replaces the gauge, with "Réessayer"
-  (not on a page that is not secure). The tuning by hand stays possible.
+- Microphone errors: the message lies over the heard note and the gauge,
+  which keep their place, with "Réessayer" on its right (not on a page that
+  is not secure). Two lines at most, the full text in the tooltip. The
+  tuning by hand stays possible.
+- Nothing moves (2026-12-09): the heard note, the status line and the name
+  of the string are one line of fixed height, cut with an ellipsis, the
+  full text in the tooltip. "Essayer au micro" keeps its place when it is
+  hidden. The hand control goes under the name only from the width of the
+  panel, never from the length of the name.
+- Reference: "réf." and the limits of 12 semitones use
+  `defaultStrings(n, keyOf(valiha))`.
 
 ### Focus mode
 
@@ -1880,7 +1983,8 @@ send, on the same device. No account, no server.
 
 - Drafts: each draft of `valiha.studio.v1` (same device, same storage,
   read with `loadStore` of `studio-model.js`) with one note or more and
-  the tuning `valiha-16`. Lesson: `draftToLesson(draft, reference)`, id
+  a tuning that the app has loaded (`valiha-16` or `valiha-16-sol`). Lesson:
+  `draftToLesson(draft, refs.get(draft.tuning))`, id
   `brouillon-<uid>`, title the draft title or "Sans titre", sections with
   `start < end` only. Tag "Brouillon".
 - Received discs: each entry of `valiha.disks.v1` that `parseLesson`
@@ -1950,7 +2054,7 @@ send, on the same device. No account, no server.
   decoded (the decoder stops as soon as it gets more).
 - On start (and on `hashchange`), when the hash has `disque=`: the hash
   goes at once (`history.replaceState`), the code is decoded, the meta
-  must have a title and a known tuning (`valiha-16`), and `parseLesson`
+  must have a title and a known tuning (`valiha-16` or `valiha-16-sol`), and `parseLesson`
   must give one note or more. Then the dialog with no inner scroll: the
   title, "Auteur" (when given), "Notes", "Durée", the buttons "Annuler"
   and "Ajouter à Mes disques" (focused). "Ajouter": the entry goes to
@@ -1977,7 +2081,7 @@ send, on the same device. No account, no server.
 
 Pure, no DOM. Imports `crc32` and `toBase64` from `studio-midi.js`.
 
-- `DISKS_KEY = 'valiha.disks.v1'`. `TUNINGS = ['valiha-16']`.
+- `DISKS_KEY = 'valiha.disks.v1'`. `TUNINGS = ['valiha-16', 'valiha-16-sol']`.
   `BAD_LINK`, `BAD_FILE`: the messages above.
 - `encodeDisk(meta, midiBytes)`: async, the share code.
 - `decodeDisk(code)`: async, `{ meta, midi }` (`midi` a `Uint8Array`).
@@ -2027,7 +2131,8 @@ and opens `index.html?preview` in a new tab.
 - `sw.js` precaches the app shell (`index.html`, `style.css`,
   `settings.css`, manifest, icon, `vendor/Midi.js`, every module of
   `src/`), the studio files (`studio.html`, `studio.css`, `src/studio*.js`),
-  `tunings/valiha-16.json`, `lessons/index.json` and every lesson in
+  `tunings/valiha-16.json`, `tunings/valiha-16-sol.json`,
+  `lessons/index.json` and every lesson in
   `index.json`.
 - Cache name `valiha-<VERSION>`. The Pages workflow sets `VERSION` to the
   short commit id at each deploy; the new worker deletes the old caches.

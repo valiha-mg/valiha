@@ -3,7 +3,7 @@
 import { crc32, toBase64 } from './studio-midi.js';
 
 export const DISKS_KEY = 'valiha.disks.v1';
-export const TUNINGS = ['valiha-16']; // The tunings that the app can play.
+export const TUNINGS = ['valiha-16', 'valiha-16-sol']; // The tunings that the app can play (KEYS of tuning.js).
 export const BAD_LINK = 'Ce lien de disque est abîmé ou incomplet.';
 export const BAD_FILE = "Ce fichier n'est pas un disque lisible. Choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.";
 const FORMAT = 1; // First byte of a share code.

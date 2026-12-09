@@ -82,11 +82,18 @@ not built (task 3b).
 
 - Plain HTML, CSS and JavaScript (ES modules). No framework, no bundler at
   the start. Add one only for a measured need.
-- Web Audio for the sound (Karplus-Strong, then real samples). Web MIDI for
+- Web Audio for the sound: Karplus-Strong with 4 synthesized sounds that
+  the learner chooses ("Standard", "Cordes métal", "Cordes de bambou",
+  "Doux", `SOUNDS` in `audio.js`), later real samples with a known licence.
+  Web MIDI for
   MIDI keyboards. Canvas for the falling notes and the studio piano roll. SVG
   for the ring view.
 - Offline first: the service worker caches both pages, the modules, the
   tunings and every lesson of the path at install.
+- Two tunings: `valiha-16` (valiha in Do) and `valiha-16-sol` (valiha in
+  Sol, each fa string one semitone up). A lesson names its tuning; the app
+  reads it with that reference tuning. The learner always has the two
+  predefined valihas "Valiha en Do" and "Valiha en Sol".
 - Progress stays on the device. An account is only for a class or a second
   device.
 - The app reads the lessons as static files from its own copy in `app/`

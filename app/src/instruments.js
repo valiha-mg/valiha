@@ -1,6 +1,6 @@
 // The valihas of the learner, saved on the device: { current: id, list: [instrument], way: 'follow' | 'tune' }.
 // An instrument is { id, name, strings: [{ pitch, hand }] }, strings in tube order (see defaultStrings in tuning.js).
-import { defaultStrings, MIN_STRINGS, MAX_STRINGS, MIN_PITCH, MAX_PITCH } from './tuning.js';
+import { defaultStrings, KEYS, MIN_STRINGS, MAX_STRINGS, MIN_PITCH, MAX_PITCH } from './tuning.js';
 
 export const INSTRUMENTS_KEY = 'valiha.instruments.v1';
 // Before 2026-12-08: { base: 'valiha-16', pitches: [16 numbers], way } of one valiha. Read once, then removed.
@@ -8,7 +8,12 @@ export const OLD_KEY = 'valiha.tuning.v1';
 export const NAME_MAX = 40;
 
 export const newId = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-export const standardInstrument = () => ({ id: 'valiha-16', name: 'Valiha 16 cordes', strings: defaultStrings(16) });
+// The predefined valihas, one per key: "Valiha en Do" (id valiha-16) and "Valiha en Sol" (id valiha-16-sol).
+// They always exist: the learner can tune, rename and copy them, not delete them.
+export const presets = () => KEYS.map((k) => ({ id: k.tuning, name: `Valiha en ${k.name}`, strings: defaultStrings(16, k.id) }));
+export const isPreset = (id) => KEYS.some((k) => k.tuning === id);
+export const standardInstrument = () => presets()[0];
+const OLD_NAME = 'Valiha 16 cordes'; // Name of valiha-16 before 2026-12-09.
 
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const goodPitch = (p) => Number.isFinite(p) && p >= MIN_PITCH && p <= MAX_PITCH;
@@ -22,15 +27,17 @@ export function cleanInstrument(x) {
   return { id: x.id, name, strings: s.map(({ pitch, hand }) => ({ pitch, hand })) };
 }
 
-// A valid state from any value: bad instruments and repeated ids are dropped, the list is never empty,
-// current is in the list (else the first one), way is 'follow' or 'tune'.
+// A valid state from any value: bad instruments and repeated ids are dropped, a missing predefined valiha is added at
+// the end, valiha-16 with its old name gets its new name, current is in the list (else the first one), way is
+// 'follow' or 'tune'.
 function cleanState(v) {
   const list = [], ids = new Set();
   for (const x of Array.isArray(v?.list) ? v.list : []) {
     const inst = cleanInstrument(x);
     if (inst && !ids.has(inst.id)) { ids.add(inst.id); list.push(inst); }
   }
-  if (!list.length) list.push(standardInstrument());
+  for (const p of presets()) if (!ids.has(p.id)) { ids.add(p.id); list.push(p); }
+  for (const inst of list) if (inst.id === 'valiha-16' && inst.name === OLD_NAME) inst.name = presets()[0].name;
   return { current: ids.has(v?.current) ? v.current : list[0].id, list, way: v?.way === 'tune' ? 'tune' : 'follow' };
 }
 
@@ -45,7 +52,7 @@ function migrate(old) {
   return { list: [{ id: newId(), name: 'Mon valiha', strings }], way: old.way };
 }
 
-// The saved valihas. Never throws: no storage or bad data give one standard valiha.
+// The saved valihas. Never throws: no storage or bad data give the predefined valihas.
 export function loadInstruments(storage) {
   try {
     const st = storage ?? globalThis.localStorage, saved = st.getItem(INSTRUMENTS_KEY);

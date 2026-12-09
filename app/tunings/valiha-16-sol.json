@@ -1,0 +1,22 @@
+{
+  "id": "valiha-16-sol",
+  "name": "Valiha en Sol",
+  "strings": [
+    { "midi": 55, "hand": "left" },
+    { "midi": 60, "hand": "right" },
+    { "midi": 62, "hand": "left" },
+    { "midi": 64, "hand": "right" },
+    { "midi": 66, "hand": "left" },
+    { "midi": 67, "hand": "right" },
+    { "midi": 69, "hand": "left" },
+    { "midi": 71, "hand": "right" },
+    { "midi": 72, "hand": "left" },
+    { "midi": 74, "hand": "right" },
+    { "midi": 76, "hand": "left" },
+    { "midi": 78, "hand": "right" },
+    { "midi": 79, "hand": "left" },
+    { "midi": 81, "hand": "right" },
+    { "midi": 83, "hand": "left" },
+    { "midi": 84, "hand": "right" }
+  ]
+}

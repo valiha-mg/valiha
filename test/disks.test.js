@@ -52,6 +52,7 @@ test('metaProblem wants a title and a known tuning', () => {
   assert.equal(metaProblem(null, BAD_LINK), BAD_LINK);
   assert.equal(metaProblem({ tuning: 'valiha-16' }, BAD_FILE), BAD_FILE);
   assert.match(metaProblem({ ...meta, tuning: 'marovany-24' }, BAD_LINK), /accord/);
+  assert.equal(metaProblem({ ...meta, tuning: 'valiha-16-sol' }, BAD_LINK), ''); // The valiha in Sol.
 });
 
 // A zip with deflate entries (method 8), as most zip tools write it. Sizes only in the central directory, as with

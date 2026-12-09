@@ -1,6 +1,6 @@
 {
   "id": "valiha-16",
-  "name": "Valiha 16 cordes",
+  "name": "Valiha en Do",
   "strings": [
     { "midi": 55, "hand": "left" },
     { "midi": 60, "hand": "right" },

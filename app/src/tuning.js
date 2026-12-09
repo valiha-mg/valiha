@@ -55,8 +55,25 @@ export const MIN_STRINGS = 8, MAX_STRINGS = 24, MIN_PITCH = 36, MAX_PITCH = 96;
 // then fa 3 under the lowest string: 24 strings with no two the same.
 const STANDARD = [55, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96, 53];
 
-// The standard strings of a valiha of n strings. Even index: left hand, odd index: right hand.
-export const defaultStrings = (n) => STANDARD.slice(0, n).map((pitch, i) => ({ pitch, hand: i % 2 ? 'right' : 'left' }));
+// The keys of the predefined valihas. The valiha in Sol is the valiha in Do with each fa string one semitone up (fa♯).
+// tuning: the id of the reference tuning of the lessons in this key, and of the predefined valiha.
+export const KEYS = [
+  { id: 'do', name: 'Do', tuning: 'valiha-16' },
+  { id: 'sol', name: 'Sol', tuning: 'valiha-16-sol' },
+];
+
+// The standard strings of a valiha of n strings in the key 'do' or 'sol'. Even index: left hand, odd index: right hand.
+export const defaultStrings = (n, key = 'do') => STANDARD.slice(0, n)
+  .map((pitch, i) => ({ pitch: key === 'sol' && pitch % 12 === 5 ? pitch + 1 : pitch, hand: i % 2 ? 'right' : 'left' }));
+
+// The key of a valiha or a tuning: the key of its id for a predefined valiha or a reference tuning. Else 'sol' when
+// a string sounds fa♯ and no string sounds fa, else 'do'.
+export function keyOf(tuning) {
+  const k = KEYS.find((x) => x.tuning === tuning.id);
+  if (k) return k.id;
+  const pc = tuning.strings.map((s) => Math.round(s.pitch ?? s.midi) % 12);
+  return pc.includes(6) && !pc.includes(5) ? 'sol' : 'do';
+}
 
 // The tuning of an instrument { id, name, strings: [{ pitch, hand }] }, in the form of retune:
 // strings [{ index, midi, pitch, name, octave, cents, hand, angle }]. midi = Math.round(pitch), the note of the string.
@@ -65,8 +82,8 @@ export const buildInstrument = (inst) => retune(
   inst.strings.map((s) => s.pitch),
 );
 
-// Number of strings with a pitch or a hand that is not the standard one (defaultStrings).
+// Number of strings with a pitch or a hand that is not the standard one (defaultStrings in the key of the tuning).
 export function changedStrings(tuning) {
-  const d = defaultStrings(tuning.strings.length);
+  const d = defaultStrings(tuning.strings.length, keyOf(tuning));
   return tuning.strings.filter((s, i) => (s.pitch ?? s.midi) !== d[i]?.pitch || s.hand !== d[i]?.hand).length;
 }

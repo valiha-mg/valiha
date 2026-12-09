@@ -42,6 +42,7 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
     title: meta.title,
     instruction: meta.instruction,
     bpm,
+    tuning: tuning.id, // The id of the reference tuning that gave the strings.
     beat: 60 / bpm, // Seconds per beat at the base tempo.
     beatsPerBar: header.timeSignatures[0]?.timeSignature[0] ?? 4,
     duration,
@@ -104,7 +105,7 @@ export function saveComments(all, storage) {
   }
 }
 
-// Places the notes of a lesson (read with the reference tuning valiha-16) on the valiha of the learner.
+// Places the notes of a lesson (read with its reference tuning) on the valiha of the learner.
 // A lesson is a list of strings: string k stays string k when the valiha has it. Else the note goes to the string
 // with the same note name, the nearest one below, else the nearest one above; with no such string it is removed.
 // A note that lands on a string that already has a note at the same time is removed too.
@@ -144,13 +145,14 @@ export async function loadTuning(base, id) {
   return buildTuning(await get(`${base}/tunings/${id}.json`, 'json'));
 }
 
+// tuning: the reference tuning, or a function that gives it from the field `tuning` of lesson.json.
 export async function loadLesson(base, id, tuning) {
   const dir = `${base}/lessons/${id}`;
   const [meta, bytes] = await Promise.all([
     get(`${dir}/lesson.json`, 'json'),
     get(`${dir}/song.mid`, 'arrayBuffer'),
   ]);
-  return parseLesson(meta, bytes, tuning);
+  return parseLesson(meta, bytes, typeof tuning === 'function' ? tuning(meta.tuning) : tuning);
 }
 
 // The number of a lesson on its sleeve, in roman numerals (1 to 399).

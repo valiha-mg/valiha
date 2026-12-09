@@ -49,7 +49,10 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .set-group { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .set-group .label { margin: 0; }
 .settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.settings legend, .set-field > label:not(.set-check) { display: block; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.settings legend, .set-field > label:not(.set-check), .set-head > span { display: block; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+/* A label with a button on its right ("Son du valiha" and "Écouter"). */
+.set-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.set-head > span { margin: 0; }
 .set-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .set-choices label {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px;
@@ -76,10 +79,13 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .settings input[type="number"] { width: 88px; font-variant-numeric: tabular-nums; }
 .settings input[type="text"] { width: 100%; }
 .set-unit { color: var(--muted); font-size: 13px; }
-.settings > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
-.set-undo { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); }
+.settings > footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+/* The undo bar of the reset lies over the footer buttons (settings.js, setUndo): the footer never changes size. */
+.set-undo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 20px; background: var(--surface); font-size: 13px; color: var(--muted); }
+.set-undo:not([data-on]) { background: none; pointer-events: none; } /* Its children are hidden; it stays a live region. */
+.set-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.set-state { margin: 0 0 8px; font-size: 13px; }
+.set-state { margin: 0 0 8px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Menus of the valihas (same look as the menus of the studio) */
 .menu {
@@ -138,15 +144,18 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 /* The hand control goes under the name when the line is too short. */
 .tun-head { grid-area: head; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; }
 .tun-head h2 { flex: 1 1 100%; margin: 0; font: 700 18px/1.25 var(--font-display); }
-.tun-head p { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tun-head p { flex: 1 1 160px; min-width: 0; display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The name of the string is one line: the place of the hand control does not depend on it. */
+#tun-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tun-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .tun-dot.lh { background: var(--left); }
 .tun-dot.rh { background: var(--right); }
 
 /* Gauge: -50 to +50 cents, ticks every 10 cents, the centre line, the needle. Green (--pal-default-left) in tune. */
-.tun-meter { grid-area: meter; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 6px; }
-.tun-heard { margin: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; }
-#tun-note { font: 700 28px/1.2 var(--font-display); }
+.tun-meter { position: relative; grid-area: meter; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 6px; }
+/* The heard note or a message: one line of fixed height. */
+.tun-heard { margin: 0; height: 36px; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; overflow: hidden; }
+#tun-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 28px/1.2 var(--font-display); }
 #tun-cents { color: var(--muted); font: 500 15px var(--font-mono); font-variant-numeric: tabular-nums; }
 .tun-meter:not([data-on]) #tun-note { color: var(--muted); font: 500 15px/1.4 var(--font-text); }
 .tun-meter[data-ok] #tun-note { color: var(--pal-default-left); }
@@ -165,11 +174,13 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .tun-meter[data-ok] .tun-gauge i { background: var(--pal-default-left); }
 .tun-scale { position: absolute; inset: 4px 8px auto; display: flex; justify-content: space-between; color: var(--muted); font: 400 11px var(--font-mono); }
 .tun-micmsg { display: none; }
-.tun-meter[data-mic] .tun-heard, .tun-meter[data-mic] .tun-gauge { display: none; }
-.tun-meter[data-mic] .tun-micmsg { display: grid; gap: 10px; justify-items: center; text-align: center; }
+/* The message of the microphone lies over the note and the gauge, which keep their place: nothing moves. */
+.tun-meter[data-mic] .tun-heard, .tun-meter[data-mic] .tun-gauge { visibility: hidden; }
+.tun-meter[data-mic] .tun-micmsg { position: absolute; inset: 0 0 26px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .tun-meter[data-mic="wait"] #tun-retry { display: none; }
-.tun-micmsg p { margin: 0; max-width: 44ch; }
-.tun-status { margin: 0; min-height: 1.45em; text-align: center; font-size: 13px; font-weight: 600; }
+.tun-micmsg p { margin: 0; max-width: 44ch; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; }
+.tun-micmsg .btn { flex: none; }
+.tun-status { margin: 0; height: 1.45em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 13px; font-weight: 600; }
 
 /* One or two rows of string buttons: --cols is the number of strings up to 12, else half of it. */
 .tun-strings { grid-area: strings; display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); align-content: start; gap: 2px; }
@@ -191,6 +202,10 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .tun-all, .tun-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tun-label { margin-right: 4px; font-size: 13px; font-weight: 600; }
 .tun-end [data-act="done"] { margin-left: auto; }
+/* Buttons that come and go keep their place: "Annuler" in the cell of the reset button, "Essayer au micro" hidden. */
+.tun-swap { display: inline-grid; }
+.tun-swap > .btn { grid-area: 1 / 1; }
+.tun-swap > .btn[hidden], #tun-try[hidden] { display: inline-flex !important; visibility: hidden; }
 .tun-help { grid-area: help; margin: 0; color: var(--muted); font-size: 12px; }
 @media (prefers-reduced-motion: no-preference) {
   .tun-gauge i { transition: left .08s linear; }
@@ -202,7 +217,7 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
   .tun-way label, .tun-hand label { min-height: 44px; }
   .tun-inst select { height: 44px; }
   .tun-head h2 { font-size: 15px; }
-  .tun-heard { min-height: 28px; }
+  .tun-heard { height: 28px; }
   #tun-note { font-size: 20px; }
   .tun-gauge { flex: none; height: 40px; min-height: 0; }
   .tuner .btn { height: 44px; }

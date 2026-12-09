@@ -108,4 +108,5 @@ test('draft: title, tempo, source, author of the most recent draft', () => {
   assert.deepEqual(d.sections, []);
   assert.equal(d.notes, notes);
   assert.equal(freeDraft(notes, [], date).author, '');
+  assert.equal(freeDraft(notes, [], date, 'valiha-16-sol').tuning, 'valiha-16-sol'); // Free play on a valiha in Sol.
 });

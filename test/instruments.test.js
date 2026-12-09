@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { buildTuning, retune, stringAngle, defaultStrings, buildInstrument, changedStrings } from '../app/src/tuning.js';
 import {
-  INSTRUMENTS_KEY, OLD_KEY, loadInstruments, saveInstruments, makeInstrument, copyName, standardInstrument,
+  INSTRUMENTS_KEY, OLD_KEY, loadInstruments, saveInstruments, makeInstrument, copyName, standardInstrument, presets, isPreset,
 } from '../app/src/instruments.js';
 import { parseLesson, fitNotes } from '../app/src/lesson.js';
 
@@ -46,9 +46,9 @@ test('buildInstrument: the form of retune, midi is the rounded pitch, angles for
   assert.equal(changedStrings(buildInstrument(inst(24))), 0);
 });
 
-test('storage: nothing saved gives the standard valiha, save then load', () => {
-  assert.deepEqual(loadInstruments(memory()), { current: 'valiha-16', list: [standardInstrument()], way: 'follow' });
-  const st = memory(), state = { current: 'i12', list: [inst(16), inst(12)], way: 'tune' };
+test('storage: nothing saved gives the predefined valihas, save then load', () => {
+  assert.deepEqual(loadInstruments(memory()), { current: 'valiha-16', list: presets(), way: 'follow' });
+  const st = memory(), state = { current: 'i12', list: [inst(16), inst(12), ...presets()], way: 'tune' };
   saveInstruments(state, st);
   assert.deepEqual(loadInstruments(st), state);
   assert.equal(INSTRUMENTS_KEY, 'valiha.instruments.v1');
@@ -62,13 +62,13 @@ test('storage: bad instruments are dropped, current and way fall back', () => {
     inst(16, { id: 'n', strings: defaultStrings(16).map((s, i) => (i ? s : { hand: s.hand })) }),
   ];
   const s = loadInstruments(saved({ current: 'gone', list: [...bad, inst(8, { name: ' Huit ' }), inst(8, { name: 'Copie' })], way: 'other' }));
-  assert.deepEqual(s, { current: 'i8', list: [inst(8, { name: 'Huit' })], way: 'follow' });
-  for (const v of [{ list: [] }, { list: 'x' }, [], 'x', null]) assert.deepEqual(loadInstruments(saved(v)).list, [standardInstrument()]);
-  assert.deepEqual(loadInstruments(memory({ [INSTRUMENTS_KEY]: '{bad' })).list, [standardInstrument()]);
+  assert.deepEqual(s, { current: 'i8', list: [inst(8, { name: 'Huit' }), ...presets()], way: 'follow' });
+  for (const v of [{ list: [] }, { list: 'x' }, [], 'x', null]) assert.deepEqual(loadInstruments(saved(v)).list, presets());
+  assert.deepEqual(loadInstruments(memory({ [INSTRUMENTS_KEY]: '{bad' })).list, presets());
 });
 
 test('storage: blocked storage never throws', () => {
-  assert.deepEqual(loadInstruments(broken).list, [standardInstrument()]);
+  assert.deepEqual(loadInstruments(broken).list, presets());
   assert.doesNotThrow(() => saveInstruments({ current: 'a', list: [], way: 'follow' }, broken));
 });
 
@@ -79,7 +79,7 @@ test('migration: the old tuning becomes "Mon valiha" with its pitches and way, t
   const st = memory({ [OLD_KEY]: JSON.stringify({ base: 'valiha-16', pitches, way: 'tune' }) });
   const s = loadInstruments(st);
   assert.equal(s.way, 'tune');
-  assert.equal(s.list.length, 1);
+  assert.deepEqual(s.list.slice(1), presets());
   assert.equal(s.list[0].name, 'Mon valiha');
   assert.equal(s.current, s.list[0].id);
   assert.deepEqual(s.list[0].strings.map((x) => x.pitch).slice(0, 6), [55.25, 60.25, 62.25, 64, 65, 67.25]);
@@ -91,9 +91,29 @@ test('migration: the old tuning becomes "Mon valiha" with its pitches and way, t
 
 test('migration: an old key with no pitches or bad JSON gives the standard valiha', () => {
   const st = memory({ [OLD_KEY]: '{"way":"tune"}' });
-  assert.deepEqual(loadInstruments(st), { current: 'valiha-16', list: [standardInstrument()], way: 'tune' });
+  assert.deepEqual(loadInstruments(st), { current: 'valiha-16', list: presets(), way: 'tune' });
   assert.equal(st.data[OLD_KEY], undefined);
-  assert.deepEqual(loadInstruments(memory({ [OLD_KEY]: '{bad' })).list, [standardInstrument()]);
+  assert.deepEqual(loadInstruments(memory({ [OLD_KEY]: '{bad' })).list, presets());
+});
+
+test('presets: "Valiha en Do" and "Valiha en Sol", 16 strings each, the Sol one with fa♯', () => {
+  assert.deepEqual(presets(), [
+    { id: 'valiha-16', name: 'Valiha en Do', strings: defaultStrings(16) },
+    { id: 'valiha-16-sol', name: 'Valiha en Sol', strings: defaultStrings(16, 'sol') },
+  ]);
+  assert.deepEqual(standardInstrument(), presets()[0]);
+  assert.deepEqual(presets()[1].strings.map((s) => s.pitch).filter((p) => p % 12 === 6), [66, 78]);
+  assert.ok(isPreset('valiha-16') && isPreset('valiha-16-sol') && !isPreset('i16'));
+});
+
+test('presets: old data gets the Sol valiha, the old default name of valiha-16 becomes "Valiha en Do"', () => {
+  const tuned = defaultStrings(16).map((s) => ({ ...s, pitch: s.pitch + 0.25 }));
+  const old = { id: 'valiha-16', name: 'Valiha 16 cordes', strings: tuned };
+  const s = loadInstruments(saved({ current: 'valiha-16', list: [old, inst(12)], way: 'follow' }));
+  assert.deepEqual(s.list, [{ ...old, name: 'Valiha en Do' }, inst(12), presets()[1]]); // Its strings stay.
+  assert.equal(s.current, 'valiha-16');
+  const named = loadInstruments(saved({ list: [{ ...old, name: 'Mon Do' }, presets()[1]] }));
+  assert.deepEqual(named.list.map((i) => i.name), ['Mon Do', 'Valiha en Sol']); // A name of the learner stays.
 });
 
 test('makeInstrument: standard strings, or a copy completed with the standard strings', () => {

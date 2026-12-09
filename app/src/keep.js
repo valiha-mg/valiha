@@ -11,8 +11,8 @@ const START = 2; // Beat of the first note.
 const LENGTH = 0.5; // Beats. Length of a note, shorter when the same string sounds again before its end.
 const BEFORE = 1, AFTER = 2; // s. Sound kept before the first note and after the last note.
 
-// The string of `reference` (valiha-16) for string i of the valiha of the learner: the same index with 16 strings,
-// else the nearest string by pitch.
+// The string of `reference` (valiha-16, or valiha-16-sol for a valiha in Sol) for string i of the valiha of the
+// learner: the same index with 16 strings, else the nearest string by pitch.
 export const refString = (tuning, reference, i) => (tuning.strings.length === reference.strings.length
   ? i : nearestString(reference, tuning.strings[i].pitch ?? tuning.strings[i].midi));
 
@@ -48,7 +48,7 @@ export function createKeep(rate, seconds = KEEP_S) {
       const old = ((written - ring.length) / RATE) * 1000;
       while (notes.length && notes[0].ms < old) notes.shift();
     },
-    // string: a string of valiha-16. index: the attack, a sample index of the stream at `rate`.
+    // string: a string of the reference tuning. index: the attack, a sample index of the stream at `rate`.
     note(string, index) { if (start !== null) notes.push({ string, ms: ((index - start) / rate) * 1000 }); },
     clear() { notes.length = 0; },
     // The sound around the notes: { samples: Int16Array, startBeat }.
@@ -72,7 +72,7 @@ export function trimWindow(firstMs, lastMs, written, size) {
 }
 
 // Notes of the draft from the strings heard [{ string, ms }]: the first note at beat START, then one beat per second,
-// rounded to one tick. A string heard twice at one beat (two strings of the valiha on one string of valiha-16) is
+// rounded to one tick. A string heard twice at one beat (two strings of the valiha on one string of the reference) is
 // one note.
 export function keepNotes(events) {
   const list = [...events].sort((a, b) => a.ms - b.ms), notes = [];
@@ -90,8 +90,9 @@ export function keepNotes(events) {
 // "Jeu libre du 9 déc. à 21 h 30", local time.
 export const keepTitle = (d) => `Jeu libre du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
 
-// The new draft. drafts: the drafts of the studio; the author comes from the most recent one.
-export function freeDraft(notes, drafts, date = new Date()) {
+// The new draft. drafts: the drafts of the studio; the author comes from the most recent one. tuning: the id of the
+// reference tuning of the strings of the notes (the one given to refString).
+export function freeDraft(notes, drafts, date = new Date(), tuning = 'valiha-16') {
   const last = [...drafts].sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
-  return { ...newDraft(date.getTime()), title: keepTitle(date), bpm: BPM, author: last?.author ?? '', source: 'Jeu libre', notes };
+  return { ...newDraft(date.getTime()), title: keepTitle(date), bpm: BPM, tuning, author: last?.author ?? '', source: 'Jeu libre', notes };
 }

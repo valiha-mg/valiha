@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { buildTuning } from '../app/src/tuning.js';
-import { parseLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENTS_KEY } from '../app/src/lesson.js';
+import { buildTuning, buildInstrument, defaultStrings } from '../app/src/tuning.js';
+import { parseLesson, fitNotes, loadLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENTS_KEY } from '../app/src/lesson.js';
 import { createScorer } from '../app/src/score.js';
 
 // app/vendor/package.json marks the UMD file as CommonJS.
@@ -142,4 +142,46 @@ test('comments of the learner: never throw, bad entries go', () => {
   assert.deepEqual(loadComments(storage), { a: [{ start: 1, end: 2, text: 'ok' }] });
   mem.set(COMMENTS_KEY, '{bad');
   assert.deepEqual(loadComments(storage), {});
+});
+
+/* ---------- A lesson in Sol (tuning valiha-16-sol) ---------- */
+const sol = buildTuning(JSON.parse(read('tunings/valiha-16-sol.json')));
+// sol 4, fa♯ 4, mi 4, fa♯ 5: one note per beat from beat 2, at 60 bpm.
+function solSong() {
+  const m = new Midi();
+  m.header.setTempo(60);
+  const t = m.addTrack();
+  [67, 66, 64, 78].forEach((midi, i) => t.addNote({ midi, ticks: (2 + i) * m.header.ppq, durationTicks: m.header.ppq / 2 }));
+  return m.toArray();
+}
+const solMeta = { id: 'sol', title: 'En Sol', instruction: 'x', tuning: 'valiha-16-sol', bpm: 60 };
+
+test('a lesson in Sol reads with valiha-16-sol: fa♯ on the fa strings, the tuning id in the lesson', () => {
+  const l = parseLesson(solMeta, solSong(), sol, Midi);
+  assert.equal(l.tuning, 'valiha-16-sol');
+  assert.deepEqual(l.unplayable, []);
+  assert.deepEqual(l.notes.map((n) => [n.midi, n.string, n.hand]), [[67, 5, 'right'], [66, 4, 'left'], [64, 3, 'right'], [78, 11, 'right']]);
+  assert.deepEqual(parseLesson(solMeta, solSong(), tuning, Midi).unplayable, [66, 78]); // valiha-16 has no fa♯.
+  assert.equal(load('01-cordes').tuning, 'valiha-16');
+});
+
+test('a lesson in Sol on a valiha in Do keeps its strings (the hint says to tune the fa strings)', () => {
+  const l = parseLesson(solMeta, solSong(), sol, Midi);
+  for (const strings of [defaultStrings(16), defaultStrings(16, 'sol')]) {
+    const r = fitNotes(l.notes, buildInstrument({ id: 'x', name: 'x', strings }));
+    assert.deepEqual([r.moved, r.removed], [0, 0]);
+    assert.deepEqual(r.notes.map((n) => n.string), [5, 4, 3, 11]);
+  }
+});
+
+test('loadLesson: a function gives the reference tuning from the field tuning', async (t) => {
+  const files = { 'b/lessons/sol/lesson.json': JSON.stringify(solMeta), 'b/lessons/sol/song.mid': solSong() };
+  t.mock.method(globalThis, 'fetch', async (url) => new Response(files[url], { status: files[url] ? 200 : 404 }));
+  globalThis.Midi = Midi; // The browser global of app/vendor/Midi.js.
+  t.after(() => { delete globalThis.Midi; });
+  const asked = [];
+  const l = await loadLesson('b', 'sol', (id) => { asked.push(id); return sol; });
+  assert.deepEqual(asked, ['valiha-16-sol']);
+  assert.equal(l.notes.length, 4);
+  await assert.rejects(loadLesson('b', 'none', sol));
 });

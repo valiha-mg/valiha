@@ -15,8 +15,13 @@ test('key and defaults', () => {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-    membraneGain: 1, arrival: 'fall', focus: false,
+    membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard',
   });
+});
+
+test('sound: one of the ids of SOUNDS, else the default', () => {
+  for (const sound of ['standard', 'metal', 'bambou', 'doux']) assert.equal(loadSettings(saved({ sound })).sound, sound);
+  for (const sound of ['Standard', 'piano', 3, null]) assert.equal(loadSettings(saved({ sound })).sound, 'standard');
 });
 
 test('no saved object, bad JSON or blocked storage give the defaults', () => {

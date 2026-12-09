@@ -64,7 +64,7 @@ try {
 <div class="app">
   <header class="top">
     <h1 class="who">Valiha</h1>
-    <button class="inst" id="instbtn" type="button" popovertarget="instmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Valiha : Valiha 16 cordes, 16 cordes. Changer de valiha ou accorder" title="Changer de valiha ou accorder"><span id="instname">Valiha 16 cordes</span><svg class="i"><use href="#i-down"/></svg></button>
+    <button class="inst" id="instbtn" type="button" popovertarget="instmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Valiha : Valiha en Do, 16 cordes. Changer de valiha ou accorder" title="Changer de valiha ou accorder"><span id="instname">Valiha en Do</span><svg class="i"><use href="#i-down"/></svg></button>
     <div class="previewbar" id="previewbar" hidden><span class="tag">Aperçu du studio</span><a class="btn" href="studio.html">Retour au studio</a></div>
     <p class="acc">Précision <b id="acc">-</b></p>
     <span class="offline" id="offline" hidden>Hors ligne</span>
@@ -190,7 +190,9 @@ try {
         </div>
         <!-- The comment at the playhead: from the lesson ("Commentaire") or from the learner ("Mon commentaire"). A typed
              note under the instruction, over the top of the lanes: it never moves the lanes or the next string. -->
-        <div class="remarkat"><div class="remark" id="remark" role="note" hidden><p class="k" id="remarkk"></p><p class="t" id="remarktxt"></p></div></div>
+        <!-- The key of the lesson is not the key of the valiha of the learner (app.js, showKeyHint): one line and a button,
+             first in the same place. The comment then goes under it. -->
+        <div class="remarkat"><div class="keyhint" id="keyhint" role="note" hidden><p id="keyhinttxt"></p><button class="btn" id="keyhintbtn" type="button"></button></div><div class="remark" id="remark" role="note" hidden><p class="k" id="remarkk"></p><p class="t" id="remarktxt"></p></div></div>
         <section class="lanes" aria-label="Cordes déroulées, les notes tombent vers les chevalets">
           <canvas id="lanes"></canvas>
           <div class="judge" id="judge"></div>
@@ -262,8 +264,8 @@ try {
               <button class="btn" type="button" data-act="all" data-d="-1" aria-label="Tout décaler de −1/2 ton">−1/2 ton</button>
               <button class="btn" type="button" data-act="all" data-d="1" aria-label="Tout décaler de +1/2 ton">+1/2 ton</button></div>
             <div class="tun-end">
-              <button class="btn" type="button" data-act="reset">Rétablir l'accordage standard</button>
-              <button class="btn" type="button" data-act="undo" hidden>Annuler</button>
+              <!-- "Annuler" takes the place of the reset button for 6 s: one cell, the width of the larger one. -->
+              <span class="tun-swap"><button class="btn" type="button" data-act="reset">Rétablir l'accordage standard</button><button class="btn" type="button" data-act="undo" hidden>Annuler</button></span>
               <button class="btn" id="tun-rec" type="button" data-act="record" hidden>Enregistrer 20 s (WAV)</button>
               <button class="btn" id="tun-try" type="button" data-act="try" hidden><svg class="i"><use href="#i-mic"/></svg>Essayer au micro</button>
               <button class="btn primary" type="button" data-act="done">Terminer</button>
