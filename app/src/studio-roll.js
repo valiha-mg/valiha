@@ -1,14 +1,25 @@
-// Studio piano roll on one canvas: one row per string in pitch order (high at the top), time in beats.
+// Studio piano roll on one canvas: the valiha laid flat. One string per row in pitch order (high at the top), time in
+// beats. Each string rests on its bridge in the header column; the notes sit on their string as capsules.
 // The roll edits the draft only through commands (o.run), so that each gesture is one undo step.
 import {
   MIN_LENGTH, TOOLS, pitchOrder, snap, clean, songEnd, nextId, notesRange, addNotes, removeNotes, moveNotes, resizeNotes,
   setSections, copyNotes, paste, duplicate, quantize, strum,
 } from './studio-model.js';
+import { rgb, rgba, hash, soft } from './radial.js';
 
-const HEAD = 88, RULER = 28, BAND = 20, TOP = RULER + BAND;
+const HEAD = 88, RULER = 24, BAND = 28, TOP = RULER + BAND, BRIDGE = HEAD - 14; // BRIDGE: x of the bridge marks.
 const EDGE = 6, DRAG = 4, DOUBLE = 400, PIN = 12; // px, px, ms, px (comment pin, right of its start)
 const ZOOM = { min: 16, max: 256, step: 1.25, start: 64 };
-const coarse = matchMedia('(pointer: coarse)').matches;
+// Play effects (playback only, none with reduced motion). A note start that the playhead crosses in the view plucks
+// its string: the string vibrates (VIBRATE ms) and the note gets a short electric flash (FLASH ms).
+const FLASH = 350, VIBRATE = 600; // ms
+const MAX_FX = 8; // Live flashes at most: on a dense passage the oldest flash stops. Keeps the roll discreet and fast.
+const WAVE = 90, HZ = 8, STEP = 4; // Half wavelength of the vibration (px), its frequency (Hz), px between its points.
+const CATCH = 1 / 16; // Beats before the playhead that a jump (play, loop, seek) still counts as crossed.
+const PLAYED = 0.3; // Mix with white of the part of a note before the playhead, during playback.
+// Guarded: the tests import this module in Node, where there is no matchMedia.
+const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
+const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 export const HINTS = {
   idle: coarse
     ? 'Touchez deux fois pour ajouter une note. Glissez pour sélectionner. Deux doigts pour défiler et zoomer.'
@@ -27,6 +38,13 @@ export const HINTS = {
 
 let clipboard = []; // Shared by all drafts of the page.
 
+// Time factor of a plucked string: a damped standing wave, 1 at the pluck, 0 from VIBRATE ms. age: ms since the pluck.
+// The roll multiplies it by the amplitude and by sin(k x) along the string, so that both ends of the string stay still.
+export function vibration(age) {
+  if (!(age >= 0 && age < VIBRATE)) return 0;
+  return (1 - age / VIBRATE) ** 2 * Math.cos((2 * Math.PI * HZ * age) / 1000);
+}
+
 /* o: {
   tuning, C (colour tokens), draft(), run(cmd) -> bool, grid() (step in beats), snap() -> bool,
   tool() -> 'select' | 'pencil' | 'strum', strumBeats() (strum spread in beats), setView(patch),
@@ -43,7 +61,10 @@ export function createRoll(canvas, o) {
   let W = 0, H = 0, rowH = 24, ppb = ZOOM.start, scroll = 0;
   let sel = new Set(), drag = null, dirty = true, hint = '', cursorRow = Math.floor(N / 2), lastLength = 0;
   let lastClick = { t: 0, x: 0, y: 0 }, lastHead = -1, hoverPin = -1, pinClick = -1;
-  const flash = S.map(() => -1e4);
+  const flash = S.map(() => -1e4); // Frame time of the last light(i) of each string: glow on its bridge.
+  const plucked = S.map(() => -1e4); // Frame time of the last pluck of each string by the playhead: vibration.
+  const fx = Array.from({ length: MAX_FX }, () => ({ n: null, t: -1e4 })); // Ring of live flashes, no allocation.
+  let fxNext = 0, fxEnd = 0, wasPlaying = false;
   const pointers = new Map();
 
   new ResizeObserver(() => {
@@ -428,110 +449,203 @@ export function createRoll(canvas, o) {
   canvas.addEventListener('blur', () => { dirty = true; });
 
   /* ---------- Drawing ---------- */
+  const mid = (row) => Math.round(yOf(row) + rowH / 2) + 0.5; // y of the string of a row, on a pixel centre.
+  const capsule = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+
+  // A string from the bridge to the right edge. a: amplitude of the vibration (px), k: wave number (rad per px).
+  function stringLine(y, a, k) {
+    ctx.beginPath(); ctx.moveTo(HEAD, y);
+    if (a) for (let x = STEP; x < W - HEAD; x += STEP) ctx.lineTo(HEAD + x, y + a * Math.sin(k * x));
+    ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // A broken line of lightning from (x1, y1) to (x2, y2): a random walk held at both ends, as in radial.js.
+  function jag(x1, y1, x2, y2, amp, segs, seed) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    let w = 0;
+    for (let j = 1; j < segs; j++) {
+      const v = j / segs;
+      w = 0.5 * w + (hash(seed + j) - 0.5) * 2 * amp * Math.sin(Math.PI * v);
+      ctx.lineTo(x1 + dx * v + nx * w, y1 + dy * v + ny * w);
+    }
+    ctx.lineTo(x2, y2); ctx.stroke();
+  }
+
+  // Electric flash of a plucked note, as a hit of the radial notes: warm light and a shock wave on its head, arcs with
+  // a white core along the note, short bolts out of the head. q: 0 to 1 over FLASH ms. h: height of a note.
+  function electric(n, q, h, flick) {
+    const x = xOf(n.beat) + h * 0.35, y = mid(rank[n.string]), col = o.C[S[n.string].hand], e = 1 - q, core = rgba(col, 1, 0.9);
+    const R = h * (1.2 + 2 * q);
+    ctx.globalAlpha = 0.7 * e; ctx.drawImage(soft(o.C.glow), x - R, y - R, 2 * R, 2 * R);
+    ctx.globalAlpha = e; ctx.strokeStyle = col; ctx.lineWidth = 2 * e;
+    ctx.beginPath(); ctx.arc(x, y, h * (0.5 + 1.6 * q), 0, 2 * Math.PI); ctx.stroke();
+    const end = Math.min(xOf(n.beat + n.length), x + 120), segs = Math.max(3, Math.round((end - x) / 10));
+    if (end > x + 8) {
+      for (let i = 0; i < 2; i++) {
+        const seed = n.id * 31 + i * 17 + flick;
+        ctx.strokeStyle = col; ctx.lineWidth = 2.2; jag(x, y, end, y, h * 0.45, segs, seed);
+        ctx.strokeStyle = core; ctx.lineWidth = 0.8; jag(x, y, end, y, h * 0.45, segs, seed);
+      }
+    }
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      const g = n.id * 13 + i, dir = Math.PI + (hash(g) - 0.5) * Math.PI * 1.6, d = h * (0.5 + 1.4 * (1 - e * e)), l = 7 * e;
+      const cx = Math.cos(dir), cy = Math.sin(dir), r0 = Math.max(h * 0.4, d - l);
+      ctx.strokeStyle = i % 2 ? core : col;
+      jag(x + cx * r0, y + cy * r0, x + cx * d, y + cy * d, 1.5, 3, g + flick);
+    }
+  }
+
+  function pluckedBy(n, now) {
+    plucked[n.string] = now;
+    const f = fx[fxNext];
+    f.n = n; f.t = now;
+    fxNext = (fxNext + 1) % MAX_FX;
+    fxEnd = now + VIBRATE;
+  }
+
   function draw(now) {
     if (!W) return;
     const playing = o.playing(), lit = flash.some((t) => now - t < 450), head = o.playhead();
-    if (!dirty && !playing && !lit && head === lastHead) return;
+    if (!dirty && !playing && !lit && now >= fxEnd && head === lastHead) return;
+    const prev = wasPlaying && head >= lastHead ? lastHead : -1;
     dirty = false;
     lastHead = head;
-    const C = o.C, d = drag?.preview ?? o.preview() ?? o.draft(), g = o.grid(), bar = d.beatsPerBar;
+    wasPlaying = playing;
+    const C = o.C, d = drag?.preview ?? o.preview() ?? o.draft(), g = o.grid(), bar = d.beatsPerBar, motion = !still?.matches;
     if (playing) { const x = xOf(head); if (x > W - 24 || x < HEAD) setScroll(head - 0.5); }
+    if (playing && motion) {
+      // Beats crossed since the last frame. A jump back or the start of playback counts the last CATCH beats, inside
+      // the loop range: the notes that the studio plays.
+      const from = prev >= 0 ? prev : Math.max(head - CATCH, o.loopRange()?.start ?? 0);
+      for (const n of d.notes) {
+        if (n.beat < from || n.beat >= head) continue;
+        const x = xOf(n.beat);
+        if (x >= HEAD && x <= W) pluckedBy(n, now);
+      }
+    }
     const warn = o.warnIds(), focus = document.activeElement === canvas;
     const b0 = Math.max(0, Math.floor(scroll)), b1 = beatAt(W);
+    const h = Math.max(10, Math.min(18, rowH * 0.5)), rad = h / 2; // Height of a note capsule.
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '600 12px "Source Serif 4", serif'; ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.beginPath(); ctx.rect(HEAD, 0, W - HEAD, H); ctx.clip();
 
-    // Rows: hand colour at 7 %, the keyboard row a little stronger when the roll has the focus.
-    for (let r = 0; r < N; r++) {
-      const s = S[order[r]], y = yOf(r);
-      ctx.fillStyle = s.hand === 'left' ? C.left : C.right;
-      ctx.globalAlpha = focus && r === cursorRow ? 0.16 : 0.07;
-      ctx.fillRect(0, y, W, rowH);
-    }
-    ctx.globalAlpha = 1;
-
+    // The keyboard row, when the roll has the focus: a light band in hand colour.
+    if (focus) { ctx.fillStyle = C[S[order[cursorRow]].hand]; ctx.globalAlpha = 0.08; ctx.fillRect(HEAD, yOf(cursorRow), W - HEAD, rowH); }
     // Loop range.
     const loop = o.loopRange();
-    if (loop) { ctx.fillStyle = C.bamboo; ctx.globalAlpha = 0.08; ctx.fillRect(xOf(loop.start), TOP, (loop.end - loop.start) * ppb, H - TOP); ctx.globalAlpha = 1; }
+    if (loop) { ctx.fillStyle = C.bamboo; ctx.globalAlpha = 0.07; ctx.fillRect(xOf(loop.start), TOP, (loop.end - loop.start) * ppb, H - TOP); }
     // The range of the hovered comment pin, else of the comment in the editor: light over the rows (and a line at the
     // bottom of the band, drawn with the pins).
     const hc = d.comments[hoverPin], shown = hc ? { start: hc.startBeat, end: hc.endBeat } : o.commentRange();
-    if (shown) { ctx.fillStyle = C.fg; ctx.globalAlpha = 0.06; ctx.fillRect(xOf(shown.start), TOP, (shown.end - shown.start) * ppb, H - TOP); ctx.globalAlpha = 1; }
+    if (shown) { ctx.fillStyle = C.fg; ctx.globalAlpha = 0.05; ctx.fillRect(xOf(shown.start), TOP, (shown.end - shown.start) * ppb, H - TOP); }
 
-    // Grid: grid steps (12 px apart at least), beats, bars.
-    ctx.save();
-    ctx.beginPath(); ctx.rect(HEAD, 0, W - HEAD, H); ctx.clip();
+    // Grid, vertical lines only (the strings are the rows): grid steps dotted (12 px apart at least), beats, bars.
+    ctx.lineWidth = 1;
     if (g < 1 && g * ppb >= 12) {
-      ctx.fillStyle = C.line; ctx.globalAlpha = 0.4;
-      for (let k = Math.ceil(scroll / g); k * g <= b1; k++) if (!Number.isInteger(clean(k * g))) ctx.fillRect(Math.round(xOf(k * g)), TOP, 1, H - TOP);
-      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      for (let k = Math.ceil(scroll / g); k * g <= b1; k++) {
+        if (!Number.isInteger(clean(k * g))) { const x = Math.round(xOf(k * g)) + 0.5; ctx.moveTo(x, TOP); ctx.lineTo(x, H); }
+      }
+      ctx.strokeStyle = C.line; ctx.globalAlpha = 0.8; ctx.setLineDash([1.5, 4]); ctx.stroke(); ctx.setLineDash([]);
     }
     for (let b = b0; b <= b1; b++) {
-      ctx.fillStyle = b % bar ? C.line : C.muted;
+      ctx.fillStyle = b % bar ? C.line : C.muted; ctx.globalAlpha = b % bar ? 0.8 : 0.45;
       ctx.fillRect(Math.round(xOf(b)), TOP, 1, H - TOP);
     }
+    ctx.globalAlpha = 1;
 
-    // Step entry cursor: one box at the playhead on every row, one entry length wide.
+    // Step entry cursor: one column at the playhead, one entry length wide, across the strings.
     const cur = o.cursor();
     if (cur) {
       const x = xOf(cur.beat), w = Math.max(3, cur.length * ppb - 1);
-      ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-      for (let r = 0; r < N; r++) {
-        const y = yOf(r) + 2;
-        ctx.fillStyle = C.bamboo; ctx.globalAlpha = 0.12; ctx.fillRect(x + 0.5, y, w, rowH - 4);
-        ctx.globalAlpha = 0.7; ctx.strokeRect(x + 0.5, y, w, rowH - 4);
-      }
+      ctx.fillStyle = C.bamboo; ctx.globalAlpha = 0.08; ctx.fillRect(x, TOP, w, H - TOP);
+      ctx.strokeStyle = C.bamboo; ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x + 0.75, TOP + 0.75, w - 1.5, H - TOP - 1.5);
       ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
 
-    // Notes.
-    ctx.textAlign = 'center';
+    // Strings: a thin bamboo line over a fine shade line (light by day, dark by night). Low strings are thicker.
+    // A string plucked by the playhead vibrates as a damped standing wave between the bridge and the right edge.
+    const amp = Math.min(2.5, rowH * 0.07), k = (Math.PI * Math.max(1, Math.round((W - HEAD) / WAVE))) / (W - HEAD);
+    for (let r = 0; r < N; r++) {
+      const y = mid(r), lw = Math.max(1, 1.8 - 0.05 * r), a = motion ? amp * vibration(now - plucked[order[r]]) : 0;
+      ctx.strokeStyle = C['on-accent']; ctx.globalAlpha = 0.85; ctx.lineWidth = 1; stringLine(y + lw / 2 + 0.6, a, k);
+      ctx.strokeStyle = C.bamboo; ctx.globalAlpha = 0.75; ctx.lineWidth = lw; stringLine(y, a, k);
+    }
+    ctx.globalAlpha = 1;
+
+    // Notes: capsules on their string in hand colour, the name inside when the note is 24 px wide or more. During
+    // playback, the part of each note before the playhead is lighter (played).
+    const lite = playing ? { left: rgba(C.left, 1, PLAYED), right: rgba(C.right, 1, PLAYED) } : null;
+    ctx.font = `600 ${h > 14 ? 12 : 10.5}px "Source Serif 4", serif`; ctx.textAlign = 'left';
     for (const n of d.notes) {
       const x0 = xOf(n.beat), x1 = xOf(n.beat + n.length);
       if (x1 < HEAD || x0 > W) continue;
-      const s = S[n.string], y = yOf(rank[n.string]) + 2, w = Math.max(3, x1 - x0 - 1), h = rowH - 4;
-      ctx.fillStyle = s.hand === 'left' ? C.left : C.right;
-      ctx.beginPath(); ctx.roundRect(x0 + 0.5, y, w, h, 4); ctx.fill();
-      if (w >= 28 && h >= 12) { ctx.fillStyle = C['on-accent']; ctx.fillText(s.name, x0 + w / 2, y + h / 2 + 1); }
-      if (sel.has(n.id)) { ctx.strokeStyle = C.fg; ctx.lineWidth = 2; ctx.setLineDash([]); ctx.beginPath(); ctx.roundRect(x0 - 0.5, y - 1, w + 2, h + 2, 5); ctx.stroke(); }
-      else if (warn.has(n.id)) { ctx.strokeStyle = C.bamboo; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.roundRect(x0 - 0.5, y - 1, w + 2, h + 2, 5); ctx.stroke(); ctx.setLineDash([]); }
+      const s = S[n.string], y = mid(rank[n.string]) - rad, w = Math.max(6, x1 - x0 - 1.5), r = Math.min(rad, w / 2);
+      ctx.fillStyle = C[s.hand]; capsule(x0, y, w, h, r); ctx.fill();
+      if (lite && head > n.beat) {
+        const pw = Math.min(w, (head - n.beat) * ppb);
+        ctx.fillStyle = lite[s.hand]; capsule(x0, y, pw, h, Math.min(r, pw / 2)); ctx.fill();
+      }
+      if (w >= 24) { ctx.fillStyle = C['on-accent']; ctx.fillText(s.name, x0 + Math.max(6, h * 0.42), y + rad + 0.5); }
+      if (sel.has(n.id)) { ctx.strokeStyle = C.fg; ctx.lineWidth = 2; capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); }
+      else if (warn.has(n.id)) { ctx.strokeStyle = C.bamboo; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); ctx.setLineDash([]); }
     }
     // The notes before "Nettoyer", as dashed outlines.
     const ghost = o.ghost();
     if (ghost) {
       ctx.strokeStyle = C.fg; ctx.lineWidth = 1; ctx.globalAlpha = 0.5; ctx.setLineDash([3, 3]);
       for (const n of ghost) {
-        const x0 = xOf(n.beat), w = Math.max(3, n.length * ppb - 1);
-        ctx.beginPath(); ctx.roundRect(x0 + 0.5, yOf(rank[n.string]) + 2, w, rowH - 4, 4); ctx.stroke();
+        const x0 = xOf(n.beat), w = Math.max(6, n.length * ppb - 1.5);
+        capsule(x0, mid(rank[n.string]) - rad, w, h, Math.min(rad, w / 2)); ctx.stroke();
       }
       ctx.globalAlpha = 1; ctx.setLineDash([]);
+    }
+    // Flashes of the notes plucked by the playhead, over the strings only. Dark theme: they add their light.
+    if (now < fxEnd) {
+      const flick = Math.floor(now / 62.5) * 101; // The arcs change 16 times per second: they crackle.
+      ctx.save();
+      ctx.beginPath(); ctx.rect(HEAD, TOP, W - HEAD, H - TOP); ctx.clip();
+      ctx.globalCompositeOperation = rgb(C.fg).reduce((m, v) => m + v, 0) / 3 > 128 ? 'lighter' : 'source-over';
+      ctx.lineCap = ctx.lineJoin = 'round';
+      for (const f of fx) { const q = (now - f.t) / FLASH; if (f.n && q >= 0 && q < 1) electric(f.n, q, h, flick); }
+      ctx.restore();
     }
     if (drag?.rect) {
       ctx.fillStyle = C.fg; ctx.globalAlpha = 0.06; ctx.fillRect(...drag.rect);
       ctx.globalAlpha = 0.6; ctx.strokeStyle = C.fg; ctx.lineWidth = 1; ctx.strokeRect(...drag.rect); ctx.globalAlpha = 1;
     }
 
-    // Ruler and section band.
-    ctx.fillStyle = C.surface; ctx.fillRect(HEAD, 0, W - HEAD, RULER);
-    ctx.fillStyle = C['surface-2']; ctx.fillRect(HEAD, RULER, W - HEAD, BAND);
-    ctx.textAlign = 'left'; ctx.font = '400 11px "Courier Prime", monospace'; ctx.fillStyle = C.muted;
+    // Ruler: bar numbers, bar ticks and beat ticks.
+    ctx.fillStyle = C['surface-2']; ctx.fillRect(HEAD, 0, W - HEAD, RULER);
+    ctx.textAlign = 'left'; ctx.font = '700 11px "Courier Prime", monospace'; ctx.fillStyle = C.muted;
     const every = Math.max(1, Math.ceil(40 / (bar * ppb))); // Bar numbers 40 px apart at least.
     for (let b = b0 - (b0 % bar); b <= b1; b += bar) {
-      if (b >= 0 && (b / bar) % every === 0) ctx.fillText(String(b / bar + 1), xOf(b) + 4, 10);
+      if (b >= 0 && (b / bar) % every === 0) ctx.fillText(String(b / bar + 1), xOf(b) + 5, RULER / 2);
     }
     for (let b = b0; b <= b1; b++) {
       ctx.fillStyle = b % bar ? C.line : C.muted;
-      ctx.fillRect(Math.round(xOf(b)), b % bar ? RULER - 6 : 0, 1, b % bar ? 6 : RULER);
+      ctx.fillRect(Math.round(xOf(b)), b % bar ? RULER - 6 : 4, 1, b % bar ? 6 : RULER - 4);
     }
+    ctx.fillStyle = C.line; ctx.fillRect(HEAD, RULER - 1, W - HEAD, 1);
+    // Section band: a thin bracket from the start to the end of each passage, and its name on a light tag.
     ctx.font = '600 11px "Source Serif 4", serif';
+    const tagH = BAND - 13, yb = TOP - 7;
     d.sections.forEach((s, k) => {
-      const x0 = xOf(s.startBeat), x1 = xOf(s.endBeat);
+      const x0 = xOf(s.startBeat), x1 = xOf(s.endBeat), on = k === o.section();
       if (x1 < HEAD || x0 > W) return;
-      ctx.fillStyle = C.bamboo; ctx.globalAlpha = k === o.section() ? 0.45 : 0.2;
-      ctx.beginPath(); ctx.roundRect(x0 + 1, RULER + 2, Math.max(2, x1 - x0 - 2), BAND - 4, 4); ctx.fill();
+      ctx.strokeStyle = C.bamboo; ctx.globalAlpha = on ? 1 : 0.5; ctx.lineWidth = on ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(x0 + 1.5, RULER + 4); ctx.lineTo(x0 + 1.5, yb); ctx.lineTo(Math.max(x0 + 1.5, x1 - 2), yb); ctx.stroke();
+      const name = s.name || `Passage ${k + 1}`, tw = Math.min(ctx.measureText(name).width + 12, x1 - x0 - 8);
+      if (tw < 14) { ctx.globalAlpha = 1; return; }
+      ctx.fillStyle = C.bamboo; ctx.globalAlpha = on ? 0.3 : 0.14; capsule(x0 + 5, RULER + 3, tw, tagH, 3); ctx.fill();
       ctx.globalAlpha = 1; ctx.fillStyle = C.fg;
-      ctx.save(); ctx.beginPath(); ctx.rect(x0 + 1, RULER, Math.max(0, x1 - x0 - 6), BAND); ctx.clip();
-      ctx.fillText(s.name || `Passage ${k + 1}`, x0 + 6, RULER + BAND / 2 + 1); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(x0 + 5, RULER, tw - 6, BAND); ctx.clip();
+      ctx.fillText(name, x0 + 11, RULER + 3 + tagH / 2 + 0.5); ctx.restore();
     });
     // Comment pins: a small speech box right of the start of each comment. Hovered or open: full ink.
     const open = o.commentRange();
@@ -546,26 +660,33 @@ export function createRoll(canvas, o) {
       ctx.globalAlpha = 1;
     });
 
-    // Playhead.
+    // Playhead: a thin line with a small triangle in the ruler.
     const px = xOf(head);
-    ctx.fillStyle = C.fg; ctx.fillRect(Math.round(px) - 1, RULER, 2, H - RULER);
-    ctx.beginPath(); ctx.moveTo(px - 6, RULER - 9); ctx.lineTo(px + 6, RULER - 9); ctx.lineTo(px, RULER); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = C.fg; ctx.fillRect(Math.round(px) - 0.75, RULER - 8, 1.5, H - RULER + 8);
+    ctx.beginPath(); ctx.moveTo(px - 6, RULER - 9); ctx.lineTo(px + 6, RULER - 9); ctx.lineTo(px, RULER - 1); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    // Header column: note name with octave, string number, hand colour.
-    ctx.fillStyle = C.surface; ctx.fillRect(0, 0, HEAD, H);
+    // Bridge column: each string ends on its bridge mark, with its note name and octave (hand colour) and its number.
+    // light(i) gives a short warm glow on the bridge.
+    ctx.fillStyle = C['surface-2']; ctx.fillRect(0, 0, HEAD, H);
     ctx.fillStyle = C.line; ctx.fillRect(HEAD - 1, 0, 1, H);
     ctx.fillRect(0, TOP - 1, W, 1);
     for (let r = 0; r < N; r++) {
-      const i = order[r], s = S[i], y = yOf(r), c = s.hand === 'left' ? C.left : C.right, f = Math.max(0, 1 - (now - flash[i]) / 450);
-      ctx.fillStyle = c; ctx.globalAlpha = (focus && r === cursorRow ? 0.16 : 0.07) + 0.4 * f; ctx.fillRect(0, y, HEAD - 1, rowH);
-      ctx.globalAlpha = 1; ctx.textAlign = 'left';
-      ctx.font = `700 ${Math.min(13, rowH * 0.55)}px "Source Serif 4", serif`; ctx.fillStyle = c;
-      ctx.fillText(s.name, 8, y + rowH / 2 + 1);
+      const i = order[r], s = S[i], y = mid(r), c = C[s.hand], f = Math.max(0, 1 - (now - flash[i]) / 450);
+      if (focus && r === cursorRow) { ctx.fillStyle = c; ctx.globalAlpha = 0.12; ctx.fillRect(0, yOf(r), HEAD - 1, rowH); }
+      if (f > 0) { ctx.globalAlpha = f; ctx.drawImage(soft(C.glow), BRIDGE - 14, y - 14, 28, 28); }
+      ctx.globalAlpha = 1; ctx.fillStyle = C.bamboo;
+      ctx.beginPath(); ctx.moveTo(BRIDGE - 6, y + 7); ctx.lineTo(BRIDGE + 6, y + 7); ctx.lineTo(BRIDGE + 3, y); ctx.lineTo(BRIDGE - 3, y); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = C.bamboo; ctx.globalAlpha = 0.75; ctx.lineWidth = Math.max(1, 1.8 - 0.05 * r);
+      ctx.beginPath(); ctx.moveTo(BRIDGE - 3, y); ctx.lineTo(HEAD, y); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.fillStyle = c;
+      ctx.font = `700 ${Math.min(15, rowH * 0.55)}px "Source Serif 4", serif`;
+      ctx.fillText(s.name, 8, y + 1);
       const w = ctx.measureText(s.name).width;
       ctx.font = `600 ${Math.min(10, rowH * 0.42)}px "Source Serif 4", serif`;
-      ctx.fillText(s.octave, 9 + w, y + rowH / 2 + 4);
-      ctx.textAlign = 'right'; ctx.fillStyle = C.muted; ctx.fillText(`corde ${i + 1}`, HEAD - 8, y + rowH / 2 + 1);
+      ctx.fillText(s.octave, 9 + w, y + 5);
+      ctx.textAlign = 'right'; ctx.fillStyle = C.muted; ctx.font = '400 11px "Courier Prime", monospace';
+      ctx.fillText(String(i + 1), BRIDGE - 10, y + 1);
     }
   }
 
@@ -594,6 +715,14 @@ export function createRoll(canvas, o) {
       o.view?.();
     },
     reveal,
+    // Beats in view, for the frame of the overview strip.
+    get span() { return { start: scroll, end: scroll + (W - HEAD) / ppb }; },
+    scrollTo(beat) { setScroll(beat); },
+    // Beat and string under a client point, or null on the ruler, the band and the bridges.
+    at(clientX, clientY) {
+      const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+      return x < HEAD || y < TOP ? null : { beat: beatAt(x), string: order[rowAt(y)] };
+    },
     // Client point under the pin of a comment that starts at `beat`: where its editor opens.
     pinPoint(beat) {
       const r = canvas.getBoundingClientRect();

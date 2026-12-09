@@ -57,15 +57,16 @@ function fit(canvas, svg) {
 const clear = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? `${c}00` : 'transparent');
 const clamp = (x) => Math.min(1, Math.max(0, x));
 // Channels of a #rrggbb colour (grey if the colour has another format).
-const rgb = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).match(/../g).map((h) => parseInt(h, 16)) : [128, 128, 128]);
+export const rgb = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).match(/../g).map((h) => parseInt(h, 16)) : [128, 128, 128]);
 // A colour at alpha a, mixed with white by m (0: the colour, 1: white): the hot core of the plasma.
-const rgba = (c, a = 1, m = 0) => `rgba(${rgb(c).map((v) => Math.round(v + (255 - v) * m)).join(', ')}, ${a})`;
+export const rgba = (c, a = 1, m = 0) => `rgba(${rgb(c).map((v) => Math.round(v + (255 - v) * m)).join(', ')}, ${a})`;
 // Stable value from 0 to 1 for a seed: the same note gets the same variation on each frame.
-const hash = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+export const hash = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // Soft sprite of a colour: a 64 x 64 px disc that fades to alpha 0 at its edge. Made on first use, one per colour.
+// rgb, rgba, hash and soft are also used by the studio roll (studio-roll.js).
 const sprites = new Map();
-function soft(colour) {
+export function soft(colour) {
   let s = sprites.get(colour);
   if (s) return s;
   s = document.createElement('canvas');
