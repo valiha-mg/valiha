@@ -6,10 +6,10 @@
 // 1. Depth (always): a note is a sharp orb of plasma with a hot core and no outline. It moves with a perspective
 //    (depth), so its speed, size and alpha change along the lane: far to near in 'in', near to far in 'out'.
 //    A waited note breathes.
-// 2. Plasma trail (effects only): a sharp tapered band with a hot core and a glow. The trail gets longer and
-//    brighter as the note gets near its time.
+// 2. Electric trail (effects only): a soft glow, a bright thread and thin arcs of lightning that crackle around
+//    the thread. The trail gets longer and brighter as the note gets near its time.
 // 3. Approach circle (always): a circle closes on the string point and touches it when it is time to play. A hit
-//    gives a flash and embers, a miss breaks the circle and gives smoke (effects only).
+//    gives a flash, a shock wave and small electric bolts, a miss breaks the circle and gives smoke (effects only).
 import { FALL } from './lanes.js';
 import { noteToken } from './membrane.js';
 
@@ -113,6 +113,28 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
       // r0: edge of the string point on the side of the lane, r1: far end of the lane, side: from r0 to r1.
       const r0 = out ? DOT + DOT_R : DOT - DOT_R, r1 = out ? OUT : IN, side = out ? 1 : -1;
       const fx = !reduce && opts.effects !== false;
+      const flick = Math.floor(now * 16) * 101; // The electric arcs change 16 times per second: they crackle.
+      const dark = blend === 'lighter';
+      const hotOf = (col) => (dark ? rgba(col, 1, 0.7) : col); // Colour of an arc: light in the dark theme.
+      // A smooth line through the points [x, y] (px): curves through the middle of each segment.
+      const smooth = (pts) => {
+        ctx.beginPath(); ctx.moveTo(...pts[0]);
+        for (let i = 1; i < pts.length - 1; i++) {
+          ctx.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+        }
+        ctx.lineTo(...pts.at(-1)); ctx.stroke();
+      };
+      // A small electric bolt from (x, y) px in direction dir (radians), from ra to rb units, in segs segments.
+      const bolt = (x, y, dir, ra, rb, segs, seed, colour) => {
+        const sx = Math.sin(dir), sy = -Math.cos(dir), pts = [];
+        for (let j = 0; j <= segs; j++) {
+          const r = ra + ((rb - ra) * j) / segs, w = j && j < segs ? (hash(seed + j) - 0.5) * 8 : 0;
+          pts.push([x + (r * sx - w * sy) * u, y + (r * sy + w * sx) * u]);
+        }
+        ctx.strokeStyle = colour; ctx.shadowColor = colour; ctx.shadowBlur = 6 * u;
+        smooth(pts);
+        ctx.shadowBlur = 0;
+      };
       const A = Math.min(FALL, opts.beat > 0 ? opts.beat : 0.5); // Song seconds of an approach circle.
       const half = opts.beat > 0 ? opts.beat / 2 : 0.25; // Song seconds of the heat of a flame.
 
@@ -190,27 +212,20 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         ctx.shadowColor = col; ctx.shadowBlur = 12 * u;
         ctx.beginPath(); ctx.arc(px, py, (DOT_R + 1) * u, 0, 2 * Math.PI); ctx.stroke();
         ctx.shadowBlur = 0;
-        // Sparks: short sharp streaks fly from the string point to the outside of the ring and slow down.
-        ctx.globalAlpha = 1 - q; ctx.lineCap = 'round'; ctx.lineWidth = 2.2 * (1 - q) * u;
+        // Sparks: small electric bolts jump from the string point to the outside of the ring.
+        ctx.globalAlpha = 1 - q; ctx.lineWidth = 1.4 * u;
+        ctx.globalCompositeOperation = blend;
         for (let i = 0; i < h.embers; i++) {
-          const g = n.id * 13 + i, dir = a + (hash(g) - 0.5) * Math.PI * 0.9, sx = Math.sin(dir), sy = -Math.cos(dir);
-          const d = 60 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2) * u, l = 12 * (1 - q) * u;
-          ctx.strokeStyle = i % 2 ? rgba(col, 1, 0.6) : col;
-          ctx.beginPath(); ctx.moveTo(px + (d - l) * sx, py + (d - l) * sy); ctx.lineTo(px + d * sx, py + d * sy); ctx.stroke();
+          const g = n.id * 13 + i, dir = a + (hash(g) - 0.5) * Math.PI * 0.9;
+          const d = DOT_R + 50 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2), l = 14 * (1 - q);
+          bolt(px, py, dir, Math.max(DOT_R, d - l), d, 3, g + flick, i % 2 ? hotOf(col) : col);
         }
+        ctx.globalCompositeOperation = 'source-over';
       }
 
-      // Notes: a sharp orb of plasma in the colour of the note, with a hot core. A waited note breathes. With the
-      // effects, a note that is not graded has a plasma trail on the side it comes from.
+      // Notes: an orb of plasma in the colour of the note, with a hot core. A waited note breathes. With the effects,
+      // a note that is not graded has an electric trail on the side it comes from.
       const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); };
-      // A band on a lane from radius ra (half width wa) to radius rb (half width wb), filled with fill.
-      const band = (ra, wa, rb, wb, sa, ca, fill) => {
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        ctx.moveTo(...P(ra, wa, sa, ca)); ctx.lineTo(...P(rb, wb, sa, ca));
-        ctx.lineTo(...P(rb, -wb, sa, ca)); ctx.lineTo(...P(ra, -wa, sa, ca));
-        ctx.closePath(); ctx.fill();
-      };
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break;
@@ -231,30 +246,60 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a);
         const trail = fx && !grade, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
         // R: radius of the orb in units, larger with the heat. A waited note breathes, or is larger with no motion.
-        const R0 = WIDTH * k * 0.6, hc = r0 + (r1 - r0) * f + side * R0;
+        const R0 = WIDTH * k * 0.5, hc = r0 + (r1 - r0) * f + side * R0;
         const R = R0 * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
         alpha *= da;
         if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(hc + (side * LEN * k) / 2 - NAME) / 16); // Keep the note names readable.
         const [hx, hy] = P(hc, 0, sa, ca);
         ctx.globalCompositeOperation = blend;
         if (trail) {
-          // Plasma trail: a glow, a body with sharp edges, a hot core. Longer and brighter with the heat.
+          // Electric trail: a soft glow, a bright smooth thread, and thin arcs that crackle around the thread.
+          // Longer, wider and brighter with the heat.
           const L = LEN * k * (3 + 4 * heat), tl = hc + side * L, [tx, ty] = P(tl, 0, sa, ca);
-          const grad = (...stops) => { const g = ctx.createLinearGradient(hx, hy, tx, ty); for (const [o, v] of stops) g.addColorStop(o, v); return g; };
-          ctx.globalAlpha = alpha * (0.3 + 0.4 * heat);
-          ctx.shadowColor = col; ctx.shadowBlur = (6 + 12 * heat) * u;
-          band(hc, R * 1.5, tl, R * 0.3, sa, ca, grad([0, col], [1, rgba(col, 0)]));
-          ctx.shadowBlur = 0;
+          const fade = (c0, a0) => { const g = ctx.createLinearGradient(hx, hy, tx, ty); g.addColorStop(0, rgba(c0, a0)); g.addColorStop(1, rgba(c0, 0)); return g; };
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = alpha * (dark ? 0.35 + 0.35 * heat : 0.2 + 0.2 * heat);
+          ctx.strokeStyle = fade(col, 1); ctx.lineWidth = R * (dark ? 1.6 : 1.1) * u;
+          ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
           ctx.globalAlpha = alpha;
-          band(hc, R * 0.85, tl, 0, sa, ca, grad([0, col], [0.5, rgba(col, 0.6)], [1, rgba(col, 0)]));
-          band(hc, R * 0.32, hc + side * L * 0.75, 0, sa, ca, grad([0, rgba(col, 1, 0.8)], [0.7, rgba(col, 0, 0.8)]));
+          ctx.shadowColor = col; ctx.shadowBlur = (4 + 8 * heat) * u;
+          ctx.strokeStyle = dark ? fade(rgba(col, 1, 0.85), 1) : fade(col, 1); ctx.lineWidth = Math.max(1, 0.28 * R * u);
+          ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+          ctx.shadowBlur = 0;
+          // Arcs: 2, or 3 near the time. Each arc is a broken line that wanders to the side of the thread (a random
+          // walk held to the thread at both ends), with one short branch. It is new 16 times per second.
+          const arcs = heat > 0.5 ? 3 : 2, segs = 16, amp = Math.min(10, R * (0.8 + 1.0 * heat)); // amp: units, at most 10.
+          ctx.strokeStyle = fade(hotOf(col), 1); ctx.lineWidth = Math.max(dark ? 1 : 0.8, (dark ? 0.16 : 0.1) * R * u);
+          ctx.lineJoin = 'round';
+          if (dark) { ctx.shadowColor = col; ctx.shadowBlur = 6 * u; }
+          for (let i = 0; i < arcs; i++) {
+            const g = n.id * 31 + i * 17 + flick, pts = [];
+            let w = 0;
+            for (let j = 0; j <= segs; j++) {
+              const v = j / segs, env = Math.sin(Math.PI * v);
+              w = j === segs ? 0 : 0.55 * w + (hash(g + j) - 0.5) * 2 * amp * env;
+              pts.push(P(hc + side * L * v, w, sa, ca));
+            }
+            ctx.globalAlpha = alpha * (dark ? 0.7 + 0.3 * hash(g + 99) : 0.45 + 0.2 * hash(g + 99));
+            ctx.beginPath(); ctx.moveTo(...pts[0]);
+            for (const q of pts.slice(1)) ctx.lineTo(...q);
+            // Branch: from a point of the first half, 3 short segments away from the thread.
+            const b = 2 + Math.floor(hash(g + 50) * 6), [bx, by] = pts[b], out2 = hash(g + 51) < 0.5 ? -1 : 1;
+            ctx.moveTo(bx, by);
+            for (let j = 1; j <= 3; j++) {
+              const v = (b + j * 1.5) / segs;
+              ctx.lineTo(...P(hc + side * L * v, (out2 * amp * j * 0.5) + (hash(g + 60 + j) - 0.5) * amp * 0.6, sa, ca));
+            }
+            ctx.stroke();
+          }
+          ctx.shadowBlur = 0;
         }
         // Orb: the colour of the note with a glow, and a hot core.
         ctx.globalAlpha = alpha;
         ctx.shadowColor = col; ctx.shadowBlur = fx ? (8 + 14 * heat + (wait ? 8 : 0)) * u : 0;
         ctx.fillStyle = col; disc(hx, hy, R * u);
         ctx.shadowBlur = 0;
-        ctx.fillStyle = rgba(col, 1, 0.8); disc(hx, hy, R * 0.5 * u);
+        ctx.fillStyle = rgba(col, 1, dark ? 0.8 : 0.35); disc(hx, hy, R * 0.5 * u);
         ctx.globalCompositeOperation = 'source-over';
       }
       ctx.globalAlpha = 1;

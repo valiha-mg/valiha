@@ -140,9 +140,10 @@ Decisions of step 3:
   outside, it goes from near to far. An approach circle closes on the string
   point and touches it when it is time to play. A note is a sharp orb of
   plasma in the colour of its note, with a hot core and no outline. With the
-  effects, it has a plasma trail (a glow, a body with sharp edges, a hot core)
-  that gets longer and brighter in the last half beat. A hit gives a flash, a
-  shock wave and sharp sparks. A miss breaks the circle and gives smoke.
+  effects, it has an electric trail (a soft glow, a bright thread, thin arcs
+  of lightning that change 16 times per second) that gets longer and brighter
+  in the last half beat. A hit gives a flash, a shock wave and small electric
+  bolts. A miss breaks the circle and gives smoke.
   Reduced motion or no effects keeps the orb, the depth and the approach
   circle.
 - In the radial modes the sheet has no columns: the accuracy of each
