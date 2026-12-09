@@ -157,3 +157,27 @@ labelled button (selection bar, block bar, "Motifs" column). Contract:
 
 Open: the typical valiha calls as starter models, when Donovan sends 2 or 3
 calls (recording or strings).
+
+## Studio and app feedback (Donovan, 2026-12-09, evening)
+
+Done:
+- Studio theme lamp in the top bar.
+- Electric arcs run along the whole note, also on long notes.
+- MIDI keyboard in the studio: play, step and real-time entry, source
+  "Micro" or "Clavier MIDI", octave of the keyboard.
+- Valiha sounds: "Standard", "Cordes métal", "Cordes de bambou", "Doux"
+  (synthesized). Choice in the app settings and in the studio top bar.
+- Preview zoom in the studio ("Agrandir l'aperçu", key P).
+- Field messages on a fixed line, header and forms that never move (studio
+  and app).
+- Valiha en Do and valiha en Sol predefined (tuning `valiha-16-sol`, format
+  1.2): app presets, key hint on the sheet, key switch per lesson in the
+  studio, key choice at MIDI import.
+- Studio quick access (favourites, recents, motifs tab) and explorer of
+  lessons, motifs and models.
+
+Open:
+- Recorded valiha samples: only if Donovan records his valiha (licence
+  known). The 4 sounds are synthesized.
+- A MIDI note before the first click on the page makes no sound (browser
+  rule: a MIDI message is not a user gesture).
