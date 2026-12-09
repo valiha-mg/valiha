@@ -10,7 +10,7 @@ import {
   quantize, strum, readView, cleanTake, cleanNotes, setComments, fmtRange, songEnd, expand, blockSpan, blocksIn,
   repeatNotes, repeatBlocks, shiftBlocks, moveBlocks, removeBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock,
   renameMotif, removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio,
-  addTemplate, removeTemplate,
+  addTemplate, removeTemplate, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, pruneKeys, RECENT_MAX,
 } from '../app/src/studio-model.js';
 import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
 
@@ -225,18 +225,18 @@ test('draftToLesson equals parseLesson of the exported song.mid', () => {
 
 test('storage: never throws, keeps the drafts and the open draft', () => {
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
-  assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView(), templates: [] });
+  assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView(), templates: [], favs: [], recents: [] });
   assert.equal(saveStore({ drafts: [] }, broken), false);
   const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null, arp: { size: 3, figure: 'up', step: 0.5, bars: 1 } }, templates: [] });
+  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null, chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 0.5, bars: 1 } }, templates: [], favs: [], recents: [] });
   assert.ok(saveStore({ drafts: [draft()], open: 'd-1' }, storage));
   const back = loadStore(storage);
   assert.deepEqual(back.drafts[0], draft());
   assert.equal(back.open, 'd-1');
-  const kept = { tool: 'strum', grid: 1 / 3, snap: false, strumMs: 60, preview: false, panel: true, arrival: 'in', arp: { size: 4, figure: 'alberti', step: 1 / 3, bars: 4 } };
+  const kept = { tool: 'strum', grid: 1 / 3, snap: false, strumMs: 60, preview: false, panel: true, zoom: true, arrival: 'in', chip: 'favs', sort: 'name', arp: { size: 4, figure: 'alberti', step: 1 / 3, bars: 4 } };
   saveStore({ drafts: [], open: null, view: kept }, storage);
   assert.deepEqual(loadStore(storage).view, kept);
-  assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50, preview: 'non', panel: 0, arrival: 'haut' }), readView());
+  assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50, preview: 'non', panel: 0, zoom: 1, arrival: 'haut', chip: 'tout', sort: 'date' }), readView());
   assert.equal(readView({ arrival: 'fall' }).arrival, 'fall');
   assert.deepEqual(readView({ arp: { size: 5, figure: 'zigzag', step: 0.2, bars: 3 } }).arp, readView().arp);
   assert.deepEqual(readView({ arp: { size: 4, figure: 'down', step: 0.25, bars: 2 } }).arp, { size: 4, figure: 'down', step: 0.25, bars: 2 });
@@ -475,6 +475,48 @@ test('templates: motifFromTemplate, addTemplate, removeTemplate, kept by loadSto
   const { motifs, blocks, ...old } = draft();
   saveStore({ drafts: [old] }, storage);
   assert.deepEqual([loadStore(storage).drafts[0].motifs, loadStore(storage).drafts[0].blocks], [[], []]);
+});
+
+test('favourites and recent items: keys, toggle, push, prune, and the old store shape', () => {
+  const d = { ...draft(), uid: 'd-1', motifs: [{ id: 'm-1', name: 'Appel', length: 2, notes: [] }] };
+  const store = { drafts: [d], open: 'd-1', view: readView(), templates: [{ id: 't-1', name: 'Appel', length: 2, notes: [] }], favs: [], recents: [] };
+  const lesson = itemKey('lesson', 'd-1'), tpl = itemKey('template', 't-1'), motif = itemKey('motif', 'm-1', 'd-1');
+  assert.deepEqual([lesson, tpl, motif], ['lesson:d-1', 'template:t-1', 'motif:d-1:m-1']);
+  assert.deepEqual(readKey(motif), { kind: 'motif', id: 'm-1', uid: 'd-1' });
+  assert.deepEqual(readKey(tpl), { kind: 'template', id: 't-1' });
+  assert.equal(findItem(store, lesson), d);
+  assert.equal(findItem(store, tpl).name, 'Appel');
+  assert.equal(findItem(store, motif).name, 'Appel');
+  assert.equal(findItem(store, itemKey('motif', 'm-1', 'd-9')), null);
+
+  // A new favourite goes first; a second toggle removes it.
+  let s = toggleFav(toggleFav(store, lesson), motif);
+  assert.deepEqual(s.favs, [motif, lesson]);
+  assert.deepEqual(toggleFav(s, lesson).favs, [motif]);
+  assert.deepEqual(store.favs, []); // Pure.
+
+  // Newest first, no double, RECENT_MAX at most.
+  s = pushRecent(pushRecent(pushRecent(store, lesson), tpl), lesson);
+  assert.deepEqual(s.recents, [lesson, tpl]);
+  for (let k = 0; k < 10; k++) s = pushRecent(s, `lesson:d-x${k}`);
+  assert.equal(s.recents.length, RECENT_MAX);
+  assert.equal(s.recents[0], 'lesson:d-x9');
+
+  // The keys of items that no longer exist go.
+  const gone = { ...store, favs: [lesson, 'lesson:d-9', motif, 'motif:d-1:m-7', 'template:t-5'], recents: [tpl, 'template:t-5'] };
+  assert.deepEqual(pruneKeys(gone).favs, [lesson, motif]);
+  assert.deepEqual(pruneKeys(gone).recents, [tpl]);
+
+  // loadStore keeps them, prunes, and reads a store saved before the favourites.
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  saveStore({ ...gone, favs: [...gone.favs, 5, lesson], recents: Array.from({ length: 9 }, () => tpl) }, storage);
+  assert.deepEqual(loadStore(storage).favs, [lesson, motif]);
+  assert.deepEqual(loadStore(storage).recents, [tpl]);
+  saveStore({ drafts: [d], open: 'd-1', view: { tool: 'pencil' } }, storage);
+  assert.deepEqual([loadStore(storage).favs, loadStore(storage).recents, loadStore(storage).view.chip], [[], [], 'lessons']);
+
+  assert.deepEqual(renameTemplate(store, 't-1', 'Écho').templates[0], { id: 't-1', name: 'Écho', length: 2, notes: [] });
+  assert.equal(store.templates[0].name, 'Appel');
 });
 
 test('renameMotif and removeMotif (with its blocks)', () => {

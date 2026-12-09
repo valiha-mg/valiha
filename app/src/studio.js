@@ -14,7 +14,7 @@ import {
   addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder, ARRIVALS, clean, fmtBeat,
   expand, blockSpan, repeatNotes, repeatBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock, renameMotif,
   removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio, addTemplate,
-  removeTemplate, MOTIF_MAX,
+  removeTemplate, MOTIF_MAX, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, RECENT_MAX,
 } from './studio-model.js';
 import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
@@ -37,11 +37,16 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const norm = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const BPM_ERROR = `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_MAX} bpm.`;
+// The message line of a form field: a short text that fits one line of a half column (the full text in the title).
+const SHORT = {
+  title: 'Titre requis.', id: 'Minuscules, chiffres et tirets.', bpm: `Entier de ${BPM_MIN} à ${BPM_MAX}.`,
+  instruction: `${INSTRUCTION_MAX} caractères au plus.`, author: 'Auteur requis.', source: 'Source requise.',
+};
 
 /* ---------- State ---------- */
 let tuning = null, roll = null, overview = null, ring = null, radial = null, lanes = null, hist = null, lessonMemo = null;
 let store = loadStore();
-const view = store.view; // { tool, grid, snap, strumMs, preview, panel }, kept in the store.
+const view = store.view; // { tool, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, kept in the store.
 let playing = false, loop = false, metro = false, playhead = 0, section = -1, playFrom = 0; // playFrom: beat where the sound started.
 let checks = { errors: [], warnings: [] }, warnIds = new Set();
 const touched = new Set(); // Form fields that show their error.
@@ -82,11 +87,17 @@ const motifsOf = (d) => d?.motifs ?? [];
 // C: the page tokens (roll, radial notes of the preview). O: the paper tokens of the overview strip (studio.css).
 const C = {}, O = {};
 const NOTES = ['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`);
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : dark.matches; };
 function readTokens() {
   const cs = getComputedStyle(document.documentElement), os = getComputedStyle($('ovstrip'));
   for (const k of ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'on-accent', 'glow', 'blade', 'lane',
     ...NOTES]) C[k] = cs.getPropertyValue(`--${k}`).trim();
   for (const k of ['fg', 'bamboo', ...NOTES]) O[k] = os.getPropertyValue(`--${k}`).trim();
+  // The lamp button names the theme that it gives, as in the learner app.
+  const label = isDark() ? 'Éteindre la lampe (mode clair)' : 'Allumer la lampe (mode sombre)';
+  $('theme').title = label;
+  $('theme').setAttribute('aria-label', label);
   if (hist) roll?.invalidate();
 }
 // Theme, hand palette and the display settings of the preview (effects, hand guide, hand pictures, arrival).
@@ -103,8 +114,19 @@ async function applyTheme() {
   $('app').classList.toggle('no-handpics', settings.handPictures === false);
   readTokens();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readTokens);
+dark.addEventListener('change', readTokens);
 addEventListener('storage', (e) => { if (e.key === 'valiha.settings.v1') applyTheme(); });
+// The lamp: the other theme than the one on the screen, saved in the settings of the learner app (both pages use it).
+$('theme').onclick = async () => {
+  const theme = isDark() ? 'light' : 'dark';
+  try {
+    const { loadSettings, saveSettings } = await import('./settings.js');
+    saveSettings({ ...loadSettings(), theme });
+  } catch {
+    document.documentElement.dataset.theme = theme; // No settings module: this page only.
+  }
+  await applyTheme();
+};
 
 /* ---------- Small view helpers ---------- */
 function h(tag, props = {}, ...kids) {
@@ -130,6 +152,34 @@ function setDisabled(btn, off, why, label) {
 }
 const disabled = (btn) => btn.getAttribute('aria-disabled') === 'true';
 function setIcon(btn, id) { btn.querySelector('use').setAttribute('href', `#i-${id}`); }
+// A message line (.err): one line of fixed height, the full text in its title.
+function setErr(el, short, full = short) {
+  el.textContent = short;
+  el.title = full;
+}
+// Arrow keys in a segmented control (tabs or radios): the next item is chosen and gets the focus.
+function arrows(group, pick) {
+  group.addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const list = [...group.querySelectorAll('[role="tab"], [role="radio"]')];
+    const i = list.findIndex((b) => b.matches('[aria-selected="true"], [aria-checked="true"]')), next = list[(i + d + list.length) % list.length];
+    pick(next);
+    next.focus();
+  });
+}
+// Shows the panel of a tab (aria-controls) and hides the panels of the other tabs of its list.
+function showTab(tab) {
+  for (const t of tab.parentElement.querySelectorAll('[role="tab"]')) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !on;
+  }
+}
+for (const t of document.querySelectorAll('.st-qtabs [role="tab"], .st-keytabs [role="tab"]')) t.onclick = () => showTab(t);
+for (const g of document.querySelectorAll('.st-qtabs, .st-keytabs')) arrows(g, showTab);
 
 let toastTimer = 0;
 function toast(text, action = null) {
@@ -192,6 +242,7 @@ function openDraft(uid) {
   ghost = null;
   hist = d ? createHistory(d) : null;
   store.open = d?.uid ?? null;
+  if (d) store = pushRecent(store, itemKey('lesson', d.uid));
   playhead = 0;
   section = -1;
   touched.clear();
@@ -202,8 +253,10 @@ function openDraft(uid) {
   if (store.open !== prev) scheduleSave();
 }
 
-function addDraft(d, message) {
+// A new draft opens in the editor: the explorer closes, unless keep (a copy made in the explorer).
+function addDraft(d, message, keep = false) {
   store.drafts.push(d);
+  if (!keep) toggleExplorer(false);
   openDraft(d.uid);
   saveNow();
   if (message) toast(message);
@@ -215,12 +268,37 @@ function newLesson() {
   $('f-title').focus();
 }
 
+// The copy opens; "Annuler" takes it away and opens the draft again. Returns the uid of the copy.
 function duplicateDraft(uid) {
-  const d = store.drafts.find((x) => x.uid === uid);
-  addDraft({
+  const d = store.drafts.find((x) => x.uid === uid), copy = {
     ...structuredClone(d), uid: `d-${stamp()}`,
     title: d.title ? `${d.title} (copie)` : '', id: d.id ? `${d.id}-copie`.slice(0, 40) : '',
-  }, 'Brouillon dupliqué');
+  };
+  addDraft(copy, '', true);
+  toast('Brouillon dupliqué', () => {
+    const i = store.drafts.findIndex((x) => x.uid === copy.uid);
+    if (i >= 0) store.drafts.splice(i, 1);
+    openDraft(uid);
+    saveNow();
+  });
+  return copy.uid;
+}
+
+// A new title (the id follows it while it follows the title, setMeta). The open draft: one command of its history.
+// Another draft: a toast with "Annuler".
+function renameDraft(uid, title) {
+  if (uid === draft()?.uid) return commit(setMeta('title', title));
+  const old = store.drafts.find((x) => x.uid === uid), next = setMeta('title', title).apply(old);
+  if (next === old) return;
+  putDraft(next);
+  saveNow();
+  refresh();
+  toast('Leçon renommée.', () => {
+    const i = store.drafts.findIndex((x) => x.uid === uid);
+    if (i >= 0) store.drafts[i] = old;
+    saveNow();
+    refresh();
+  });
 }
 
 function askDelete(uid) {
@@ -276,7 +354,8 @@ function refresh() {
   warnIds = new Set(checks.warnings.flatMap((w) => w.ids));
   if (d && section >= d.sections.length) section = -1;
   if (motifEdit !== null && !blocksOf(d).some((b) => b.id === motifEdit)) motifEdit = null; // Undo took its block away.
-  renderList();
+  renderMotifs();
+  renderItems();
   renderHeader();
   renderNarrow();
   if (!d) return;
@@ -285,7 +364,6 @@ function refresh() {
   renderComments();
   renderOverview();
   renderToolbar();
-  renderMotifs();
   renderBanner();
   shownBar = ''; // Names and counts of the floating bars may change.
   roll.invalidate();
@@ -308,25 +386,6 @@ function renderHeader() {
   setDisabled($('trybtn'), !full()?.notes.length, d ? 'Ajoutez au moins une note pour essayer la leçon.' : "Ouvrez ou créez une leçon pour l'essayer.", "Essayer dans l'appli élève");
 }
 
-function renderList() {
-  const all = [...store.drafts].sort((a, b) => b.updated.localeCompare(a.updated));
-  const search = all.length > 8, q = norm($('draftsearch').value.trim());
-  $('draftsearchbox').hidden = !search;
-  const list = search && q ? all.filter((d) => norm(d.title || 'Sans titre').includes(q)) : all;
-  $('nodrafts').hidden = list.length > 0;
-  $('nodrafts').textContent = all.length ? 'Aucun brouillon ne correspond.' : 'Aucun brouillon sur cet appareil.';
-  const open = draft()?.uid;
-  $('draftlist').replaceChildren(...list.map((d) => {
-    const date = new Date(d.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    const notes = notesOf(d), title = d.title.trim() || 'Sans titre', meta = `${plural(notes.length, 'note')}, ${date}`;
-    const btn = h('button', { type: 'button', className: 'st-open', title: `${title}\n${meta}`, onclick: () => { if (d.uid !== open) openDraft(d.uid); } },
-      thumb(d, notes, Math.max(4, ...notes.map((n) => n.beat + n.length))), h('b', { textContent: title }), h('small', { textContent: meta }));
-    if (d.uid === open) btn.setAttribute('aria-current', 'true');
-    return h('li', { className: `st-item${d.uid === open ? ' now' : ''}` }, btn, h('span', { className: 'st-itembtns' },
-      ibtn('copy', 'Dupliquer le brouillon', () => duplicateDraft(d.uid)),
-      ibtn('trash', 'Supprimer le brouillon', () => askDelete(d.uid))));
-  }));
-}
 // A small picture of notes (a draft, a motif, a template): one line per note, high strings at the top, in the colour
 // of its hand, `end` beats wide. Kept per object (key): a saved change gives a new object.
 const thumbs = new WeakMap();
@@ -344,7 +403,6 @@ function thumb(key, notes, end) {
 }
 // A motif or a template: its notes over its length.
 const motifThumb = (m) => thumb(m, m.notes, Math.max(m.length, ...m.notes.map((n) => n.beat + n.length)));
-$('draftsearch').addEventListener('input', renderList);
 
 function renderNarrow() {
   const d = draft();
@@ -394,7 +452,7 @@ function renderCount() {
 function renderErrors() {
   for (const k of ['title', 'id', 'bpm', 'instruction', 'author', 'source']) {
     const text = !touched.has(k) ? '' : k === 'bpm' ? bpmText() : checks.errors.find((e) => e.field === k)?.text ?? '';
-    $(`e-${k}`).textContent = text;
+    setErr($(`e-${k}`), text && SHORT[k], text);
     field(k).setAttribute('aria-invalid', String(Boolean(text)));
   }
 }
@@ -423,23 +481,10 @@ field('instruction').addEventListener('input', renderCount);
 const TABS = ['lesson', 'sections', 'comments'];
 function selectTab(name) {
   if (!sideOn('panel')) toggleSide('panel', true); // The tabs are in the lesson panel.
-  for (const t of TABS) {
-    const on = t === name, tab = $(`tab-${t}`);
-    tab.setAttribute('aria-selected', String(on));
-    tab.tabIndex = on ? 0 : -1;
-    $(`panel-${t}`).hidden = !on;
-  }
+  showTab($(`tab-${name}`));
 }
 for (const t of TABS) $(`tab-${t}`).onclick = () => selectTab(t);
-document.querySelector('[role="tablist"].st-tabs').addEventListener('keydown', (e) => {
-  const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
-  if (!d) return;
-  e.preventDefault();
-  const i = TABS.findIndex((t) => $(`tab-${t}`).getAttribute('aria-selected') === 'true');
-  const next = TABS[(i + d + TABS.length) % TABS.length];
-  selectTab(next);
-  $(`tab-${next}`).focus();
-});
+arrows($('tab-lesson').parentElement, (tab) => selectTab(tab.id.slice(4)));
 
 /* ---------- Sections (passages) ---------- */
 function selectSection(k) {
@@ -497,12 +542,13 @@ $('seclist').addEventListener('change', (e) => {
     startBeat: Number(li.querySelector('[name="startBeat"]').value),
     endBeat: Number(li.querySelector('[name="endBeat"]').value),
   }));
+  // [short text of the message line, full text]
   const bad = next.some((s) => !Number.isFinite(s.startBeat) || !Number.isFinite(s.endBeat) || s.startBeat < 0)
-    ? 'Les débuts et fins sont des nombres de temps, à partir de 0.'
-    : next.some((s) => s.startBeat >= s.endBeat) ? 'La fin d\'un passage doit venir après son début.'
-      : sectionsOverlap(next) ? 'Les passages ne doivent pas se chevaucher.' : '';
-  $('e-sections').textContent = bad;
-  if (bad) {
+    ? ['Début et fin : 0 temps ou plus.', 'Les débuts et fins sont des nombres de temps, à partir de 0.']
+    : next.some((s) => s.startBeat >= s.endBeat) ? ['La fin doit suivre le début.', 'La fin d\'un passage doit venir après son début.']
+      : sectionsOverlap(next) ? ['Les passages se chevauchent.', 'Les passages ne doivent pas se chevaucher.'] : ['', ''];
+  setErr($('e-sections'), ...bad);
+  if (bad[0]) {
     e.target.setAttribute('aria-invalid', 'true');
     return;
   }
@@ -532,7 +578,7 @@ function moveSec(k, to) {
 $('addsection').onclick = () => {
   const d = draft(), start = Math.max(0, ...d.sections.map((s) => s.endBeat));
   if (commit(setSections([...d.sections, { name: `Passage ${d.sections.length + 1}`, startBeat: start, endBeat: start + 2 * d.beatsPerBar }]))) {
-    $('e-sections').textContent = '';
+    setErr($('e-sections'), '');
     const rows = $('seclist').querySelectorAll('li.st-sec:not(.head) [name="name"]');
     rows[rows.length - 1]?.select();
   }
@@ -694,15 +740,7 @@ function renderArrival() {
   }
 }
 for (const b of $('pvarrival').children) b.onclick = () => { setView({ arrival: b.dataset.arrival }); renderArrival(); };
-$('pvarrival').onkeydown = (e) => {
-  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-  if (!d) return;
-  e.preventDefault();
-  const next = ARRIVALS[(ARRIVALS.indexOf(arrival()) + d + ARRIVALS.length) % ARRIVALS.length];
-  setView({ arrival: next });
-  renderArrival();
-  $('pvarrival').querySelector(`[data-arrival="${next}"]`).focus();
-};
+arrows($('pvarrival'), (b) => b.click());
 function drawPreview(l, t, now) {
   const pending = l.notes.filter((n) => n.time >= t - 1e-6), group = firstGroup(pending), targets = {};
   for (const hand of ['left', 'right']) {
@@ -727,20 +765,40 @@ function lightRing(i) {
 // the roll, closed at each load, and its state is not kept.
 const over = { preview: false, panel: false };
 const sideOn = (k) => (big.matches ? view[k] : over[k]);
+// Closing the preview also ends the big preview.
 function toggleSide(k, on = !sideOn(k)) {
-  if (big.matches) setView({ [k]: on });
-  else { over[k] = on; renderSide(); }
+  const patch = k === 'preview' && !on ? { zoom: false } : {};
+  if (big.matches) setView({ [k]: on, ...patch });
+  else { over[k] = on; setView(patch); }
+}
+// Big preview (view.zoom, key P): the ring box takes the place of the roll and the status line (studio.css, pv-big);
+// the overview and the toolbar stay. Only while the preview shows.
+const zoomed = () => Boolean(hist) && view.zoom && sideOn('preview');
+function setZoom(on) {
+  if (!hist) return;
+  if (on) toggleExplorer(false);
+  if (on && !sideOn('preview')) toggleSide('preview', true);
+  if (on && document.activeElement === $('roll')) $('pvzoom').focus(); // The roll is under the preview.
+  setView({ zoom: on });
 }
 function renderSide() {
   for (const [k, cls, btn] of [['preview', 'pv-on', 'previewbtn'], ['panel', 'ls-on', 'panelbtn']]) {
     $('app').classList.toggle(cls, sideOn(k));
     $(btn).setAttribute('aria-pressed', String(sideOn(k)));
   }
+  const z = zoomed(), label = z ? "Réduire l'aperçu" : "Agrandir l'aperçu";
+  $('app').classList.toggle('pv-big', z);
+  $('pvzoom').setAttribute('aria-pressed', String(z));
+  $('pvzoom').title = label;
+  $('pvzoom').setAttribute('aria-label', label);
+  setIcon($('pvzoom'), z ? 'shrink' : 'grow');
 }
 big.addEventListener('change', () => { over.preview = over.panel = false; renderSide(); });
-$('previewbtn').onclick = (e) => { if (!disabled(e.currentTarget)) toggleSide('preview'); };
-$('panelbtn').onclick = (e) => { if (!disabled(e.currentTarget)) toggleSide('panel'); };
+// The right column is under the explorer: its toggles close the explorer first.
+$('previewbtn').onclick = (e) => { if (!disabled(e.currentTarget)) { toggleExplorer(false); toggleSide('preview'); } };
+$('panelbtn').onclick = (e) => { if (!disabled(e.currentTarget)) { toggleExplorer(false); toggleSide('panel'); } };
 $('previewclose').onclick = () => { toggleSide('preview', false); $('previewbtn').focus(); };
+$('pvzoom').onclick = () => setZoom(!zoomed());
 $('panelclose').onclick = () => { toggleSide('panel', false); $('panelbtn').focus(); };
 
 /* ---------- Overview ---------- */
@@ -926,6 +984,7 @@ $('metro').onclick = (e) => {
 $('checks').onclick = () => {
   const w = checks.warnings.find((x) => x.beat > playhead + 1e-6) ?? checks.warnings[0];
   if (!w) return;
+  toggleExplorer(false);
   playhead = w.beat;
   selectFound(w);
   roll.reveal(w.beat);
@@ -1222,8 +1281,9 @@ function createMotif(anchor) {
 
 // Name popover (#namepop, the component of the comment editor): Enter saves, Escape cancels.
 let naming = null; // (name) => void while the popover is open.
-function askName(anchor, title, value, done) {
+function askName(anchor, title, value, done, max = 40) {
   $('namepoptitle').textContent = title;
+  $('nametext').maxLength = max;
   $('nametext').value = value;
   naming = done;
   renderName();
@@ -1289,12 +1349,18 @@ function showRepeatMenu(btn) {
   openMenuAt(m, btn);
 }
 
-// Left column: the motifs of the open draft and the templates of the device.
+// Tab "Motifs" of the left column: the motifs of the open draft, with a search from 9 motifs.
 let dragMotif = null, drop = null; // drop: { motif, beat } while a motif row is dragged over the roll.
 function renderMotifs() {
-  const d = draft(), bad = new Map(checks.errors.filter((e) => e.field.startsWith('motif-')).map((e) => [e.field, e.text]));
-  $('nomotifs').hidden = motifsOf(d).length > 0;
-  $('motiflist').replaceChildren(...motifsOf(d).map((m) => {
+  const d = draft(), all = motifsOf(d), search = all.length > 8, q = norm($('motifsearch').value.trim());
+  const shown = search && q ? all.filter((m) => norm(m.name).includes(q)) : all;
+  $('motifsearchbox').hidden = !search;
+  $('nomotifs').hidden = shown.length > 0;
+  $('nomotifs').textContent = !d ? 'Ouvrez ou créez une leçon pour voir ses motifs.'
+    : all.length ? 'Aucun motif ne correspond.' : 'Choisissez des notes, puis « Créer un motif ». Ou ajoutez un arpège.';
+  if (!d) return $('motiflist').replaceChildren();
+  const bad = new Map(checks.errors.filter((e) => e.field.startsWith('motif-')).map((e) => [e.field, e.text]));
+  $('motiflist').replaceChildren(...shown.map((m) => {
     const n = blocksOf(d).filter((b) => b.motif === m.id).length, why = bad.get(`motif-${m.id}`), name = m.name.trim() || 'Sans nom';
     const count = h('small', { textContent: n ? plural(n, 'bloc') : 'Aucun bloc' });
     if (why) count.prepend(icon('alert'));
@@ -1306,7 +1372,7 @@ function renderMotifs() {
           ibtn('rename', 'Renommer', (e) => askRename(m, e.currentTarget)),
           ibtn('trash', 'Supprimer le motif et ses blocs', () => deleteMotif(m)))),
       h('div', { className: 'st-mrow' }, motifThumb(m),
-        smallBtn('Poser', 'Poser un bloc à la tête de lecture', () => placeAt(placeMotif(m.id, here()))),
+        smallBtn('Poser', 'Poser un bloc à la tête de lecture', () => placeAt(placeMotif(m.id, here()), itemKey('motif', m.id, d.uid))),
         smallBtn('Modifier', 'Modifier le motif : tous ses blocs suivent', () => editFromList(m))));
     li.classList.toggle('now', blocksOf(d).some((b) => b.id === motifEdit && b.motif === m.id));
     li.dataset.motif = m.id;
@@ -1314,20 +1380,20 @@ function renderMotifs() {
     li.ondragend = () => { dragMotif = drop = null; roll.invalidate(); };
     return li;
   }));
-  const tpls = store.templates ?? [];
-  $('notpls').hidden = tpls.length > 0;
-  $('tpllist').replaceChildren(...tpls.map((t) => h('li', { className: 'st-motif st-tpl' },
-    h('div', { className: 'st-mhead', title: t.name }, h('b', { textContent: t.name }), h('small', { textContent: plural(t.notes.length, 'note') }),
-      h('span', { className: 'st-mbtns' }, ibtn('trash', 'Supprimer le modèle', () => deleteTemplate(t)))),
-    h('div', { className: 'st-mrow' }, motifThumb(t),
-      smallBtn('Poser', 'Poser le modèle à la tête de lecture : il devient un motif de cette leçon', () => placeAt(motifFromTemplate(t, here())))))));
 }
+$('motifsearch').addEventListener('input', renderMotifs);
 // A small text button with a tooltip.
 const smallBtn = (text, title, onclick) => h('button', { type: 'button', className: 'btn st-sbtn', textContent: text, title, onclick });
-// A block command from the column or a drop: back to the lesson first, then the new block is selected.
-function placeAt(cmd) {
+// A block command from the column, the explorer or a drop: back to the lesson first, then the new block is selected.
+// key: the motif or the template placed, for the recent items.
+function placeAt(cmd, key) {
   if (motifEdit !== null) endMotif();
-  if (roll.run(cmd)) $('roll').focus();
+  if (!roll.run(cmd)) return;
+  if (key) {
+    store = pushRecent(store, key); // Saved with the draft (changed, scheduleSave).
+    renderItems();
+  }
+  $('roll').focus();
 }
 // "Modifier": the motif edit mode on its first block; with no block, one at the playhead first.
 function editFromList(m) {
@@ -1349,19 +1415,29 @@ function deleteMotif(m) {
 }
 function saveTemplate(m) {
   store = addTemplate(store, m);
+  const id = store.templates.at(-1).id;
   saveNow();
-  renderMotifs();
-  toast('Modèle enregistré.');
+  renderItems();
+  toast('Modèle enregistré.', () => { store = removeTemplate(store, id); saveNow(); renderItems(); });
 }
 function deleteTemplate(t) {
   const i = store.templates.indexOf(t);
   store = removeTemplate(store, t.id);
   saveNow();
-  renderMotifs();
+  renderItems();
   toast('Modèle supprimé.', () => {
     store.templates.splice(Math.min(i, store.templates.length), 0, t);
     saveNow();
-    renderMotifs();
+    renderItems();
+  });
+}
+function renameTpl(t, anchor) {
+  askName(anchor, 'Renommer le modèle', t.name, (name) => {
+    const old = store.templates;
+    store = renameTemplate(store, t.id, name);
+    saveNow();
+    renderItems();
+    toast('Modèle renommé.', () => { store = { ...store, templates: old }; saveNow(); renderItems(); });
   });
 }
 
@@ -1462,7 +1538,7 @@ $('roll').addEventListener('drop', (e) => {
   e.preventDefault();
   const { motif, beat } = drop;
   dragMotif = drop = null;
-  placeAt(placeMotif(motif, beat));
+  placeAt(placeMotif(motif, beat), itemKey('motif', motif, draft().uid));
 });
 // Notes drawn as a preview in the roll: the arpeggio of the panel at the playhead, or the motif dragged over the roll.
 function phantom() {
@@ -1470,6 +1546,261 @@ function phantom() {
   const m = drop && motifsOf(draft()).find((x) => x.id === drop.motif);
   return m ? m.notes.map((n) => ({ ...n, beat: n.beat + drop.beat })) : null;
 }
+
+/* ---------- Quick access and explorer ---------- */
+// The items: the lessons (drafts), the motifs of the open lesson and the templates. Each has a key (studio-model.js,
+// itemKey), for the favourites and the recent items of the store. See docs/studio.md, "Quick access and explorer".
+const KINDS = { lesson: 'Leçon', motif: 'Motif', template: 'Modèle' };
+const KIND_ICONS = { lesson: 'form', motif: 'motif', template: 'bookmark' };
+function item(kind, obj) {
+  const key = kind === 'lesson' ? itemKey(kind, obj.uid) : itemKey(kind, obj.id, draft()?.uid);
+  return { key, kind, obj, name: (kind === 'lesson' ? obj.title : obj.name).trim() || (kind === 'lesson' ? 'Sans titre' : 'Sans nom') };
+}
+// The item of a key, or null. A motif shows with its open lesson only.
+function itemOf(key) {
+  const obj = findItem(store, key), { kind, uid } = readKey(key);
+  return obj && (kind !== 'motif' || uid === draft()?.uid) ? item(kind, obj) : null;
+}
+const isOpen = (it) => it.kind === 'lesson' && it.obj.uid === draft()?.uid;
+const isFav = (it) => (store.favs ?? []).includes(it.key);
+const favItems = () => (store.favs ?? []).map(itemOf).filter(Boolean);
+function picture(it) {
+  if (it.kind !== 'lesson') return motifThumb(it.obj);
+  const notes = notesOf(it.obj);
+  return thumb(it.obj, notes, Math.max(4, ...notes.map((n) => n.beat + n.length)));
+}
+const bars = (beats, perBar) => plural(Math.max(1, Math.ceil(beats / perBar - 1e-9)), 'mesure');
+// Two short lines of facts, so that a card never cuts them: [length in bars and notes, the date of a lesson or the
+// blocks of a motif]. mixed: the kind starts the second line (search, favourites).
+function factLines(it, mixed = false) {
+  const o = it.obj, perBar = draft()?.beatsPerBar ?? 4, kind = mixed ? [KINDS[it.kind]] : [];
+  if (it.kind === 'lesson') {
+    const n = notesOf(o).length, date = new Date(o.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    return [n ? `${bars(songEnd(o), o.beatsPerBar)}, ${plural(n, 'note')}` : 'Aucune note', [...kind, date].join(', ')];
+  }
+  const size = `${bars(o.length, perBar)}, ${plural(o.notes.length, 'note')}`;
+  if (it.kind === 'template') return [size, kind.join('')];
+  const n = blocksOf(draft()).filter((b) => b.motif === o.id).length;
+  return [size, [...kind, n ? `liés : ${plural(n, 'bloc')}` : 'aucun bloc'].join(', ')];
+}
+const facts = (it) => factLines(it).filter(Boolean).join(', ');
+// The main action of an item: "Ouvrir" a lesson, "Poser" a motif or a template at the playhead. The explorer closes.
+function mainAction(it) {
+  if (it.kind === 'lesson') {
+    return { icon: 'edit', text: 'Ouvrir', label: 'Ouvrir la leçon', off: isOpen(it), why: 'Cette leçon est déjà ouverte.',
+      run: () => { toggleExplorer(false); openDraft(it.obj.uid); } };
+  }
+  const off = !hist || !wide.matches, why = it.kind === 'motif' ? '' : 'Ouvrez une leçon pour poser le modèle.';
+  return it.kind === 'motif'
+    ? { icon: 'stamp', text: 'Poser', label: 'Poser un bloc à la tête de lecture', off, why,
+      run: () => { toggleExplorer(false); placeAt(placeMotif(it.obj.id, here()), it.key); } }
+    : { icon: 'stamp', text: 'Poser', label: 'Poser le modèle à la tête de lecture : il devient un motif de cette leçon', off, why,
+      run: () => { toggleExplorer(false); placeAt(motifFromTemplate(it.obj, here()), it.key); } };
+}
+const runMain = (it) => { const a = mainAction(it); if (!a.off) a.run(); };
+// The star of an item. The focus stays on the star of the same item after the lists are made again.
+function star(it) {
+  const on = isFav(it), b = ibtn('star', on ? 'Retirer des favoris' : 'Ajouter aux favoris', () => {
+    const where = b.closest('[id]')?.id;
+    store = toggleFav(store, it.key);
+    saveStore(store);
+    renderItems();
+    $(where)?.querySelector(`[data-star="${CSS.escape(it.key)}"]`)?.focus();
+  });
+  b.classList.add('st-star');
+  b.dataset.star = it.key;
+  b.setAttribute('aria-pressed', String(on));
+  return b;
+}
+function renderItems() {
+  renderQuick();
+  renderExplorer();
+}
+
+// Tab "Rapide": the favourites (8 at most, then "Tout voir" in the explorer) and the recent items.
+const FAV_MAX = 8;
+function renderQuick() {
+  const favs = favItems(), recents = (store.recents ?? []).map(itemOf).filter(Boolean);
+  $('favlist').replaceChildren(...favs.slice(0, FAV_MAX).map(quickRow));
+  $('nofavs').hidden = favs.length > 0;
+  $('favall').hidden = favs.length <= FAV_MAX;
+  $('favall').textContent = `Tout voir (${favs.length})`;
+  $('recentlist').replaceChildren(...recents.map(quickRow));
+  $('norecents').hidden = recents.length > 0;
+}
+// The picture and the name (2 lines at most); under them the kind icon, the main action and the star.
+function quickRow(it) {
+  const a = mainAction(it), btn = h('button', { type: 'button', className: 'btn st-sbtn', textContent: a.text, onclick: () => { if (!a.off) a.run(); } });
+  setDisabled(btn, a.off, a.why, a.label);
+  const kind = `${KINDS[it.kind]}${isOpen(it) ? ' ouverte' : ''}`, mark = icon(KIND_ICONS[it.kind]);
+  mark.classList.add('st-kind');
+  mark.setAttribute('aria-hidden', 'true');
+  const li = h('li', { className: `st-qrow${isOpen(it) ? ' now' : ''}`, title: `${kind} : ${it.name}\n${facts(it)}` },
+    picture(it), h('b', { textContent: it.name }), mark, btn, star(it));
+  li.setAttribute('aria-label', `${kind} : ${it.name}`);
+  if (isOpen(it)) li.setAttribute('aria-current', 'true');
+  return li;
+}
+$('favall').onclick = () => toggleExplorer(true, 'favs');
+
+// Explorer: over the main area, under the header. Chips (view.chip), search in all the chips ("/"), sort (view.sort),
+// a create button for the chip, the grid of cards and the detail pane of the chosen card. Below 900 px it is the list
+// of the lessons, to open one read only.
+let xOpen = false, xSel = null; // xSel: the key of the chosen card.
+function toggleExplorer(on = !xOpen, chip) {
+  if (on && chip) {
+    $('xsearch').value = '';
+    xSel = null;
+    setView({ chip });
+  }
+  if (on === xOpen) return renderExplorer();
+  const back = !on && $('explorer').contains(document.activeElement);
+  xOpen = on;
+  if (on) closeArp();
+  renderExplorer();
+  if (on) ($('xgrid').querySelector('[tabindex="0"]') ?? $('xsearch')).focus();
+  else if (back) $('explorebtn').focus();
+}
+function explorerItems() {
+  const d = draft(), q = norm($('xsearch').value.trim()), chip = wide.matches ? view.chip : 'lessons';
+  const lessons = store.drafts.map((x) => item('lesson', x)), motifs = motifsOf(d).map((m) => item('motif', m));
+  const templates = (store.templates ?? []).map((t) => item('template', t));
+  // The search looks in all the chips (the lessons only below 900 px).
+  const list = q ? (wide.matches ? [...lessons, ...motifs, ...templates] : lessons).filter((it) => norm(it.name).includes(q))
+    : { lessons, motifs, templates, favs: favItems() }[chip];
+  const rank = (it) => { const i = (store.recents ?? []).indexOf(it.key); return i < 0 ? RECENT_MAX : i; };
+  const sorted = list.map((it, i) => ({ it, i })).sort(view.sort === 'name' ? (a, b) => a.it.name.localeCompare(b.it.name, 'fr')
+    : (a, b) => rank(a.it) - rank(b.it) || (b.it.obj.updated ?? '').localeCompare(a.it.obj.updated ?? '') || b.i - a.i);
+  return { list: sorted.map((x) => x.it), q, chip, mixed: Boolean(q) || chip === 'favs' };
+}
+function renderExplorer() {
+  $('explorer').hidden = !xOpen;
+  $('explorebtn').setAttribute('aria-pressed', String(xOpen));
+  if (!xOpen && wide.matches) return;
+  const { list, q, chip, mixed } = explorerItems();
+  for (const b of $('xchips').children) {
+    b.setAttribute('aria-checked', String(b.dataset.chip === chip));
+    b.tabIndex = b.dataset.chip === chip ? 0 : -1;
+  }
+  $('xsort').value = view.sort;
+  if (!list.some((it) => it.key === xSel)) xSel = null;
+  const focus = $('xgrid').contains(document.activeElement) && document.activeElement.dataset.key;
+  $('xgrid').replaceChildren(...list.map((it, k) => card(it, it.key === xSel || (!xSel && k === 0), mixed)));
+  if (focus) $('xgrid').querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
+  $('xnone').hidden = list.length > 0;
+  $('xnone').textContent = q ? 'Aucun résultat.' : {
+    lessons: 'Aucune leçon sur cet appareil.',
+    motifs: draft() ? "Cette leçon n'a aucun motif. Choisissez des notes, puis « Créer un motif »." : 'Ouvrez une leçon pour voir ses motifs.',
+    templates: 'Aucun modèle. Enregistrez un motif comme modèle pour le réutiliser dans toutes vos leçons.',
+    favs: "Aucun favori. Cliquez sur l'étoile d'une carte.",
+  }[chip];
+  renderCreate(chip);
+  renderDetail(xSel && itemOf(xSel));
+}
+// A card: the picture, the name, one line of facts (with the kind when the list mixes the kinds), the star.
+// tab: the card that the Tab key reaches (the chosen card, else the first one); the arrows move between the cards.
+// The name and the facts have 2 lines each, reserved (studio.css). "Ouverte" is on the corner of the picture.
+function card(it, tab, mixed) {
+  const [f1, f2] = factLines(it, mixed);
+  const b = h('button', { type: 'button', className: 'st-xopen', title: `${it.name}\n${[f1, f2].filter(Boolean).join(', ')}`,
+    onclick: () => (wide.matches ? pick(it.key) : runMain(it)), ondblclick: () => runMain(it) },
+  picture(it), h('b', { textContent: it.name }), h('small', { textContent: f1 }), h('small', { textContent: f2 }));
+  b.dataset.key = it.key;
+  b.tabIndex = tab ? 0 : -1;
+  b.setAttribute('aria-pressed', String(it.key === xSel));
+  if (isOpen(it)) b.setAttribute('aria-current', 'true');
+  const li = h('li', { className: `st-xcard${isOpen(it) ? ' now' : ''}` }, b, star(it));
+  if (isOpen(it)) li.append(h('span', { className: 'st-tag', textContent: 'Ouverte' }));
+  return li;
+}
+function pick(key) {
+  xSel = key;
+  renderExplorer();
+  $('xgrid').querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+}
+// Arrows move in the grid (a row has as many cards as share the top of the first one), Enter does the main action.
+$('xgrid').addEventListener('keydown', (e) => {
+  const cards = [...$('xgrid').querySelectorAll('.st-xopen')], i = cards.indexOf(e.target);
+  if (i < 0) return;
+  if (e.key === 'Enter') { e.preventDefault(); runMain(itemOf(cards[i].dataset.key)); return; }
+  const top = cards[0].getBoundingClientRect().top, cols = cards.filter((c) => c.getBoundingClientRect().top === top).length;
+  const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols, Home: -cards.length, End: cards.length }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  pick(cards[Math.max(0, Math.min(cards.length - 1, i + d))].dataset.key);
+});
+// The create button of the chip. Its width is fixed (studio.css): the bar does not move when the chip changes. Below
+// 1100 px it shows its icon only: its name and its tooltip start with its text, the same in both.
+function renderCreate(chip) {
+  const b = $('xcreate'), set = (text, off, why, help) => {
+    $('xcreatetxt').textContent = text;
+    setDisabled(b, off, `${text} : ${why}`, `${text} : ${help}`);
+    b.setAttribute('aria-label', b.title);
+  };
+  if (chip === 'motifs') {
+    const why = hist ? motifWhy() : 'Ouvrez une leçon pour créer un motif.';
+    set('Créer un motif', Boolean(why), why && `${why[0].toLowerCase()}${why.slice(1)}`, 'avec les notes choisies, écrit une fois, posé partout');
+  } else if (chip === 'templates') {
+    set('Nouveau modèle', !motifsOf(draft()).length, hist ? "la leçon n'a aucun motif, créez d'abord un motif." : 'ouvrez une leçon pour enregistrer un de ses motifs.',
+      'choisissez un motif de la leçon, puis « Enregistrer comme modèle »');
+  } else {
+    set('Nouvelle leçon', false, '', 'vide, depuis le parcours ou un fichier MIDI');
+  }
+}
+$('xcreate').onclick = (e) => {
+  const b = e.currentTarget;
+  if (disabled(b)) return;
+  if (view.chip === 'motifs') return createMotif(b);
+  if (view.chip !== 'templates') return openMenuAt($('newmenu'), b);
+  // A template comes from a motif: the motifs of the lesson, the first one chosen, its button "Enregistrer comme modèle".
+  $('xsearch').value = '';
+  setView({ chip: 'motifs' });
+  pick(item('motif', motifsOf(draft())[0]).key);
+  $('xdetail').querySelector('[data-act="template"]')?.focus();
+};
+// The detail pane: the chosen card and all its actions, as buttons with a text.
+function renderDetail(it) {
+  if (!it) return $('xdetail').replaceChildren(h('p', { textContent: 'Choisissez une carte pour voir ses actions. Double-clic ou Entrée : ouvrir ou poser.' }));
+  // fn gets the button: the name popover opens under it.
+  const o = it.obj, a = mainAction(it), act = (id, text, label, fn) => {
+    const b = textBtn(id, text, false, '', label, () => fn(b));
+    b.dataset.act = id === 'bookmark' ? 'template' : id;
+    return b;
+  };
+  const acts = [textBtn(a.icon, a.text, a.off, a.why, a.label, a.run)];
+  if (it.kind === 'lesson') {
+    acts.push(
+      act('copy', 'Dupliquer', "Dupliquer la leçon : la copie s'ouvre", () => pick(itemKey('lesson', duplicateDraft(o.uid)))),
+      act('rename', 'Renommer', 'Renommer la leçon', (b) => askName(b, 'Renommer la leçon', o.title, (v) => renameDraft(o.uid, v), 120)),
+      act('download', 'Exporter', 'Exporter la leçon : lesson.json et song.mid', () => { if (!isOpen(it)) openDraft(o.uid); openExport(); }),
+      act('trash', 'Supprimer', 'Supprimer la leçon de cet appareil', () => askDelete(o.uid)));
+  } else if (it.kind === 'motif') {
+    acts.push(
+      act('edit', 'Modifier', 'Modifier le motif : tous ses blocs suivent', () => { toggleExplorer(false); editFromList(o); }),
+      act('rename', 'Renommer', 'Renommer le motif', (b) => askRename(o, b)),
+      act('bookmark', 'Enregistrer comme modèle', 'Enregistrer comme modèle pour toutes vos leçons', () => saveTemplate(o)),
+      act('trash', 'Supprimer', 'Supprimer le motif et ses blocs', () => deleteMotif(o)));
+  } else {
+    acts.push(
+      act('rename', 'Renommer', 'Renommer le modèle', (b) => renameTpl(o, b)),
+      act('trash', 'Supprimer', 'Supprimer le modèle', () => deleteTemplate(o)));
+  }
+  const on = isFav(it);
+  acts.push(act('star', on ? 'Retirer des favoris' : 'Ajouter aux favoris', on ? 'Retirer des favoris' : 'Ajouter aux favoris', () => {
+    store = toggleFav(store, it.key);
+    saveStore(store);
+    renderItems();
+    $('xdetail').querySelector('[data-act="star"]')?.focus();
+  }));
+  $('xdetail').replaceChildren(picture(it), h('h3', { textContent: it.name, title: it.name }),
+    h('p', { textContent: isOpen(it) ? 'Leçon ouverte' : KINDS[it.kind] }), h('p', { textContent: facts(it), title: facts(it) }), h('div', { className: 'st-xacts' }, ...acts));
+}
+for (const b of $('xchips').children) b.onclick = () => { setView({ chip: b.dataset.chip }); xSel = null; renderExplorer(); };
+arrows($('xchips'), (b) => b.click());
+$('xsearch').addEventListener('input', () => { xSel = null; renderExplorer(); });
+$('xsort').onchange = (e) => { setView({ sort: e.target.value }); renderExplorer(); };
+$('xclose').onclick = () => toggleExplorer(false);
+$('explorebtn').onclick = () => toggleExplorer();
 
 /* ---------- Arpeggio panel ---------- */
 // A popover over the left column (manual: a click on the roll does not close it), so that the roll shows the result
@@ -1528,14 +1859,7 @@ for (const g of $('arppop').querySelectorAll('[data-key]')) {
     renderArp();
   };
   for (const b of g.children) b.onclick = () => pick(b);
-  g.onkeydown = (e) => {
-    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const list = [...g.children], i = list.findIndex((b) => b.getAttribute('aria-checked') === 'true'), next = list[(i + d + list.length) % list.length];
-    pick(next);
-    next.focus();
-  };
+  arrows(g, pick);
 }
 $('arproot').onchange = (e) => { arpRoot = Number(e.target.value); renderArp(); };
 $('arpbtn').onclick = (e) => { if (arpOpen) closeArp(); else if (!disabled(e.currentTarget)) openArp(); };
@@ -1665,7 +1989,7 @@ $('emptynew').onclick = newLesson;
 let imp = null; // { title, data, tracks: Set, shift, shiftSet, grid, fixes, result }
 
 function openMidiDialog(file) {
-  $('midierror').textContent = '';
+  setErr($('midierror'), '');
   if (!$('dlg-midi').open) $('dlg-midi').showModal();
   if (file) loadMidiFile(file);
 }
@@ -1675,10 +1999,10 @@ async function loadMidiFile(file) {
   let data = null;
   try { data = readMidi(new Uint8Array(await file.arrayBuffer())); } catch { /* not a MIDI file */ }
   if (!data || !data.notes.length) {
-    $('midierror').textContent = data ? 'Ce fichier ne contient aucune note.' : "Ce fichier n'est pas un fichier MIDI valide.";
+    setErr($('midierror'), data ? 'Ce fichier ne contient aucune note.' : "Ce fichier n'est pas un fichier MIDI valide.");
     return;
   }
-  $('midierror').textContent = '';
+  setErr($('midierror'), '');
   imp = { title: file.name.replace(/\.[^.]+$/, ''), data, tracks: new Set(data.tracks.filter((t) => !t.drum).map((t) => t.index)), shift: 0, shiftSet: false, grid: Number($('midigrid').value), fixes: {} };
   $('miditracks').replaceChildren(...data.tracks.map((t) => {
     const box = h('input', { type: 'checkbox', checked: imp.tracks.has(t.index), onchange: (e) => {
@@ -1760,7 +2084,7 @@ $('folderfiles').onchange = (e) => { importFolder([...e.target.files]); e.target
 /* ---------- Lessons of the path ---------- */
 let pathItems = [];
 async function openPathDialog() {
-  $('patherror').textContent = '';
+  setErr($('patherror'), '');
   $('pathsearch').value = '';
   $('pathlist').replaceChildren();
   $('dlg-path').showModal();
@@ -1770,7 +2094,7 @@ async function openPathDialog() {
       .then((r) => r.json()).catch(() => ({ id, title: id }))));
     renderPath();
   } catch {
-    $('patherror').textContent = 'Impossible de charger les leçons du parcours. Vérifiez la connexion, puis réessayez.';
+    setErr($('patherror'), 'Impossible de charger les leçons. Vérifiez la connexion.', 'Impossible de charger les leçons du parcours. Vérifiez la connexion, puis réessayez.');
   }
 }
 function renderPath() {
@@ -1789,13 +2113,14 @@ async function fromPath(meta) {
     $('dlg-path').close();
     addDraft(d, `Copie de « ${meta.title} » créée.`);
   } catch {
-    $('patherror').textContent = "Impossible de charger cette leçon. Vérifiez la connexion, puis réessayez.";
+    setErr($('patherror'), 'Impossible de charger cette leçon. Vérifiez la connexion.', 'Impossible de charger cette leçon. Vérifiez la connexion, puis réessayez.');
   }
 }
 
 /* ---------- Export and learner preview ---------- */
 function goTo(item) {
   $('dlg-export').close();
+  toggleExplorer(false);
   if (item.ids) {
     playhead = item.beat;
     selectFound(item);
@@ -1813,6 +2138,9 @@ function goTo(item) {
     return $('roll').focus();
   }
   if (k.startsWith('motif-')) {
+    showTab($('tab-motifs'));
+    $('motifsearch').value = '';
+    renderMotifs();
     const m = motifsOf(draft()).find((x) => x.id === k.slice(6)), row = $('motiflist').querySelector(`[data-motif="${CSS.escape(k.slice(6))}"]`);
     return m && askRename(m, row ?? $('motiflist'));
   }
@@ -1923,8 +2251,25 @@ addEventListener('drop', (e) => {
 });
 
 /* ---------- Global keys and sound ---------- */
+// Keys of the page, also when the roll has the focus: E (explorer), "/" (its search), P (big preview), Escape (closes
+// the explorer, then the big preview). Not in a text field, a dialog or a popover (the arpeggio panel aside).
+function viewKey(e) {
+  if (!wide.matches || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], :popover-open:not(#arppop)')) return false;
+  const text = isTextField(e.target), k = e.key.toLowerCase();
+  if (e.key === 'Escape' && xOpen) {
+    if (e.target === $('xsearch') && e.target.value) return false; // The search field clears first.
+    toggleExplorer(false);
+  } else if (text) return false;
+  else if (e.key === '/' && xOpen) { $('xsearch').focus(); $('xsearch').select(); }
+  else if (k === 'e' && !e.shiftKey) toggleExplorer();
+  else if (k === 'p' && !e.shiftKey && hist) setZoom(!zoomed());
+  else if (e.key === 'Escape' && zoomed()) setZoom(false);
+  else return false;
+  return true;
+}
 addEventListener('keydown', (e) => {
   if (arpOpen && e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.preventDefault(); closeArp(); return; }
+  if (viewKey(e)) { e.preventDefault(); return; }
   if (!hist || !wide.matches || e.target === $('roll') || isTextField(e.target) || document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }

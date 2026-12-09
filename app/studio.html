@@ -67,6 +67,11 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
   <symbol id="i-rename" viewBox="0 0 24 24"><path d="M5 4h1a3 3 0 0 1 3 3 3 3 0 0 1 3-3h1"/><path d="M13 20h-1a3 3 0 0 1-3-3 3 3 0 0 1-3 3H5"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M9 7v10"/></symbol>
   <symbol id="i-unlink" viewBox="0 0 24 24"><path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 19v3"/><path d="M19 16h3"/></symbol>
+  <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M8 2h8l4 10H4L8 2Z"/><path d="M12 12v6"/><path d="M8 22v-2c0-1.1.9-2 2-2h4a2 2 0 0 1 2 2v2H8Z"/></symbol>
+  <symbol id="i-grow" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
@@ -90,28 +95,40 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <span class="st-sep st-wide"></span>
       <button class="ibtn st-flat st-wide" id="previewbtn" type="button" aria-pressed="false" aria-controls="preview" aria-label="Aperçu élève" title="Aperçu élève"><svg class="i"><use href="#i-ring"/></svg></button>
       <button class="ibtn st-flat st-wide" id="panelbtn" type="button" aria-pressed="false" aria-controls="lessonpanel" aria-label="Réglages de la leçon" title="Réglages de la leçon"><svg class="i"><use href="#i-form"/></svg></button>
+      <button class="ibtn st-flat" id="theme" type="button" aria-label="Allumer la lampe (mode sombre)" title="Allumer la lampe (mode sombre)"><svg class="i"><use href="#i-lamp"/></svg></button>
       <a class="ibtn st-flat" href="index.html" aria-label="Appli élève" title="Appli élève"><svg class="i"><use href="#i-back"/></svg></a>
     </div>
   </header>
 
-  <aside class="st-drafts" aria-labelledby="draftslabel">
-    <p class="label" id="draftslabel">Brouillons</p>
-    <button class="btn st-wide" id="newbtn" type="button"><svg class="i"><use href="#i-plus"/></svg>Nouvelle leçon</button>
-    <label class="st-search" id="draftsearchbox" hidden><svg class="i"><use href="#i-search"/></svg><input type="search" id="draftsearch" placeholder="Rechercher un brouillon" aria-label="Rechercher un brouillon"></label>
-    <ul class="st-list" id="draftlist"></ul>
-    <p class="st-none" id="nodrafts">Aucun brouillon sur cet appareil.</p>
-    <!-- Motifs of the open draft and templates of the device (studio.js, renderMotifs). Each list scrolls alone. -->
-    <section class="st-motifs" aria-labelledby="motifslabel">
-      <p class="label" id="motifslabel">Motifs</p>
+  <!-- Quick access (studio.js, renderQuick and renderMotifs): "Rapide" has the favourites and the recent items of all
+       kinds, "Motifs" the motifs of the open lesson. All the lessons, motifs and templates are in the explorer. -->
+  <aside class="st-drafts" aria-label="Accès rapide">
+    <div class="st-dtop">
+      <button class="btn" id="newbtn" type="button" aria-haspopup="menu"><svg class="i"><use href="#i-plus"/></svg>Nouvelle leçon</button>
+      <button class="btn" id="explorebtn" type="button" aria-pressed="false" aria-controls="explorer" aria-keyshortcuts="E" title="Explorateur : toutes les leçons, les motifs et les modèles (E)"><svg class="i"><use href="#i-grid"/></svg>Explorateur</button>
+    </div>
+    <div class="st-tabs st-qtabs" role="tablist" aria-label="Accès rapide">
+      <button role="tab" id="tab-quick" type="button" aria-selected="true" aria-controls="panel-quick">Rapide</button>
+      <button role="tab" id="tab-motifs" type="button" aria-selected="false" aria-controls="panel-motifs" tabindex="-1">Motifs</button>
+    </div>
+    <div class="st-quick" role="tabpanel" id="panel-quick" aria-labelledby="tab-quick">
+      <p class="label" id="favslabel">Favoris</p>
+      <ul class="st-list st-qlist" id="favlist" aria-labelledby="favslabel"></ul>
+      <p class="st-none" id="nofavs">Cliquez sur l'étoile d'une leçon, d'un motif ou d'un modèle.</p>
+      <button class="btn st-sbtn" id="favall" type="button" title="Voir tous les favoris dans l'explorateur" hidden>Tout voir</button>
+      <p class="label" id="recentslabel">Récents</p>
+      <ul class="st-list st-qlist" id="recentlist" aria-labelledby="recentslabel"></ul>
+      <p class="st-none" id="norecents">Les leçons ouvertes et les motifs posés viennent ici.</p>
+    </div>
+    <!-- Motifs of the open draft (studio.js, renderMotifs). The list scrolls alone. -->
+    <section class="st-motifs" role="tabpanel" id="panel-motifs" aria-labelledby="tab-motifs" hidden>
       <div class="st-mtools">
         <button class="btn st-sbtn" id="mcreate" type="button">Créer un motif</button>
         <button class="btn st-sbtn" id="marp" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="arppop" title="Arpège : ajouter un arpège ou arpéger des accords">Arpège</button>
       </div>
-      <ul class="st-list st-mlist" id="motiflist"></ul>
+      <label class="st-search" id="motifsearchbox" hidden><svg class="i"><use href="#i-search"/></svg><input type="search" id="motifsearch" placeholder="Rechercher un motif" aria-label="Rechercher un motif"></label>
+      <ul class="st-list st-mlist" id="motiflist" aria-label="Motifs de la leçon"></ul>
       <p class="st-none" id="nomotifs">Choisissez des notes, puis « Créer un motif ». Ou ajoutez un arpège.</p>
-      <p class="label" id="tplslabel">Modèles</p>
-      <ul class="st-list st-mlist st-tpls" id="tpllist" aria-labelledby="tplslabel"></ul>
-      <p class="st-none" id="notpls">Enregistrez un motif comme modèle pour le réutiliser dans toutes vos leçons.</p>
     </section>
   </aside>
 
@@ -235,7 +252,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
        Each part closes. Below 1280 px the column opens over the roll. -->
   <aside class="st-side" aria-label="Aperçu et réglages de la leçon">
     <section class="st-preview" id="preview" aria-labelledby="previewlabel">
-      <header class="st-sidehead"><p class="label" id="previewlabel">Aperçu élève</p><button class="ibtn st-close" id="previewclose" type="button" aria-label="Fermer l'aperçu élève" title="Fermer l'aperçu élève"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <header class="st-sidehead"><p class="label" id="previewlabel">Aperçu élève</p><span class="st-grow"></span><button class="ibtn st-close" id="pvzoom" type="button" aria-pressed="false" aria-keyshortcuts="P" aria-label="Agrandir l'aperçu" title="Agrandir l'aperçu"><svg class="i"><use href="#i-grow"/></svg></button><button class="ibtn st-close" id="previewclose" type="button" aria-label="Fermer l'aperçu élève" title="Fermer l'aperçu élève"><svg class="i"><use href="#i-x"/></svg></button></header>
       <div class="st-tabs st-arrival" id="pvarrival" role="radiogroup" aria-label="Arrivée des notes dans l'aperçu">
         <button type="button" role="radio" data-arrival="fall" title="Les notes tombent dans les colonnes, jusqu'aux chevalets.">Tombent</button>
         <button type="button" role="radio" data-arrival="out" title="Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.">Extérieur</button>
@@ -283,6 +300,28 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       </div>
     </section>
   </aside>
+
+  <!-- Explorer (studio.js, renderExplorer): all the lessons, the motifs of the open lesson and the templates, over the
+       main area under the header. Below 900 px it takes the place of the quick access, lessons only. -->
+  <section class="st-explorer" id="explorer" aria-label="Explorateur" hidden>
+    <div class="st-xbar">
+      <div class="st-tabs st-chips" id="xchips" role="radiogroup" aria-label="Contenu de l'explorateur">
+        <button type="button" role="radio" data-chip="lessons">Leçons</button>
+        <button type="button" role="radio" data-chip="motifs">Motifs de la leçon</button>
+        <button type="button" role="radio" data-chip="templates">Modèles</button>
+        <button type="button" role="radio" data-chip="favs">Favoris</button>
+      </div>
+      <label class="st-search st-xsearch"><svg class="i"><use href="#i-search"/></svg><input type="search" id="xsearch" placeholder="Rechercher partout" aria-label="Rechercher partout" aria-keyshortcuts="/" title="Cherche dans les leçons, les motifs et les modèles (/)"></label>
+      <select id="xsort" aria-label="Trier" title="Trier"><option value="recent">Récents</option><option value="name">Par nom</option></select>
+      <button class="btn st-xcreate" id="xcreate" type="button"><svg class="i"><use href="#i-plus"/></svg><span id="xcreatetxt">Nouvelle leçon</span></button>
+      <button class="ibtn st-close" id="xclose" type="button" aria-label="Fermer l'explorateur" title="Fermer l'explorateur"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="st-xmain">
+      <ul class="st-cards" id="xgrid" aria-label="Résultats"></ul>
+      <p class="st-none st-xnone" id="xnone"></p>
+    </div>
+    <aside class="st-xdetail" id="xdetail" aria-label="Détail"></aside>
+  </section>
 </div>
 
 <div id="importmenu" class="st-menu" role="menu" popover>
@@ -354,56 +393,76 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   </div>
 </div>
 
-<div id="keyhelp" class="popover st-keyhelp" popover>
-  <h2>Raccourcis du studio</h2>
-  <p>Ils agissent quand la grille des notes a le focus. Ctrl est Cmd sur Mac.</p>
-  <div class="st-keys">
-    <dl>
-      <dt><kbd>Double-clic</kbd></dt><dd>Ajouter une note</dd>
-      <dt><kbd>Entrée</kbd></dt><dd>Ajouter une note à la tête de lecture</dd>
-      <dt><kbd>Maj</kbd>+clic</dt><dd>Ajouter à la sélection</dd>
-      <dt><kbd>Ctrl</kbd>+<kbd>A</kbd></dt><dd>Tout sélectionner</dd>
-      <dt><kbd>Échap</kbd></dt><dd>Vider la sélection, puis terminer le motif</dd>
-      <dt><kbd>Suppr</kbd></dt><dd>Supprimer</dd>
-      <dt><kbd>Ctrl</kbd>+<kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd></dt><dd>Couper, copier, coller</dd>
-      <dt><kbd>Ctrl</kbd>+<kbd>D</kbd></dt><dd>Dupliquer</dd>
-      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Outil Sélection, Crayon, Grattage</dd>
-      <dt><kbd>Q</kbd></dt><dd>Aligner sur la grille</dd>
-      <dt><kbd>N</kbd></dt><dd>Nettoyer la sélection ou la dernière prise</dd>
-      <dt><kbd>S</kbd></dt><dd>Gratter vers l'aigu</dd>
-      <dt><kbd>Maj</kbd>+<kbd>S</kbd></dt><dd>Gratter vers le grave</dd>
-    </dl>
-    <dl>
-      <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Annuler</dd>
-      <dt><kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>Rétablir</dd>
-      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Déplacer d'un pas de grille</dd>
-      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Changer de corde</dd>
-      <dt><kbd>Maj</kbd>+<kbd>←</kbd> <kbd>→</kbd></dt><dd>Changer la durée</dd>
-      <dt><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Décaler d'une corde, notes et blocs</dd>
-      <dt>Double-clic sur un bloc</dt><dd>Modifier le motif</dd>
-      <dt><kbd>G</kbd></dt><dd>Aimanter à la grille ou non</dd>
-      <dt><kbd>Alt</kbd> en glissant</dt><dd>Inverser l'aimantation</dd>
-      <dt><kbd>Espace</kbd></dt><dd>Écouter ou arrêter</dd>
-      <dt><kbd>Début</kbd></dt><dd>Tête de lecture au début</dd>
-      <dt><kbd>Ctrl</kbd>+molette</dt><dd>Zoom</dd>
-    </dl>
-    <div class="st-keys-capture">
-      <p class="label">Saisie au valiha</p>
+<div id="keyhelp" class="popover st-keyhelp" popover aria-labelledby="keyhelptitle">
+  <h2 id="keyhelptitle">Raccourcis du studio</h2>
+  <div class="st-tabs st-keytabs" role="tablist" aria-label="Raccourcis du studio">
+    <button role="tab" id="tab-keysroll" type="button" aria-selected="true" aria-controls="keys-roll">Grille des notes</button>
+    <button role="tab" id="tab-keysall" type="button" aria-selected="false" aria-controls="keys-all" tabindex="-1">Studio, saisie et motifs</button>
+  </div>
+  <!-- The two tabs share one cell: the popover keeps the height of the taller one and never scrolls. -->
+  <div class="st-keypanes">
+    <div class="st-keys" role="tabpanel" id="keys-roll" aria-labelledby="tab-keysroll">
+      <p class="st-keysnote">Ils agissent quand la grille des notes a le focus. Ctrl est Cmd sur Mac.</p>
       <dl>
-        <dt><kbd>Espace</kbd></dt><dd>Pas à pas : ajouter un silence. En temps réel : arrêter la prise.</dd>
-        <dt><kbd>Retour arrière</kbd></dt><dd>Pas à pas : reprendre la dernière saisie</dd>
-        <dt><kbd>Échap</kbd></dt><dd>Arrêter la saisie et le micro</dd>
+        <dt><kbd>Double-clic</kbd></dt><dd>Ajouter une note</dd>
+        <dt><kbd>Entrée</kbd></dt><dd>Ajouter une note à la tête de lecture</dd>
+        <dt><kbd>Maj</kbd>+clic</dt><dd>Ajouter à la sélection</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>A</kbd></dt><dd>Tout sélectionner</dd>
+        <dt><kbd>Échap</kbd></dt><dd>Vider la sélection, puis terminer le motif</dd>
+        <dt><kbd>Suppr</kbd></dt><dd>Supprimer</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd></dt><dd>Couper, copier, coller</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>D</kbd></dt><dd>Dupliquer</dd>
+        <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Outil Sélection, Crayon, Grattage</dd>
+        <dt><kbd>Q</kbd></dt><dd>Aligner sur la grille</dd>
+        <dt><kbd>N</kbd></dt><dd>Nettoyer la sélection ou la dernière prise</dd>
+        <dt><kbd>S</kbd></dt><dd>Gratter vers l'aigu</dd>
+        <dt><kbd>Maj</kbd>+<kbd>S</kbd></dt><dd>Gratter vers le grave</dd>
+      </dl>
+      <dl>
+        <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Annuler</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>Rétablir</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Déplacer d'un pas de grille</dd>
+        <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Changer de corde</dd>
+        <dt><kbd>Maj</kbd>+<kbd>←</kbd> <kbd>→</kbd></dt><dd>Changer la durée</dd>
+        <dt><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Décaler d'une corde, notes et blocs</dd>
+        <dt>Double-clic sur un bloc</dt><dd>Modifier le motif</dd>
+        <dt><kbd>G</kbd></dt><dd>Aimanter à la grille ou non</dd>
+        <dt><kbd>Alt</kbd> en glissant</dt><dd>Inverser l'aimantation</dd>
+        <dt><kbd>Espace</kbd></dt><dd>Écouter ou arrêter</dd>
+        <dt><kbd>Début</kbd></dt><dd>Tête de lecture au début</dd>
+        <dt><kbd>Ctrl</kbd>+molette</dt><dd>Zoom</dd>
       </dl>
     </div>
-    <div class="st-keys-capture">
-      <p class="label">Motifs et blocs</p>
-      <ul class="st-keys-help">
-        <li>Créer : choisissez des notes, puis « Créer un motif ». Ou « Arpège ».</li>
-        <li>Poser : « Poser » dans la liste des motifs, ou glissez le motif sur la grille.</li>
-        <li>Modifier une fois pour toutes : double-cliquez sur un bloc, tous ses blocs suivent.</li>
-        <li>« Répéter » fait des copies, « Décaler » change de corde dans la gamme.</li>
-        <li>Modèles : « Enregistrer comme modèle » garde un motif pour toutes vos leçons.</li>
-      </ul>
+    <div class="st-keys" role="tabpanel" id="keys-all" aria-labelledby="tab-keysall" hidden>
+      <div class="st-keys-capture">
+        <p class="label">Partout dans le studio</p>
+        <dl>
+          <dt><kbd>E</kbd></dt><dd>Ouvrir ou fermer l'explorateur</dd>
+          <dt><kbd>/</kbd></dt><dd>Explorateur : rechercher</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Explorateur : changer de carte</dd>
+          <dt><kbd>Entrée</kbd></dt><dd>Explorateur : ouvrir la leçon ou poser le motif</dd>
+          <dt><kbd>P</kbd></dt><dd>Agrandir ou réduire l'aperçu élève</dd>
+          <dt><kbd>Échap</kbd></dt><dd>Fermer l'explorateur, réduire l'aperçu</dd>
+        </dl>
+      </div>
+      <div class="st-keys-capture">
+        <p class="label">Saisie au valiha</p>
+        <dl>
+          <dt><kbd>Espace</kbd></dt><dd>Pas à pas : ajouter un silence. En temps réel : arrêter la prise.</dd>
+          <dt><kbd>Retour arrière</kbd></dt><dd>Pas à pas : reprendre la dernière saisie</dd>
+          <dt><kbd>Échap</kbd></dt><dd>Arrêter la saisie et le micro</dd>
+        </dl>
+      </div>
+      <div class="st-keys-capture">
+        <p class="label">Motifs et blocs</p>
+        <ul class="st-keys-help">
+          <li>Créer : choisissez des notes, puis « Créer un motif ». Ou « Arpège ».</li>
+          <li>Poser : « Poser » dans l'onglet Motifs ou l'accès rapide, ou glissez le motif sur la grille.</li>
+          <li>Modifier une fois pour toutes : double-cliquez sur un bloc, tous ses blocs suivent.</li>
+          <li>« Répéter » fait des copies, « Décaler » change de corde dans la gamme.</li>
+          <li>Modèles : « Enregistrer comme modèle » garde un motif pour toutes vos leçons. Ils sont dans l'explorateur.</li>
+        </ul>
+      </div>
     </div>
   </div>
 </div>

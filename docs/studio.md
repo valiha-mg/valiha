@@ -9,11 +9,11 @@ format version 1.1). The studio needs no account and no server.
 
 | File | Role |
 |---|---|
-| `app/studio.html` | Page: header, drafts panel, overview, toolbar, roll, status line, right column (learner preview, lesson panel with its tabs), dialogs, menus. |
+| `app/studio.html` | Page: header, quick access (left column), overview, toolbar, roll, status line, right column (learner preview, lesson panel with its tabs), explorer, dialogs, menus. |
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` and the ring rules (`.str`, `.rot`, `.handpic`, `.radial`, `.ringhud`) come from `style.css`. Hand palette from `settings.css`. |
-| `app/src/studio.js` | Page logic: drafts, autosave, overview, form, sections tab, comments tab and editor, motifs column, motif edit mode, block bar, arpeggio panel, transport, learner preview, right column, import, export, menus, drop zone. |
+| `app/src/studio.js` | Page logic: drafts, autosave, theme, overview, form, sections tab, comments tab and editor, quick access, explorer, motifs tab, motif edit mode, block bar, arpeggio panel, transport, learner preview and big preview, right column, import, export, menus, drop zone. |
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
-| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates. |
+| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates, favourites and recent items. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
@@ -24,8 +24,8 @@ Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MA
 hides when `click` is missing),
 `lanes.js` (`createOverview`), `ring.js` (`createRing`), `radial.js`
 (`createRadial`), `score.js` (`firstGroup`, `CHORD`), `input.js` (`isTextField`),
-`settings.js` (`loadSettings`, `applySettings`, loaded by dynamic `import()`;
-when it fails, the system theme stays), `mic.js` (`openMic`, `micProblem`,
+`settings.js` (`loadSettings`, `applySettings`, `saveSettings` for the lamp
+button, loaded by dynamic `import()`; when it fails, the system theme stays), `mic.js` (`openMic`, `micProblem`,
 `micPerf`, `attackSongTime`), `hear.js` (`createHearing`), `instruments.js`
 (`loadInstruments`), `disks.js` (`shareUrl`), `vendor/Midi.js`.
 
@@ -163,8 +163,9 @@ times. A change to the motif shows in every place.
   Because the strings follow a scale, a shift keeps the figure in the scale.
   Block ids are unique integers in the draft.
 - Templates (`valiha.studio.v1`, `templates`): motif models shared by all
-  drafts, `{ id: 't-1', name, length, notes }`. `addTemplate(store, motif)`
-  and `removeTemplate(store, id)` return a new store.
+  drafts, `{ id: 't-1', name, length, notes }`. `addTemplate(store, motif)`,
+  `removeTemplate(store, id)` and `renameTemplate(store, id, name)` return a
+  new store.
 
 ### Expansion
 
@@ -298,9 +299,9 @@ block beat) and `block` (the block id).
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, arrival, arp }, templates: [template] }`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, null, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, templates: [template], favs: [key], recents: [key] }`. `favs` and `recents`: see "Quick access and explorer"; a store with no such arrays reads with `[]`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `zoom` is a boolean, the big preview; `chip` is `lessons`, `motifs`, `templates` or `favs` and `sort` is `recent` or `name`, the explorer; `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, false, null, `lessons`, `recent`, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
-| `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
+| `valiha.settings.v1` | The lamp button writes `theme` (see "Layout"). Read only: hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
 
 No new key: the entry by the valiha keeps nothing on the device except the notes of the draft.
@@ -456,9 +457,20 @@ C, X, V, D, Z, Y, Ctrl+Shift+Z, Escape (empties the selection, then ends the
 motif edit mode),
 Space, Home, 1, 2, 3 (tool, by key position, so AZERTY needs no Shift), G
 (snap), Q (align the selection to the grid), S (strum up), Shift+S (strum
-down), N ("Nettoyer"). The keyboard help ("Raccourcis du studio") lists them,
-with the keys of the entry by the valiha and a short help "Motifs et blocs"
-(5 lines: create, place, edit once for all, repeat and shift, models).
+down), N ("Nettoyer").
+
+Keys of the page, also when the roll has the focus, not in a text field, a
+dialog or a popover (the arpeggio panel aside): E opens or closes the
+explorer, "/" goes to its search, P makes the learner preview big or small,
+Escape closes the explorer, then makes the big preview small.
+
+The keyboard help ("Raccourcis du studio", `#keyhelp`) has two tabs, so that
+it never scrolls (the two panes share one cell, the popover keeps the height
+of the taller one): "Grille des notes" (the keys of the roll) and "Studio,
+saisie et motifs" ("Partout dans le studio": E, /, the arrows and Enter of the
+explorer, P, Escape; the keys of the entry by the valiha; a short help
+"Motifs et blocs", 5 lines: create, place, edit once for all, repeat and
+shift, models). Arrows move between the tabs.
 
 ## Comments
 
@@ -542,38 +554,39 @@ After "Nettoyer", in this order:
   and with no free note selected.
 - "Arpège" (`#arpbtn`, `aria-expanded`): opens or closes the arpeggio panel.
 
-### Left column
+### Tab "Motifs" of the left column
 
-Just under the drafts list, the section "Motifs" of the open draft. The
-drafts list takes its content height, half of the column at most; the motifs
-take the rest. Each list scrolls alone. Hidden with no draft and below
-900 px.
+The second tab of the quick access (see "Quick access and explorer"): the
+motifs of the open draft. The list scrolls alone. With no draft: "Ouvrez ou
+créez une leçon pour voir ses motifs."
 
-- Header: the label "Motifs" and two text buttons, always visible: "Créer un
-  motif" (`#mcreate`, as the toolbar button, inactive with its reason) and
-  "Arpège" (`#marp`, opens or closes the arpeggio panel).
+- Header: two text buttons, always visible: "Créer un motif" (`#mcreate`, as
+  the toolbar button, inactive with its reason) and "Arpège" (`#marp`, opens
+  or closes the arpeggio panel). With more than 8 motifs, a search
+  (`#motifsearch`, "Rechercher un motif"; "Aucun motif ne correspond."). A
+  search box (`.st-search`) has one frame: the input inside has no border and
+  no background.
 - One row per motif (`draggable`). Line 1: the name (ellipsis, full name in
   the tooltip), "n blocs" or "Aucun bloc", and on the right 3 icon buttons
   with tooltips: "Enregistrer comme modèle" (`addTemplate`, toast "Modèle
-  enregistré."), "Renommer" (name popover, `renameMotif`), "Supprimer"
-  (`removeMotif`; toast "Motif supprimé avec ses n blocs." with "Annuler", a
-  command that puts the motif and its blocks back). Line 2: a picture of its
-  notes (as the drafts) and two small text buttons: "Poser" (`placeMotif` at
-  the playhead, snapped) and "Modifier" (motif edit mode on its first block;
-  with no block, one is placed at the playhead first). A motif with an error
-  has an alert icon before its count and the error in its tooltip. The row of
-  the motif in edit mode is highlighted.
+  enregistré." with "Annuler"), "Renommer" (name popover, `renameMotif`),
+  "Supprimer" (`removeMotif`; toast "Motif supprimé avec ses n blocs." with
+  "Annuler", a command that puts the motif and its blocks back). Line 2: a
+  picture of its notes (as the drafts) and two small text buttons: "Poser"
+  (`placeMotif` at the playhead, snapped) and "Modifier" (motif edit mode on
+  its first block; with no block, one is placed at the playhead first). A
+  motif with an error has an alert icon before its count and the error in its
+  tooltip. The row of the motif in edit mode is highlighted.
 - Drag a row onto the roll: the roll shows the motif at the beat under the
   pointer (snapped); the drop places a block there.
-- "Modèles" (`store.templates`, all drafts), same layout: name, "n notes",
-  the icon button "Supprimer le modèle" (`removeTemplate`, toast with
-  "Annuler"); the picture and the text button "Poser" (`motifFromTemplate` at
-  the playhead).
-- Empty texts: "Choisissez des notes, puis « Créer un motif ». Ou ajoutez un
-  arpège." and "Enregistrez un motif comme modèle pour le réutiliser dans
-  toutes vos leçons.".
+- Empty text: "Choisissez des notes, puis « Créer un motif ». Ou ajoutez un
+  arpège."
+- The templates are in the explorer (chip "Modèles") and in the quick access
+  when they are favourites or recent items.
 
-A command from the column or a drop ends the motif edit mode first.
+A command from the column, the quick access, the explorer or a drop ends the
+motif edit mode first. An error of a motif in the export dialog opens this tab
+and the name popover of the motif.
 
 ### Blocks in the roll
 
@@ -654,7 +667,7 @@ A command from the column or a drop ends the motif edit mode first.
 ### Arpeggio panel
 
 `#arppop`, a manual popover of the `.notepop` component, 340 px wide, at the
-left of the window over the drafts column, top at the roll top: the roll shows
+left of the window over the left column, top at the roll top: the roll shows
 the result at the playhead. Opening it scrolls the roll so that the playhead
 is clear of the panel. No inner scroll.
 
@@ -784,23 +797,26 @@ the toolbar, the roll and the status line; on the right the learner preview
 
 | Part | Size |
 |---|---|
-| Drafts column | 232 px, 196 px up to 1380 px of window. The drafts list takes its content height (half of the column at most), "Motifs" the rest. |
+| Left column (quick access) | 232 px, 196 px up to 1380 px of window |
 | Right column | 340 px, 300 px up to 1380 px of window |
 | Overview, toolbar, status line | 66, 46 and 28 px high; 60, 44 and 26 px up to 820 px of window height; toolbar 68 px from 900 to 999 px of window (two rows) |
 
 - Header: title of the draft, save state (hidden below 1280 px), "points à
   vérifier" (below 1100 px only the icon and the count, the text stays for
-  screen readers), "Importer" (icon only below 1100 px), "Essayer dans
-  l'appli élève", "Exporter", the toggles "Aperçu élève" (`#previewbtn`) and
-  "Réglages de la leçon" (`#panelbtn`) with `aria-pressed`, back to the
-  learner app. The toggles are inactive with no draft. No theme button: the
-  studio follows the theme of the learner settings.
-- Drafts: "Nouvelle leçon", the search (more than 8 drafts), one row per
-  draft: a picture of its notes (40 x 28 px SVG, one line per note, high
-  strings at the top, hand colour), the title on two lines at most, "24 notes,
-  9 déc." on one line (ellipsis), the full text in the tooltip. "Dupliquer le
-  brouillon" and "Supprimer le brouillon" show on hover and on focus, always
-  on a touch screen.
+  screen readers; with nothing to check the pill keeps its place, hidden),
+  "Importer" (icon only below 1100 px), "Essayer dans l'appli élève",
+  "Exporter", the toggles "Aperçu élève" (`#previewbtn`) and "Réglages de la
+  leçon" (`#panelbtn`) with `aria-pressed`, the lamp (`#theme`), back to the
+  learner app. The toggles are inactive with no draft.
+- Lamp (`#theme`, the lamp icon of the learner app): "Allumer la lampe (mode
+  sombre)" or "Éteindre la lampe (mode clair)", the label names the theme
+  that it gives and follows the system theme too. A click saves the other
+  theme than the one on the screen in `valiha.settings.v1` (`saveSettings`),
+  then `applyTheme` applies it and reads the canvas colours again. The learner
+  app uses the same setting.
+- Left column: the quick access (see "Quick access and explorer"). The
+  pictures of the notes: 40 x 28 px SVG, one line per note, high strings at
+  the top, hand colour.
 - Overview: the whole lesson with `createOverview` of `lanes.js` on a strip
   of paper (paper tokens in both themes, as in the learner app), the playhead
   and the chosen passage. Above the strip, the passages as typed chapters
@@ -810,16 +826,18 @@ the toolbar, the roll and the status line; on the right the learner preview
   of the roll (`roll.span`). A click on the strip moves the playhead (snapped
   as the ruler) and centres the roll on it; a drag centres the roll on the
   pointer and keeps the playhead (`roll.scrollTo`). Right of the strip: the
-  clock "0:06 / 0:20" (`#clock`).
+  clock "0:06 / 0:20" (`#clock`, fixed width: the strip does not move when
+  the time gets longer).
 - Toolbar, in this order: undo, redo; tools, strum menu; "Saisie au valiha",
   "Nettoyer"; "Répéter", "Décaler vers l'aigu", "Décaler vers le grave",
   "Créer un motif", "Arpège" (see "Motifs in the studio"); grid, snap; zoom out, zoom in, "Tout afficher"; "Commenter"
   (`#commentbtn`: the range of the selection, else the passage that loops;
   inactive with "Sélectionnez des notes ou choisissez un passage."); then on
   the right "Tête de lecture au début" (`#home`), "Écouter" (round), loop,
-  metronome, "Prise audio"; keyboard help.
-- Status line: the hint (`#hint`) on the left; on the right (`#pos`) the
-  string and the time under the pointer ("Corde 4 (ré 4), mesure 3, temps 2",
+  metronome, "Prise audio" (with no take its place stays empty, so that the
+  transport does not move); keyboard help.
+- Status line: the hint (`#hint`, one line, ellipsis) on the left; on the
+  right (`#pos`, fixed width, right aligned) the string and the time under the pointer ("Corde 4 (ré 4), mesure 3, temps 2",
   time on the grid step, 1/16 beat when snap is off, through `roll.at`), else
   the count of selected notes and blocks.
 - Learner preview: a switch under its header ("Tombent", "Extérieur",
@@ -835,8 +853,30 @@ the toolbar, the roll and the status line; on the right the learner preview
   settings apply. It follows the studio playhead. While the studio plays, a
   string that sounds flashes on the ring and the notes that the playhead
   passes show as hits (as the listen mode of the app). No pointer input.
+- Big preview (`#pvzoom` in the preview header, before the x button,
+  `aria-pressed`, "Agrandir l'aperçu" or "Réduire l'aperçu", key P,
+  `view.zoom`): the ring box (ring, radial notes or lanes) takes the place of
+  the roll and the status line, under the overview and the toolbar, which stay
+  usable: the teacher plays the lesson and watches it big. In the column the
+  preview keeps only its header (with `#pvzoom`) and the arrival switch, and
+  the lesson panel takes the freed height. The left column, the overview and
+  the toolbar do not change size.
+  Below 1280 px the box stops at the left edge of the column over the roll.
+  The canvases follow their box (`ResizeObserver` in `radial.js` and
+  `lanes.js`; the ring is an SVG with a viewBox). The same button, P or
+  Escape makes it small again; closing the preview ends it. The key P opens
+  the preview first when it is closed. The roll gives its focus to the button.
 - Lesson panel: the tabs "Leçon", "Passages", "Commentaires" (a segmented
   control) and the fields in two columns (title, id, instruction full width).
+  Each field has a message line of fixed height under it: one line, a short
+  text that fits a half column ("Titre requis.", "Minuscules, chiffres et
+  tirets.", "Entier de 30 à 240.", "160 caractères au plus.", "Auteur
+  requis.", "Source requise."), the full text of `validate` in its tooltip. A
+  message never moves the form. The same rule holds for the message line of
+  the "Passages" tab ("Début et fin : 0 temps ou plus.", "La fin doit suivre
+  le début.", "Les passages se chevauchent.") and of the dialogs (MIDI import,
+  lessons of the path). The dialogs open near the top of the window
+  (`margin-top: 7dvh`), so that a dialog that grows does not move.
   The form keeps its height when another tab shows; the passages and the
   comments lie over it and only their list scrolls. A tab that opens
   (`selectTab`: new lesson, export error) opens the panel first.
@@ -846,4 +886,98 @@ the toolbar, the roll and the status line; on the right the learner preview
   the right of the roll, under the overview and the toolbar, `min(340px,
   75%)` wide; it is closed at each load and its state is not kept.
 - Below 900 px: a message says that the studio needs a computer or a
-  landscape tablet; the drafts open read only and the export works.
+  landscape tablet. The explorer takes the place of the quick access, with the
+  lessons only (no chip, sort, create button or detail pane): a click on a
+  card opens the draft read only, and the export works.
+
+## Quick access and explorer
+
+A teacher gets many lessons, motifs and templates. The left column holds the
+quick access; the explorer holds all of them.
+
+### Data
+
+`studio-model.js`, pure, each returns a new store:
+
+- `itemKey(kind, id, uid)`: `lesson:<draft uid>`, `template:<template id>`,
+  `motif:<draft uid>:<motif id>` (a motif belongs to its lesson).
+  `readKey(key)` gives `{ kind, id, uid }`; `findItem(store, key)` the
+  draft, template or motif, or null.
+- `toggleFav(store, key)`: adds the key first in `favs`, or removes it.
+- `pushRecent(store, key)`: the key first in `recents`, once, 6 at most
+  (`RECENT_MAX`).
+- `pruneKeys(store)`: drops the keys whose item no longer exists.
+  `loadStore` runs it, not each save, so that "Annuler" after a delete finds
+  the star again. Limit: a new motif can get the id of a deleted one, and with
+  it its star.
+
+The studio pushes a recent item when a lesson opens (`openDraft`) and when a
+motif or a template is placed ("Poser", a drop on the roll). A favourite or a
+recent motif shows only while its lesson is open.
+
+### Quick access (left column)
+
+- Top: "Nouvelle leçon" (`#newbtn`, the menu "Leçon vide", "Partir d'une
+  leçon du parcours", "Importer un fichier MIDI") and "Explorateur"
+  (`#explorebtn`, grid icon, `aria-pressed`, key E).
+- Two tabs (`.st-tabs`, arrows move): "Rapide" (`#tab-quick`) and "Motifs"
+  (`#tab-motifs`, see "Tab Motifs of the left column").
+- "Rapide": "Favoris" (`#favlist`, 8 at most, its own scroll when needed, 60 %
+  of the tab at most; with more, "Tout voir (n)" `#favall` opens the explorer
+  on the chip "Favoris"; empty: "Cliquez sur l'étoile d'une leçon, d'un motif
+  ou d'un modèle."), then "Récents" (`#recentlist`; empty: "Les leçons
+  ouvertes et les motifs posés viennent ici.").
+- A row: the picture of its notes and the name (2 lines at most, no cut for a
+  normal name); under the name a small kind icon (lesson: form, motif: motif,
+  template: bookmark), one text button and the star. The kind is in the
+  `aria-label` of the row ("Leçon : name", "Leçon ouverte : name", "Motif :
+  name", "Modèle : name") and in its tooltip with the facts. The open lesson
+  is highlighted. "Ouvrir"
+  a lesson (inactive for the open one: "Cette leçon est déjà ouverte."),
+  "Poser" a motif or a template at the playhead (`placeMotif`,
+  `motifFromTemplate`; inactive with no draft). The star (`.st-star`,
+  `aria-pressed`, "Ajouter aux favoris" or "Retirer des favoris") is filled
+  in `--bamboo` for a favourite.
+
+### Explorer
+
+`#explorer`, over the main area and the right column, under the header. The
+left column stays. "Explorateur", E, the x button (`#xclose`) or Escape opens
+or closes it; the editor is as before. It closes when a lesson opens or is
+created, when a motif or a template is placed, and on an error of the export.
+
+- Bar (`.st-xbar`, one line from 960 px of window, compact chips; below 960
+  px it may wrap): the chips "Leçons", "Motifs
+  de la leçon", "Modèles", "Favoris" (`#xchips`, radios, arrows move,
+  `view.chip`); the search `#xsearch` ("Rechercher partout", key "/"; it
+  looks in the three kinds and each card then shows its kind; Escape clears
+  it first); the sort `#xsort` ("Récents": recent items first, then
+  the lessons by date, then the newest items; "Par nom"; `view.sort`); the create
+  button `#xcreate` (fixed width; below 1100 px its icon only, its
+  `aria-label` and tooltip start with its text): "Nouvelle leçon" (the menu of
+  `#newbtn`), "Créer un motif" (the selected notes of the roll; inactive with
+  the reason of the toolbar button), "Nouveau modèle" (goes to the chip
+  "Motifs de la leçon" with its first motif chosen and the focus on
+  "Enregistrer comme modèle"; inactive with no motif).
+- Cards (`#xgrid`, the only scroll), all of the same height: the picture,
+  the name on 2 lines (reserved), two lines of facts (reserved): "8 mesures,
+  24 notes" then "9 déc." (a lesson, "Aucune note" when empty), "1 mesure, 6
+  notes" then "liés : 3 blocs" or "aucun bloc" (a motif), "1 mesure, 6
+  notes" (a template). The kind starts the second line when the list mixes
+  the kinds (search, "Favoris"): "Leçon, 9 déc.". The star is on the top
+  right corner of the picture, the tag "Ouverte" of the open lesson on the top
+  left corner. A click chooses the card (`aria-pressed`); a double click or Enter
+  does the main action ("Ouvrir", "Poser") and closes the explorer. Arrows
+  move between the cards (Up and Down by one row), Home and End go to the
+  first and the last one. Empty: "Aucun résultat." or a text for the chip.
+- Detail (`#xdetail`, 280 px, no scroll): the picture, the name, the kind,
+  the facts, then the actions as buttons with a text. A lesson: "Ouvrir",
+  "Dupliquer" (the copy opens and is chosen; toast "Brouillon dupliqué" with
+  "Annuler"), "Renommer" (name popover; the open lesson: `setMeta('title')`,
+  one command of its history; another lesson: a toast "Leçon renommée." with
+  "Annuler"), "Exporter" (opens the lesson, then the export dialog),
+  "Supprimer" (the dialog "Supprimer le brouillon ?", then a toast with
+  "Annuler"). A motif: "Poser", "Modifier", "Renommer", "Enregistrer comme
+  modèle", "Supprimer". A template: "Poser", "Renommer" (toast "Modèle
+  renommé." with "Annuler"), "Supprimer". Last: "Ajouter aux favoris" or
+  "Retirer des favoris".

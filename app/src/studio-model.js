@@ -741,16 +741,22 @@ export function draftToLesson(d, tuning) {
 
 /* ---------- Storage ---------- */
 
+export const CHIPS = ['lessons', 'motifs', 'templates', 'favs']; // Chips of the explorer.
+export const SORTS = ['recent', 'name']; // Sort of the explorer.
+
 // Options of the page: tool, grid step, snap to grid, strum spread in ms, the two parts of the right column
-// (learner preview, lesson panel) from 1280 px, and the last choices of the arpeggio panel. Invalid values give the default.
+// (learner preview, lesson panel) from 1280 px, the big learner preview (zoom), the chip and the sort of the explorer,
+// and the last choices of the arpeggio panel. Invalid values give the default.
 export function readView(v) {
-  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null,
-    arp: { size: 3, figure: 'up', step: 1 / 2, bars: 1 } };
+  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null,
+    chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 1 / 2, bars: 1 } };
   if (TOOLS.includes(v?.tool)) view.tool = v.tool;
   if (GRIDS.includes(v?.grid)) view.grid = v.grid;
   if (typeof v?.snap === 'boolean') view.snap = v.snap;
   if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;
-  for (const k of ['preview', 'panel']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
+  for (const k of ['preview', 'panel', 'zoom']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
+  if (CHIPS.includes(v?.chip)) view.chip = v.chip;
+  if (SORTS.includes(v?.sort)) view.sort = v.sort;
   if (ARRIVALS.includes(v?.arrival)) view.arrival = v.arrival; // null: the arrival of the learner settings.
   const a = v?.arp;
   if (a?.size === 4) view.arp.size = 4;
@@ -762,19 +768,57 @@ export function readView(v) {
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const isTemplate = (t) => t && typeof t.id === 'string' && typeof t.name === 'string' && t.length > 0 && Array.isArray(t.notes);
+const keys = (v) => [...new Set(list(v).filter((k) => typeof k === 'string'))];
 
-// { drafts: [draft], open: uid | null, view, templates: [template] }. Never throws: no storage gives an empty store.
+// { drafts: [draft], open: uid | null, view, templates: [template], favs: [key], recents: [key] }. Never throws: no
+// storage gives an empty store. A store saved before the favourites reads with no favourite and no recent item.
 export function loadStore(storage) {
   try {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
     if (v && Array.isArray(v.drafts)) {
       const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
         .map((d) => ({ ...newDraft(0), ...d, comments: list(d.comments), motifs: list(d.motifs), blocks: list(d.blocks) }));
-      return { drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view), templates: list(v.templates).filter(isTemplate) };
+      return pruneKeys({ drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view),
+        templates: list(v.templates).filter(isTemplate), favs: keys(v.favs), recents: keys(v.recents).slice(0, RECENT_MAX) });
     }
   } catch { /* No storage or bad JSON: start empty. */ }
-  return { drafts: [], open: null, view: readView(), templates: [] };
+  return { drafts: [], open: null, view: readView(), templates: [], favs: [], recents: [] };
 }
+
+/* ---------- Favourites and recent items ---------- */
+// The quick access and the explorer name an item by a key: 'lesson:<draft uid>', 'template:<template id>', or
+// 'motif:<draft uid>:<motif id>' (a motif belongs to its lesson). All return a new store.
+export const RECENT_MAX = 6;
+export const itemKey = (kind, id, uid) => (kind === 'motif' ? `motif:${uid}:${id}` : `${kind}:${id}`);
+// { kind, id, uid } of a key. uid: the draft of a motif.
+export function readKey(key) {
+  const i = key.indexOf(':'), kind = key.slice(0, i), rest = key.slice(i + 1);
+  if (kind !== 'motif') return { kind, id: rest };
+  const j = rest.lastIndexOf(':');
+  return { kind, id: rest.slice(j + 1), uid: rest.slice(0, j) };
+}
+// The item of a key in the store, or null.
+export function findItem(store, key) {
+  const { kind, id, uid } = readKey(key);
+  if (kind === 'lesson') return store.drafts.find((d) => d.uid === id) ?? null;
+  if (kind === 'template') return (store.templates ?? []).find((t) => t.id === id) ?? null;
+  if (kind === 'motif') return store.drafts.find((d) => d.uid === uid)?.motifs?.find((m) => m.id === id) ?? null;
+  return null;
+}
+// A new favourite goes first.
+export const toggleFav = (store, key) => {
+  const favs = store.favs ?? [];
+  return { ...store, favs: favs.includes(key) ? favs.filter((k) => k !== key) : [key, ...favs] };
+};
+// The item goes first, once; RECENT_MAX items at most.
+export const pushRecent = (store, key) => ({ ...store, recents: [key, ...(store.recents ?? []).filter((k) => k !== key)].slice(0, RECENT_MAX) });
+// Drops the keys whose item no longer exists. loadStore runs it, so that "Annuler" after a delete in the session finds
+// the favourite again. ponytail: a new motif can get the id of a deleted one (nextKey), and with it its star; a
+// unique motif id per draft would fix it.
+export const pruneKeys = (store) => {
+  const ok = (k) => findItem(store, k) !== null;
+  return { ...store, favs: (store.favs ?? []).filter(ok), recents: (store.recents ?? []).filter(ok) };
+};
 
 // Templates: motif models shared by all drafts. Both return a new store.
 export const addTemplate = (store, m) => {
@@ -782,6 +826,7 @@ export const addTemplate = (store, m) => {
   return { ...store, templates: [...templates, { id: nextKey(templates, 't'), name: m.name, length: m.length, notes: m.notes }] };
 };
 export const removeTemplate = (store, id) => ({ ...store, templates: (store.templates ?? []).filter((t) => t.id !== id) });
+export const renameTemplate = (store, id, name) => ({ ...store, templates: (store.templates ?? []).map((t) => (t.id === id ? { ...t, name } : t)) });
 
 // Returns false when the storage refuses the write (full, blocked).
 export function saveStore(store, storage) {
