@@ -151,9 +151,18 @@ try {
 
     <section class="tube" aria-label="Section du tube : une corde par point">
       <svg id="ring" viewBox="0 0 600 600" role="group" aria-label="Cordes de la valiha autour du tube. Touchez une corde pour la jouer. Posez plusieurs doigts pour un accord. Glissez sur les cordes pour gratter."></svg>
-      <!-- Arrival modes "out" and "in": the radial lanes (radial.js) and the count-in at the centre of the ring. -->
+      <!-- Arrival modes "out" and "in": the radial lanes (radial.js), the count-in at the centre of the ring, and in
+           its place during the lesson the judgement, the next string, the next notes and the series (app.js). The
+           sheet keeps the next string and the judgement for screen readers. -->
       <canvas class="radial" id="radial" aria-hidden="true"></canvas>
       <div class="countin ringcount" aria-live="polite"></div>
+      <div class="ringhud" aria-hidden="true">
+        <p class="rj" id="hudjudge"></p>
+        <p class="rn" id="hudname"></p>
+        <p class="rh" id="hudhand"></p>
+        <p class="rq" id="hudnext"></p>
+        <p class="rs" id="hudseries"></p>
+      </div>
       <div class="arrival" id="arrival" role="radiogroup" aria-label="Arrivée des notes">
         <button type="button" role="radio" aria-checked="true" data-arrival="fall" title="Les notes tombent dans les colonnes de la feuille, jusqu'aux chevalets.">Tombent</button>
         <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="out" title="Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.">De l'extérieur</button>
@@ -296,11 +305,11 @@ try {
   <div class="set-panel" role="tabpanel" id="help-panel-play" aria-labelledby="help-tab-play">
     <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
     <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
-    <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend.</p>
-    <p>Sous le cercle, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « De l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle jusqu'à leur corde et grossissent en approchant. Un cercle se referme sur la corde : jouez quand il la touche.</p>
+    <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et MIDI : Calibrer mesure le décalage du micro.</p>
+    <p>Sous le cercle, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « De l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle jusqu'à leur corde et grossissent en approchant. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
-    <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt. Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>
+    <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt (le centre du cercle, si les notes arrivent sur le cercle). Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>
     <p>Les mains à gauche et à droite du cercle montrent les doigts à utiliser, puis le doigt qui joue, à la couleur de la note. Pour les masquer, décochez « Illustration des mains » (onglet Affichage).</p>
     <p>Autour du cercle, chaque corde qui sonne pousse une vague à la couleur de sa note : do rouge, sol orange, ré jaune, la vert, mi bleu, si indigo, fa violet. Deux notes à la quinte ont des couleurs voisines, deux notes à la tierce des couleurs opposées. Le nom de la note grossit au même moment, selon le volume. Réglez sa « Sensibilité de la membrane » dans Réglages, onglet Affichage.</p>
   </div>

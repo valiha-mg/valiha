@@ -20,7 +20,8 @@ function el(parent, tag, attrs) {
   return e;
 }
 
-// sheet: { name, hand }, two HTML elements of the sheet that name the next string, its hand and its finger.
+// sheet: { name: [element], hand: [element] }, the HTML elements that name the next string, its hand and its finger
+// (on the sheet, at the centre of the ring).
 export function createRing(svg, tuning, sheet) {
   svg.replaceChildren();
   const strings = tuning.strings;
@@ -43,7 +44,7 @@ export function createRing(svg, tuning, sheet) {
     el(svg, 'polygon', { points: p, fill: 'var(--tube-deep)', opacity: k % 2 ? 0.3 : 0.7 });
     if (k % 2 === 0) el(svg, 'circle', { cx: pt(132, m)[0], cy: pt(132, m)[1], r: 2.2, fill: 'var(--tube-deep)', opacity: 0.6 });
   }
-  // The centre stays empty: the sheet names the next string (one place for each piece of information).
+  // The centre disc: in the arrival modes "out" and "in" the app shows the next strings there (.ringhud).
   el(svg, 'circle', { cx: CX, cy: CY, r: 94, fill: 'var(--surface)', stroke: 'var(--tube-deep)', 'stroke-width': 1.5 });
 
   // Hands: an arc for the palm, and up to 3 finger markers on the strings. A marker has no letter: its title names
@@ -123,18 +124,21 @@ export function createRing(svg, tuning, sheet) {
 
     const gs = group.map((i) => strings[i]);
     const sameHand = gs.length > 0 && gs.every((s) => s.hand === gs[0].hand);
-    // The sheet: the name and octave of each string, a dot in the colour of its note. A strum shows its first and
-    // last strings with an arrow, so that a long strum fits on one line.
+    // The name and octave of each string, a dot in the colour of its note (--c, for the centre of the ring). A strum
+    // shows its first and last strings with an arrow, so that a long strum fits on one line.
     const shown = strum ? [gs[0], gs.at(-1)] : gs;
-    sheet.name.replaceChildren(...shown.flatMap((s, k) => {
-      const dot = document.createElement('i'), sub = document.createElement('sub');
+    for (const e of sheet.name) e.replaceChildren(...shown.flatMap((s, k) => {
+      const span = document.createElement('span'), dot = document.createElement('i'), sub = document.createElement('sub');
+      span.style.setProperty('--c', noteColor(s.name));
       dot.style.background = noteColor(s.name);
       sub.textContent = s.octave;
-      return [...(k ? [strum ? ' → ' : ' '] : []), dot, s.name, sub];
+      span.append(dot, s.name, sub);
+      return [...(k ? [strum ? ' → ' : ' '] : []), span];
     }));
     const hands = sameHand ? HAND[gs[0].hand] : 'Deux mains';
-    sheet.hand.textContent = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'}, ${hands.toLowerCase()}`
+    const hand = !gs.length ? '' : gs.length > 1 ? `${strum ? 'Grattez' : 'Ensemble'}, ${hands.toLowerCase()}`
       : `${hands}, ${FINGER_NAMES[fingers.get(group[0]) - 1]}`;
+    for (const e of sheet.hand) e.textContent = hand;
 
     // A hand with no next string keeps its markers where they are. The pictures light only the fingers of the
     // group to play now: the next note of the other hand comes later, so its picture shows no finger.

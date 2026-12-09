@@ -1,14 +1,14 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
 // header, path, sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
 import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle } from './lesson.js';
-import { createScorer, firstGroup, WINDOWS, CHORD } from './score.js';
+import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
 import {
   loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay,
 } from './progress.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
 import { createRing } from './ring.js';
-import { createMembrane, lift } from './membrane.js';
+import { createMembrane, lift, noteColor } from './membrane.js';
 import { createLanes, createOverview } from './lanes.js';
 import { createRadial } from './radial.js';
 import { createAudio } from './audio.js';
@@ -134,8 +134,9 @@ $('theme').onclick = () => {
 };
 // The settings module saves each change itself. Third argument: the audio object, for runCalibration(audio).
 // Fourth: the tuning of the learner, for the "Accordage" group: its button opens the tuner screen.
+// Fifth: listenMic, for the microphone calibration.
 $('settingsbtn').onclick = () => openSettings(settings, (next) => { settings = next; useSettings(); }, audio,
-  tuning && { tuning, open: openTuning });
+  tuning && { tuning, open: openTuning }, listenMic);
 
 /* ---------- The valihas of the learner and the tuner screen ---------- */
 // The tuner screen replaces the lanes. The lesson pauses and its play controls are inactive.
@@ -181,7 +182,7 @@ $('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
 function applyInstrument(announce) {
   tuning = Object.assign(tuning ?? {}, buildInstrument(currentInst()));
   hearing = null; // The microphone hears the new strings from the next block.
-  ring = createRing($('ring'), tuning, { name: $('nextname'), hand: $('nexthand') });
+  ring = createRing($('ring'), tuning, { name: [$('nextname'), $('hudname')], hand: [$('nexthand'), $('hudhand')] });
   membrane = reduce ? null : createMembrane($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
   radial = createRadial($('radial'), $('ring'), tuning, R, reduce);
@@ -435,6 +436,16 @@ function newRun(from) {
   runClosed = false;
 }
 
+// The series: the notes hit one after the other in the current run. A miss sets it to 0, a wrong string does not.
+// Each seek starts a new run at 0. No points, no multiplier. The centre of the ring shows it from 3, with a pulse
+// every 10.
+let series = 0;
+function showSeries(pulse = false) {
+  const S = $('hudseries');
+  S.textContent = series >= 3 ? `${series} d'affilée` : '';
+  if (pulse) restartAnim(S, 'beat');
+}
+
 // Practice time goes to the progress in whole seconds. The preview saves nothing.
 function flushTime() {
   const s = Math.floor(practiced);
@@ -466,6 +477,8 @@ function seek(time) {
   listenNext = listenLit = firstAt(t);
   lastBeat = Math.ceil(t / lesson.beat - 1e-9) - 1; // A beat exactly at t clicks when play starts.
   if (!listen) newRun(t);
+  series = 0;
+  showSeries();
   $('summary').hidden = true;
   renderHud();
 }
@@ -480,22 +493,33 @@ function selectRange(k, r = null, at = null) {
   seek(at ?? range.start);
 }
 
-function judge(grade) {
-  const J = $('judge');
-  J.textContent = { perfect: 'Parfait', good: 'Bien', miss: 'Raté' }[grade];
-  J.className = `judge ${grade}`;
-  restartAnim(J, 'show');
+// The judgement of a note, on the sheet and at the centre of the ring. offset: the press time minus the note time
+// (negative: early), for "Bien".
+const JUDGES = [$('judge'), $('hudjudge')];
+function judge(grade, offset = null) {
+  const word = { perfect: 'Parfait', good: 'Bien', miss: 'Raté' }[grade];
+  $('judge').textContent = word;
+  const side = document.createElement('small');
+  side.textContent = grade === 'good' && offset !== null ? (offset < 0 ? 'en avance' : 'en retard') : '';
+  $('hudjudge').replaceChildren(word, side);
+  for (const J of JUDGES) {
+    J.classList.remove('perfect', 'good', 'miss');
+    J.classList.add(grade);
+    restartAnim(J, 'show');
+  }
   clearTimeout(judge.timer);
-  judge.timer = setTimeout(() => J.classList.remove('show'), 700);
+  judge.timer = setTimeout(() => JUDGES.forEach((J) => J.classList.remove('show')), 700);
+  series = grade === 'miss' ? 0 : series + 1;
+  showSeries(series > 0 && series % 10 === 0);
 }
 
-function onHit({ note, grade }) {
+function onHit({ note, grade, offset }) {
   if (!preview && !progress.days.includes(today())) {
     progress = practiceDay(progress, today());
     saveProgress(progress);
     renderStreak();
   }
-  judge(grade);
+  judge(grade, offset);
   if (settings.arrival === 'fall') lanes.spark(note.string, grade, note.id);
   renderHud();
 }
@@ -763,6 +787,7 @@ function updateGuide(at) {
     ? n.time >= at
     : n.time >= at - WINDOWS.good && scorer.grade(n.id) === null));
   const group = firstGroup(pending);
+  showComing(pending.slice(group.length, group.length + 3));
   // The next strings of each hand: its strings in the group, or else its next note and the notes of its chord.
   const targets = {};
   for (const h of ['left', 'right']) {
@@ -770,6 +795,22 @@ function updateGuide(at) {
     targets[h] = (own.length ? own : mine.slice(0, 3).filter((n) => n.time - mine[0].time <= CHORD)).map((n) => n.string);
   }
   ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
+}
+
+// The centre of the ring: "puis" and the names of the next 3 notes after the group, each in the colour of its note.
+// A wider space comes between two groups.
+let comingKey = '';
+function showComing(notes) {
+  const key = notes.map((n) => `${n.id}:${n.string}`).join();
+  if (key === comingKey) return;
+  comingKey = key;
+  $('hudnext').replaceChildren(...(notes.length ? ['puis'] : []), ...notes.map((n, k) => {
+    const b = document.createElement('b'), s = tuning.strings[n.string];
+    b.textContent = s.name;
+    b.style.color = noteColor(s.name);
+    if (k && n.time - notes[k - 1].time > STRUM_GAP) b.className = 'gap';
+    return b;
+  }));
 }
 
 // The notes that wait mode waits for, while it holds the clock.
@@ -1077,6 +1118,7 @@ function midiState(state, names) {
 // micState: 'off', 'wait' (the browser asks for the microphone) or 'on'.
 let mic = null, micRun = 0, micState = 'off', micResume = false, hearing = null, hearBase = 0, clock = null, micLevel = 0;
 let frameAt = { perf: 0, song: 0 }; // The song time of the last frame, and its performance.now() in ms.
+let micCalib = null; // During a microphone calibration: gets the performance.now() of each attack, and nothing else runs.
 let sounds = []; // App sounds: { at: performance.now() of the start, strings: the strings that it looks like, null for all }.
 const MIC_OFF = micProblem(true); // Why this browser cannot play on the microphone, or ''.
 const levelDots = document.querySelectorAll('#micbtn .dot, #inputbtn .dot');
@@ -1102,23 +1144,26 @@ function showInputs() {
   $('micbtn').querySelector('.dot').hidden = micState !== 'on';
 }
 
-// Call in a user gesture: the microphone starts in it.
-async function startMicPlay() {
-  if (MIC_OFF) { toast(MIC_OFF, 5000); return; }
-  if (micState !== 'off') return;
+// Call in a user gesture: the microphone starts in it. Resolves with the reason when it cannot start, else ''.
+// quiet: no toast for the reason (the caller shows it).
+async function startMicPlay(quiet = false) {
+  if (MIC_OFF) { if (!quiet) toast(MIC_OFF, 5000); return MIC_OFF; }
+  if (micState !== 'off') return '';
   const run = ++micRun;
   setMic('wait');
   try {
     const m = await openMic({ onSamples: (block, first) => { if (run === micRun && mic) onSamples(block, first); } });
-    if (run !== micRun) { m.close(); return; } // Stopped during the request.
+    if (run !== micRun) { m.close(); return ''; } // Stopped during the request.
     mic = m;
     hearing = clock = null;
     setMic('on');
   } catch (e) {
-    if (run !== micRun) return;
+    if (run !== micRun) return '';
     setMic('off');
-    toast(e.message, 5000);
+    if (!quiet) toast(e.message, 5000);
+    return e.message;
   }
+  return '';
 }
 function stopMicPlay() {
   micRun++;
@@ -1127,6 +1172,19 @@ function stopMicPlay() {
   setMic('off');
 }
 const toggleMic = () => (micState === 'off' ? startMicPlay() : stopMicPlay());
+
+// The listen function of runCalibration (calibrate.js), for the settings. Call in a user gesture. It starts the
+// microphone when it is off, and the stop function stops it only then.
+async function listenMic(onAttack) {
+  const own = micState === 'off';
+  const why = own ? await startMicPlay(true) : '';
+  if (why) throw new Error(why);
+  micCalib = onAttack;
+  return () => {
+    micCalib = null;
+    if (own) stopMicPlay();
+  };
+}
 
 // One block of the microphone (1024 samples, no gap): gain, level, clock, then the strings heard.
 function onSamples(block, first) {
@@ -1155,9 +1213,10 @@ function onSamples(block, first) {
 // String `string` heard on the microphone, strength 0 to 1, its attack at sample `index` of the stream.
 // weak: heard under the level of a note (hear.js): the membrane shows it, the score does not take it.
 function heard(string, strength, index, weak = false) {
-  if (tuneOn() || (listen && playing)) return; // Listen mode: the app plays the lesson, the microphone pauses.
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
+  if (micCalib) { if (!weak) micCalib(at); return; } // Calibration: no score, no light.
+  if (tuneOn() || (listen && playing)) return; // Listen mode: the app plays the lesson, the microphone pauses.
   bump(string, strength, true);
   if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.

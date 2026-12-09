@@ -44,6 +44,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | assignment | devoir | A lesson that a teacher gives to a class, with a due date. |
 | library | bibliothèque | The open content repository `valiha-library`. |
 | streak | série | Consecutive days of practice. UI: "12 jours". |
+| run series | d'affilée | Notes hit one after the other in the current run, at the centre of the ring in the radial modes. UI: "12 d'affilée". A miss sets it to 0. |
 | wait mode | mode attente | The song stops until the learner plays the right string. |
 | mic play | jouer au micro | The app hears the strings of the real valiha of the learner on the microphone (`hear.js`) and scores them like a touch, with no app sound. Header button "Jouer au micro", "Micro actif" while on. On a phone, in the menu of the button "Entrée". |
 | free try | essai libre | Mic play out of a run (pause or no lesson): each string heard lights on the ring, with no score. The learner checks that the app hears each string. "Essayer au micro" at the end of the tuning starts it. |

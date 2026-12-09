@@ -341,6 +341,35 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .tube .ringcount { display: none; inset: auto; left: var(--cx, 50%); top: var(--cy, 50%); translate: -50% -50%; font-size: calc(var(--u, 1px) * 110); }
 :root[data-arrival] .radial, :root[data-arrival] .tube .ringcount { display: block; }
 .app[data-mode="tune"] .radial, .app[data-mode="tune"] .tube .ringcount { display: none; }
+/* Centre of the ring in the arrival modes "out" and "in" (app.js): the judgement, the next string (name in the colour
+   of its note, then the hand and the finger), "puis" and the next notes, the series. It stays in a radius of about
+   80 units, inside the centre disc (94), where the notes of the mode "in" start. Not on the tuner screen, not under a
+   state panel, not during the count-in (the count-in takes the centre). A narrow ring keeps the judgement, the next
+   string and the series. */
+.ringhud { position: absolute; display: none; left: var(--cx, 50%); top: var(--cy, 50%); translate: -50% -50%; width: calc(var(--u, 1px) * 160);
+  container-type: inline-size; text-align: center; line-height: 1.15; white-space: nowrap; color: var(--fg); pointer-events: none; }
+:root[data-arrival] .ringhud { display: block; }
+.app[data-mode="tune"] .ringhud, .app:has(#state:not([hidden])) .ringhud { display: none; }
+.tube:has(.ringcount:not(:empty)) .ringhud { visibility: hidden; }
+.ringhud p { margin: 0; min-height: 1.15em; }
+.rj { font-size: max(10px, calc(var(--u, 1px) * 20)); font-weight: 700; opacity: 0; }
+.rj small { margin-left: .4em; font-size: .65em; font-weight: 600; font-style: italic; }
+.rj.show { animation: judge .7s ease-out; }
+.rn { font-size: max(10px, calc(var(--u, 1px) * 40)); font-weight: 600; line-height: 1.1; }
+.rn:has(span:nth-of-type(2)) { font-size: max(10px, calc(var(--u, 1px) * 30)); } /* A chord or a strum. */
+.rn:has(span:nth-of-type(3)) { font-size: max(10px, calc(var(--u, 1px) * 22)); }
+.rn span { color: var(--c); }
+.rn i { display: none; } /* The name has the colour of its note: no dot. */
+.rn sub { font-size: .55em; line-height: 0; vertical-align: -.2em; color: var(--muted); }
+.rh, .rq, .rs { font-size: max(10px, calc(var(--u, 1px) * 13)); }
+.rh { font-style: italic; color: var(--muted); }
+.rq { color: var(--muted); }
+.rq b { margin-left: .35em; font-weight: 600; }
+.rq b.gap { margin-left: .8em; }
+.rs { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rs.beat { animation: beat .4s ease-out; }
+@keyframes beat { 30% { scale: 1.25; } }
+@container (max-width: 110px) { .rh, .rq { display: none; } }
 
 /* Hand pictures (hands.js) in the bottom corners of the ring. The fingers to play take the hand colour. The finger
    that plays takes the colour of its note for 0.2 s, then fades in 0.45 s. Effects off: no flash. */
@@ -444,21 +473,18 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .next .k { letter-spacing: .14em; font-size: max(10px, 1.15rem); }
 #nextname { font-size: 2.4rem; font-weight: 600; line-height: 1.1; }
 #nextname i { display: inline-block; width: 1.1rem; height: 1.1rem; margin-right: .4rem; border-radius: 50%; vertical-align: .15em; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
-#nextname i:not(:first-child) { margin-left: .3rem; }
+#nextname span:not(:first-child) i { margin-left: .3rem; }
 #nextname sub { font-size: .6em; line-height: 0; vertical-align: -.25em; }
 .next .h { margin-top: .5rem; font-style: italic; font-size: 1.6rem; }
-/* Arrival modes "out" and "in": no columns on the sheet. The next string in large type, then the accuracy of each
-   section and the record of the lesson, in the middle of the sheet. The box of the lanes, with no canvas, is a strip
-   between the next string and the ledger: the judgement and the toast stay there. */
+/* Arrival modes "out" and "in": no columns on the sheet. The accuracy of each section and the record of the lesson,
+   in the middle of the sheet. The next string and the judgement show at the centre of the ring (.ringhud): on the
+   sheet they stay for screen readers only (the rules of .sr). The box of the lanes, with no canvas, is a strip over the
+   ledger for the toast. */
 .ledger { display: none; }
-:root[data-arrival] .sheet .lanes { order: 1; flex: none; height: 4rem; min-height: 0; margin: 0; pointer-events: none; }
+:root[data-arrival] .sheet .lanes { order: 1; flex: none; height: 4rem; min-height: 0; margin: auto 0 0; pointer-events: none; }
 :root[data-arrival] .lanes canvas, :root[data-arrival] .lanes .countin { display: none; }
-:root[data-arrival] .judge { top: 0; bottom: 0; display: grid; place-items: center; }
-:root[data-arrival] .next { margin-top: auto; padding-top: 2rem; }
-:root[data-arrival] .next p:first-child { flex-direction: column; align-items: flex-start; gap: .8rem; }
-:root[data-arrival] #nextname { font-size: 5.4rem; }
-:root[data-arrival] #nextname i { width: 1.6rem; height: 1.6rem; }
-:root[data-arrival] .next .h { margin-top: .8rem; font-size: 2rem; }
+:root[data-arrival] .sheet .next, :root[data-arrival] .sheet .judge { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-arrival] .ledger { order: 2; display: flex; flex: 0 1 auto; flex-direction: column; gap: .6rem; min-height: 0; margin: 0 0 auto; }
 .sheet:has(#state:not([hidden])) .ledger { visibility: hidden; } /* Loading or no lesson: no figures. */
 .ledger p { margin: 0; }
@@ -489,8 +515,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* Over the columns: judgement, count-in, toast, states and the run summary. */
 .judge { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; font: 700 22px var(--font-text); pointer-events: none; opacity: 0; }
 .judge.show { animation: judge .7s ease-out; }
-.judge.perfect { color: var(--bamboo); }
-.judge.miss { color: var(--muted); }
+.judge.perfect, .rj.perfect { color: var(--bamboo); }
+.judge.miss, .rj.miss { color: var(--muted); }
 @keyframes judge { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 20% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-18px); } }
 .countin { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font: 700 96px/1 var(--font-text); color: var(--fg); }
 .countin.one { color: var(--bamboo); }
@@ -616,17 +642,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .next .k { font-size: 1rem; letter-spacing: .06em; }
   #nextname { font-size: 2rem; }
   .next .h { margin: 0; font-size: 1.45rem; }
-  /* Arrival modes "out" and "in": the next string on one row, then a short ledger. */
-  :root[data-arrival] .next { margin-top: auto; padding-top: .5rem; }
-  :root[data-arrival] .next p:first-child { flex-direction: row; align-items: baseline; gap: .3rem 1.2rem; }
-  :root[data-arrival] #nextname { font-size: 2.4rem; }
-  :root[data-arrival] #nextname i { width: 1.1rem; height: 1.1rem; }
-  :root[data-arrival] .next .h { margin: 0; font-size: 1.45rem; }
-  /* The ledger: the label, the sections on a line that wraps (name, a short bar, value), then the record. It scrolls
-     only when the sheet is too short for it (many sections). */
+  /* Arrival modes "out" and "in": a short ledger (the next string is at the centre of the ring). The label, the
+     sections on a line that wraps (name, a short bar, value), then the record. It scrolls only when the sheet is too
+     short for it (many sections). */
   :root[data-arrival] .ledger { flex-flow: row wrap; align-items: baseline; gap: .2rem 1.2rem; margin-top: .6rem; overflow-y: auto; }
   :root[data-arrival] .sheet .lanes { height: 0; }
-  :root[data-arrival] .judge { top: .4rem; bottom: auto; display: block; text-align: right; } /* On the row of the ledger label. */
   .ledger .k { font-size: 1rem; letter-spacing: .04em; }
   .ledger > .k, .pass, .best { flex: 1 1 100%; }
   .pass { display: flex; flex-wrap: wrap; gap: 0 1.6rem; }
@@ -717,6 +737,6 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .judge.show { opacity: 1; }
+  .judge.show, .rj.show { opacity: 1; }
   .motes { display: none; }
 }

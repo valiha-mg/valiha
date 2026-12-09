@@ -103,8 +103,9 @@ Decisions of step 1:
 - Left: a bamboo cabinet with the path; on top a kraft notebook (streak,
   time of today, the week), the oil lamp and a record player.
 - Centre: the ring of `ring.js` with its membrane and hand pictures. Only
-  its colours change (pigment tones). Its centre is empty: the sheet names
-  the next string. The finger markers have no letter.
+  its colours change (pigment tones). In the mode "Tombent" its centre is
+  empty: the sheet names the next string (step 3 changes this for the
+  radial modes). The finger markers have no letter.
 - Right: a bamboo lectern with a sheet of Antemoro paper: lesson number,
   title, instruction, the lanes, the next string.
 - Floor: section chips as kraft tags, the overview on a strip of paper with
@@ -141,9 +142,13 @@ Decisions of step 3:
   fire comet whose trail grows in the last half beat. A hit gives a flash and
   embers. A miss breaks the circle and gives smoke. Reduced motion or no
   effects keeps only the depth and the approach circle.
-- In the radial modes the sheet has no columns: the next string in large
-  type, the accuracy of each section in the current run, the record of the
-  lesson, as in the mockup.
+- In the radial modes the sheet has no columns: the accuracy of each
+  section in the current run and the record of the lesson.
+- In the radial modes the indicators are inside the ring (Donovan,
+  2026-12-09): at the centre of the ring, the judgement, the next string
+  with its hand and finger, the next notes and the series (section "Arrival
+  of the notes"). The series counts the notes hit one after the other in the
+  run; it is not a combo: no points, no multiplier.
 
 ## Files and owners
 
@@ -157,7 +162,7 @@ Decisions of step 3:
 | `tools/make-lessons.mjs` | logic agent | Writes the lesson folders into `../valiha-library/lessons/` from a compact notation (`npm run lessons`) |
 | `tools/sync-library.mjs` | logic agent | Copies `lessons/` and `tunings/` of `../valiha-library` into `app/` (`npm run sync`) |
 | `app/src/tuning.js`, `lesson.js`, `score.js`, `progress.js` | logic agent | Pure logic, API below |
-| `app/src/settings.js`, `tour.js`, `calibrate.js`, `app/settings.css` | logic agent | Settings dialog, guided tour, latency calibration, hand palettes. `medianOffset` and the settings rules are pure |
+| `app/src/settings.js`, `tour.js`, `calibrate.js`, `app/settings.css` | logic agent | Settings dialog, guided tour, latency and microphone calibration, hand palettes. `medianOffset`, `audioTime` and the settings rules are pure |
 | `app/src/instruments.js` | logic agent | Valihas of the learner: storage, check, migration, new valiha |
 | `app/src/retune.js`, `pitch.js`, `mic.js`, `mic-worklet.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input and its AudioWorklet. `pitch.js` is pure |
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
@@ -299,7 +304,8 @@ All data stays in `localStorage` on the device. Every read and write is in
 
 Times are song seconds (base tempo).
 
-- `WINDOWS = { perfect: 0.06, good: 0.13 }`. A note not hit after
+- `WINDOWS = { perfect: 0.08, good: 0.18 }`: half widths, wide enough for
+  a human player. A note not hit after
   `time + WINDOWS.good` is a miss (only when wait mode is off).
 - Groups: `STRUM_GAP = 0.06`. A note that starts at most `STRUM_GAP` after
   the previous note is in the same group. Thus a chord and a tight strum
@@ -405,7 +411,7 @@ Progress object:
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
-| `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off) |
+| `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control under the valiha (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
@@ -422,7 +428,7 @@ Progress object:
   `data-arrival="out|in"`; `style.css` lays out the sheet and the ring of the
   radial lanes from it. The inline script of `index.html` sets it before
   the first paint.
-- `openSettings(s, onChange = () => {}, sound = null)`: opens the modal
+- `openSettings(s, onChange = () => {}, sound = null, tuneWith = null, listenMic = null)`: opens the modal
   dialog "Réglages". Each change applies at once, is saved, then calls
   `onChange(next, key)`. `next` is a new object: the app keeps it.
   `sound` is the app audio object, used by "Calibrer". Keys stay inside the
@@ -442,8 +448,9 @@ Progress object:
   - "Son et jeu": group "Son" (Volume de la valiha, Volume du métronome),
     group "Jeu" (Décompte avant de jouer, Accélérer à chaque boucle
     réussie, Décalage de latence with "Calibrer").
-  - "Micro et MIDI": group "Micro" (Sensibilité, Décalage du micro with the
-    help "Avancez si vos notes au micro sont notées en retard."), group
+  - "Micro et MIDI": group "Micro" (Sensibilité, Décalage du micro with
+    "Calibrer" and the help "Calibrez ou avancez si vos notes au micro sont
+    notées en retard."), group
     "Clavier MIDI" (Décaler les notes du clavier).
   Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
   réglages par défaut" (asks to confirm, then "Annuler" for 6 s).
@@ -452,6 +459,11 @@ Progress object:
   and the button "Accorder" (closes Réglages, then calls `open()` in the
   same click, so that the microphone starts in the user gesture). Without
   it, the group is hidden.
+- Fifth argument `listenMic = null`: the `listen` function of
+  `runCalibration`. The "Calibrer" button of "Décalage du micro" calls
+  `runCalibration(sound, listenMic)` in its click (the microphone starts in
+  the user gesture), and "Appliquer" sets `micLatencyMs` (clamped to -200
+  to 300). Without it, this button is hidden.
 
 ### `app/src/fingers.js`
 
@@ -493,9 +505,9 @@ annulaire (A), 5 auriculaire (Au).
   cabinet with the path ("Votre parcours", on a phone the "Parcours"
   button). A hidden target is skipped. Step 2 follows the arrival of the
   notes (root `data-arrival`): in the radial modes it shows the ring, "Les
-  notes arrivent sur le cercle", "Chaque note avance vers sa corde. Jouez
-  la corde quand sa note la touche. La feuille du pupitre nomme la
-  prochaine corde, la main et le doigt."
+  notes arrivent sur le cercle", "Chaque note avance vers sa corde. Un
+  cercle se referme sur la corde : jouez quand il la touche. Le centre du
+  cercle montre la note à jouer, les suivantes, le jugement et la série."
 
 ### `app/src/calibrate.js`
 
@@ -503,12 +515,26 @@ annulaire (A), 5 auriculaire (Au).
   nearest click. A press more than 300 ms from every click is ignored.
   Fewer than 6 presses give `null`. Else the median of `press - click`, in
   ms, rounded to 10.
-- `runCalibration(audio)`: opens the modal dialog "Calibrer la latence".
-  4 lead clicks, then 8 measured clicks at 90 bpm on the audio clock. The
-  learner taps the "Toucher" area or presses Space on each click. Result:
-  "Décalage mesuré : +60 ms" with "Appliquer", "Recommencer", "Annuler".
-  Too few presses: "Pas assez de frappes. Recommencez.". Returns
-  `Promise<number | null>`: the offset in ms on "Appliquer", else `null`.
+- `audioTime(audioNow, perfNow, perfMs)`: pure. The time of a past event
+  (`performance.now()` ms) on the audio clock, in seconds. A future event
+  counts as now.
+- `runCalibration(audio, listen = null)`: opens the modal dialog "Calibrer
+  la latence". 4 lead clicks, then 8 measured clicks at 90 bpm on the
+  audio clock. The learner taps the "Toucher" area or presses Space on each
+  click. Result: "Décalage mesuré : +60 ms" with "Appliquer",
+  "Recommencer", "Annuler". Too few presses: "Pas assez de frappes.
+  Recommencez.". Returns `Promise<number | null>`: the offset in ms on
+  "Appliquer", else `null`.
+- With `listen` (microphone calibration): title "Calibrer le micro", text
+  "Pincez une corde du valiha à chaque clic.", no "Toucher" area, Space
+  does not count. `listen(onAttack)` starts the microphone and returns a
+  promise of a stop function. The status shows "Démarrage du micro." and
+  the clicks start when the promise resolves (the browser can ask for the
+  microphone first). `onAttack(perfMs)` gets the `performance.now()` of the
+  attack of each string heard; `audioTime` puts it on the audio clock. The
+  result is the same median: it includes the input latency of the
+  microphone. A rejection shows its message, with "Annuler". The dialog
+  calls the stop function when it closes.
 
 ### `app/src/pitch.js`
 
@@ -775,9 +801,12 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 - Both take a tuning of 8 to 24 strings. The app makes them again when the
   valiha changes. `lanes.js` keeps one size watcher per canvas.
 - `createRing(svg, tuning, sheet)` returns `{ guide(group, targets, strum, method),
-  light(i, grade), wrong(i), mark(i) }`. `sheet: { name, hand }` are the two
-  HTML elements of the next string on the sheet (`#nextname`, `#nexthand`):
-  `guide` writes them. `strum: true` when the group is a strum.
+  light(i, grade), wrong(i), mark(i) }`. `sheet: { name: [element], hand:
+  [element] }` are the HTML elements of the next string: on the sheet
+  (`#nextname`, `#nexthand`) and at the centre of the ring (`#hudname`,
+  `#hudhand`). `guide` writes the same content in each. A name is a `span`
+  per string with `--c`, the colour of its note: a dot, the name, the
+  octave. `strum: true` when the group is a strum.
   `method`: the fingering method (`settings.fingering`, default
   `'courante'`). The guide calls `fingersFor` on the targets of both hands.
   `mark(i)`: string `i` is the current string of the tuner screen (class
@@ -826,7 +855,8 @@ l'intérieur".
   viewBox units wide (the lanes go out to 340), at the scale of the svg
   (`preserveAspectRatio` meet), with no pointer events. The watcher also
   writes the centre of the ring and the size of one unit on `.tube`
-  (`--cx`, `--cy`, `--u`) for the count-in at the centre.
+  (`--cx`, `--cy`, `--u`) for the count-in and the indicators at the
+  centre (`.ringcount`, `.ringhud`).
 - Geometry in viewBox units: string points at radius 216 (radius 8). Lane
   `out`: from 224 (the edge of the point) to 340. Lane `in`: from 94 (the
   edge of the centre disc) to 208. A lane is a line of about 0.8 px in
@@ -1185,8 +1215,7 @@ Same visual identity as the mockup.
   flashes the string. The notes have no text (`labels` acts on the lanes
   only).
 - The sheet in the radial modes: "Leçon N", the title, the instruction,
-  then in the middle of the free height the next string (name 54 px on a
-  computer, then the hand and the finger), "Précision par passage" with
+  then in the middle of the free height "Précision par passage" with
   one row per section of the lesson (name, a bar, the accuracy of the
   current run with `scorer.accuracyIn`, "-" while no note of the section is
   judged, and in listen mode), then "Record de la leçon" with the record or
@@ -1194,8 +1223,29 @@ Same visual identity as the mockup.
   ellipsis, with the full name in a tooltip. The run summary, the states
   and the tuner panel keep their place on the sheet; under a state panel
   the figures are hidden.
-- Judgement and toast stay on the sheet, at its bottom. The count-in shows
-  at the centre of the ring (`.ringcount`, the size follows the ring).
+- The toast stays on the sheet, over the ledger. The count-in shows at the
+  centre of the ring (`.ringcount`, the size follows the ring).
+- The indicators at the centre of the ring (`.ringhud`, `aria-hidden`, no
+  pointer events), top to bottom, centred: the judgement ("Parfait", "Bien"
+  or "Raté", in the colours of `.judge`, 0.7 s as on the sheet; "Bien" adds
+  "en avance" or "en retard" in small type, from the sign of the `offset` of
+  `scorer.hit`); the next string (the content of `#nextname` in large type,
+  each name in the colour of its note with no dot; smaller for a chord or a
+  strum), then the hand and the finger; "puis" and the names of the next 3
+  notes after the group, from the same pending notes as the guide, each in
+  the colour of its note, a wider space between two groups; "N d'affilée", from
+  3 notes hit one after the other. A miss sets the series to 0, a wrong
+  string does not. Each seek (play from the start, a new section, a loop, a
+  move of the playhead) starts it at 0. Every 10 it gives a short pulse.
+- Sizes follow the ring (`calc(var(--u) * N)`, at least 10 px): a block 160
+  units wide, the text in a radius of about 80 units, inside the centre disc
+  (94) where the notes of the mode "in" start. A container query hides the
+  hand line and the "puis" line when the block is less than 110 px wide.
+  The block is hidden on the tuner screen and under a state panel, and
+  during the count-in (the count-in takes the centre).
+- On the sheet, the next string and the judgement stay for screen readers
+  only (the rules of `.sr`): the next string keeps its text, the judgement
+  stays as before (no live region).
 
 ### Transport
 
@@ -1376,16 +1426,30 @@ its tuning (tuner screen) are the only setting. Tune first.
 - Tuner screen: it opens its own microphone, so the play on the microphone
   stops when it opens and starts again when it closes ("Terminer", Escape
   or the header button are user gestures). "Essayer au micro" starts it.
-- Settings: tab "Micro et MIDI", group "Micro" ("Sensibilité", "Décalage du micro").
+- Settings: tab "Micro et MIDI", group "Micro" ("Sensibilité", "Décalage du micro" with "Calibrer").
+- Microphone calibration: `listenMic(onAttack)` (the fifth argument of
+  `openSettings`) starts the play on the microphone when it is off
+  (`startMicPlay(true)`: no toast, the reason goes to the dialog, for
+  example the `MIC_OFF` text). During the calibration `heard()` keeps the
+  filter of the app sounds (a string that looks like a click during a click
+  is ignored), then sends `micPerf(index, sampleRate, clock)` of each string
+  that is not weak to `onAttack`, and does nothing else (no score, no bump,
+  no `press`). The stop function stops the microphone only when
+  `listenMic` started it.
 - Help "Jouer les cordes" (`#keyhelp`, 3 tabs: "Jouer", "Repères",
   "Touches", the same tab component as the settings, so that it never
   scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
-  l'appli ne joue pas les cordes qu'elle entend." The same tab ends with the
+  l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et
+  MIDI : Calibrer mesure le décalage du micro." The same tab ends with the
   arrival of the notes: "Sous le cercle, choisissez d'où arrivent les
   notes. « Tombent » : elles tombent sur la feuille du pupitre. « De
   l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle
-  jusqu'à leur corde. Jouez la corde quand sa note la touche."
+  jusqu'à leur corde et grossissent en approchant. Un cercle se referme
+  sur la corde : jouez quand il la touche. Le centre du cercle montre la
+  note à jouer, les suivantes, le jugement et la série de notes réussies."
+  Tab "Repères": the sheet names the next string, the hand and the finger
+  ("le centre du cercle, si les notes arrivent sur le cercle").
 
 ### Tuner screen "Accorder"
 
@@ -1480,7 +1544,8 @@ glow and the dust stop (no dust at all), the platter of the record player
 does not turn, the bookmark does not move, a disc turns to face the learner
 with no transition. Notes still move (they are the content), also on the
 radial lanes; there a hit note goes at once and the dimmed lanes change at
-once.
+once. The judgement at the centre of the ring shows with no motion; the
+series does not pulse.
 
 ### Phone layout (960 px wide or less)
 
@@ -1496,7 +1561,8 @@ once.
   the overview strip; the transport).
 - Radial modes in portrait: the sheet takes the height of its content and
   the ring the rest of the room (at least `24dvh` plus the control). The
-  next string is on one row (name 24 px); "Précision par passage", then the
+  next string is at the centre of the ring; on the sheet "Précision par
+  passage", then the
   sections on a line that wraps (name, a 30 px bar, value), then "Record de
   la leçon". With 2 sections the ring is larger than in "Tombent": 326 px
   for 248 at 390 x 844, 224 for 173 at 390 x 700. With 4 sections at
