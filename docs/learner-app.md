@@ -134,6 +134,13 @@ Decisions of step 3:
 - A control under the valiha chooses where the notes come from: "Tombent"
   (the lanes on the sheet, as before), "De l'extérieur", "De l'intérieur"
   (radial lanes on the ring). The choice is the setting `arrival`.
+- The radial notes have depth (`depth` in `radial.js`): from the centre, a
+  note comes from far to near (it grows, gets clearer and goes faster); from
+  outside, it goes from near to far. An approach circle closes on the string
+  point and touches it when it is time to play. With the effects, a note is a
+  fire comet whose trail grows in the last half beat. A hit gives a flash and
+  embers. A miss breaks the circle and gives smoke. Reduced motion or no
+  effects keeps only the depth and the approach circle.
 - In the radial modes the sheet has no columns: the next string in large
   type, the accuracy of each section in the current run, the record of the
   lesson, as in the mockup.

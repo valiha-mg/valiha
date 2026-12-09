@@ -2,6 +2,12 @@
 // string point to the outside of the ring ('out') or from the centre to the string point ('in'). A note moves along
 // the lane of its string and touches the string point when it is time to play it, with the same lead time as the
 // lanes view (FALL). Canvas over the ring svg, no pointer events. C holds the colour tokens of the ring (theme).
+// Three layers:
+// 1. Depth (always): a note is a round head and a short line. It moves with a perspective (depth), so its speed, size
+//    and alpha change along the lane: far to near in 'in', near to far in 'out'.
+// 2. Fire comet (effects only): a trail that grows as the note gets near its time, a light core, a glow and embers.
+// 3. Approach circle (always): a circle closes on the string point and touches it when it is time to play. A hit
+//    gives a flash and embers, a miss breaks the circle and gives smoke (effects only).
 import { FALL } from './lanes.js';
 import { noteToken } from './membrane.js';
 
@@ -10,7 +16,12 @@ const DOT = 216, DOT_R = 8; // Radius of the string points, and the radius of on
 const OUT = 340, IN = 94; // Far end of a lane: outside the ring, or the edge of the centre disc.
 const NAME = 156; // Radius of the note names inside the ring: a note that crosses them gets lighter.
 const EXT = 350; // Half the size of the canvas.
-const LEN = 14, WIDTH = 6; // Length and width of a note.
+const LEN = 22, WIDTH = 12; // Length and width of a note at scale 1.
+const K = 2; // Depth range: the far end of a lane is 1 + K times farther than the string point.
+const FAR = 1 / (1 + K); // 1 / z at the far end of a lane.
+const RING_MAX = 34; // Radius of an approach circle when it starts.
+const HIT = { perfect: { dur: 0.45, flash: 4, embers: 10 }, good: { dur: 0.3, flash: 2.5, embers: 5 } }; // Hit effects.
+const MISS = 0.5; // Seconds of the miss effect, the longest effect.
 const FADE = 0.15; // Seconds a hit note stays on the string point.
 const GONE = 0.35; // Song seconds a note that is not hit stays on the string point, then it is gone.
 
@@ -41,28 +52,43 @@ function fit(canvas, svg) {
 
 // The same colour at alpha 0, so that a gradient fades without a dark edge.
 const clear = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? `${c}00` : 'transparent');
+const clamp = (x) => Math.min(1, Math.max(0, x));
 
-// reduce: true when the system asks for reduced motion (no fade of the hit notes, no fade of the lanes).
+// Depth of a note. p: 0 on the string point, 1 when the note comes into view. out: true for the mode 'out'.
+// Returns f: position on the lane (0 at the string point, 1 at the far end), k: scale of the note (0.6 to 1.8),
+// a: alpha of the depth (0.5 far, 1 near): a far note stays readable. A near note moves faster on the screen than a far note.
+export function depth(p, out) {
+  const z = 1 + K * (out ? 1 - p : p), near = (1 / z - FAR) / (1 - FAR);
+  return { f: out ? near : 1 - near, k: 1.8 / z, a: 0.5 + 0.5 * near };
+}
+
+
+// reduce: true when the system asks for reduced motion (no fade of the hit notes, no fade of the lanes, no effects).
 export function createRadial(canvas, svg, tuning, C, reduce) {
   const F = fit(canvas, svg), S = tuning.strings;
   const dim = { left: 1, right: 1 }; // Alpha of the lanes of each hand, eased to its target.
-  const hitAt = new WeakMap(); // note -> frame time of its first frame as a hit, for its fade
+  const hitAt = new WeakMap(); // note -> frame time of its first frame as a hit, for its fade and its effect
+  const missAt = new WeakMap(); // note -> frame time of its first frame as a miss, for its effect
   let last = 0;
 
   return {
     // t: song time. gradeOf(noteId): 'perfect' | 'good' | 'miss' | null. now: seconds of the frame clock.
     // opts: { mode: 'out' | 'in', waiting: Set(noteId), beat: song seconds of one beat, effects: false to stop the
-    // fade of the hit notes }.
+    // fade of the hit notes, the comet and the hit and miss effects }.
     draw(t, notes, gradeOf, now, opts) {
       const { ctx, size } = F;
       if (!size) return;
       ctx.clearRect(0, 0, size, size);
       const u = size / (2 * EXT), c = size / 2, out = opts.mode === 'out';
       const at = (r, s) => { const a = (s.angle * Math.PI) / 180; return [c + r * u * Math.sin(a), c - r * u * Math.cos(a)]; };
-      // A note dt song seconds ahead: its head on the lane, at the edge of the string point when dt <= 0.
+      // A point at radius r on a lane (sa, ca: sine and cosine of its angle), w units to the side of the lane.
+      const P = (r, w, sa, ca) => [c + (r * sa + w * ca) * u, c + (w * sa - r * ca) * u];
+      const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); };
+      // r0: edge of the string point on the side of the lane, r1: far end of the lane, side: from r0 to r1.
       const r0 = out ? DOT + DOT_R : DOT - DOT_R, r1 = out ? OUT : IN, side = out ? 1 : -1;
-      const head = (dt) => r0 + ((r1 - r0) * Math.max(0, dt)) / FALL;
       const fx = !reduce && opts.effects !== false;
+      const A = Math.min(FALL, opts.beat > 0 ? opts.beat : 0.5); // Song seconds of an approach circle.
+      const half = opts.beat > 0 ? opts.beat / 2 : 0.25; // Song seconds of the heat of a comet.
 
       // The lanes of a hand with no note in the next 2 beats are dimmed.
       const ahead = opts.beat > 0 ? 2 * opts.beat : FALL, soon = { left: false, right: false };
@@ -86,37 +112,127 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       }
 
-      // Notes: a short thick line in the colour of the note. A waited note has an outline.
+      // Approach circles, and the hit and miss effects on the string points, under the notes.
+      for (const n of notes) {
+        const dt = n.time - t;
+        if (dt > FALL) break;
+        // A note past the string point stays while its hit or miss effect runs.
+        if (dt < -GONE && !(now - (hitAt.get(n) ?? missAt.get(n) ?? -Infinity) < MISS)) continue;
+        const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
+        if (!grade) { hitAt.delete(n); missAt.delete(n); } // A new run clears the grades.
+        else if (dt >= -GONE) { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, now); }
+        const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a), [px, py] = at(DOT, s);
+        ctx.strokeStyle = col;
+        if (!grade) {
+          // Approach circle: it closes on the string point and touches it (radius DOT_R + 1) at dt = 0.
+          // A late or waited note keeps a closed circle.
+          if (dt > A) continue;
+          const q = Math.max(0, dt) / A;
+          ctx.globalAlpha = dt < 0 ? clamp(1 + dt / GONE) : 0.25 + 0.75 * (1 - q);
+          ctx.lineWidth = 2.5 * u;
+          ctx.beginPath(); ctx.arc(px, py, (DOT_R + 1 + (RING_MAX - DOT_R - 1) * q) * u, 0, 2 * Math.PI); ctx.stroke();
+          continue;
+        }
+        if (!fx) continue;
+        const jit = (n.id * 2.399) % (2 * Math.PI); // Stable offset of the embers and the shards of this note.
+        if (grade === 'miss') {
+          const q = (now - missAt.get(n)) / MISS;
+          if (!(q < 1)) continue;
+          // The circle breaks: 6 arcs of 40 degrees move away from the string point.
+          ctx.globalAlpha = 1 - q;
+          ctx.strokeStyle = C.muted; ctx.lineWidth = 1.5 * u;
+          for (let i = 0; i < 6; i++) {
+            const th = jit + (i * Math.PI) / 3, d = 14 * q * u;
+            ctx.beginPath();
+            ctx.arc(px + d * Math.cos(th), py + d * Math.sin(th), (DOT_R + 1) * u, th - Math.PI / 9, th + Math.PI / 9);
+            ctx.stroke();
+          }
+          // Smoke: 3 grey discs grow and go up to the outside of the ring.
+          ctx.fillStyle = C.muted; ctx.globalAlpha = 0.3 * (1 - q);
+          for (let i = -1; i <= 1; i++) disc(...P(DOT + (14 + 4 * i) * q, 5 * i, sa, ca), DOT_R * (1 + 1.5 * q) * u);
+          continue;
+        }
+        const h = HIT[grade], q = (now - hitAt.get(n)) / h.dur;
+        if (!(q < 1)) continue;
+        // Flash of warm light on the string point.
+        ctx.fillStyle = C.glow; ctx.globalAlpha = 0.9 * (1 - q);
+        disc(px, py, DOT_R * (1 + (h.flash - 1) * q) * u);
+        // The approach circle stays closed, shines and fades.
+        ctx.globalAlpha = 1 - q; ctx.lineWidth = 3 * u;
+        ctx.shadowColor = col; ctx.shadowBlur = 12 * u;
+        ctx.beginPath(); ctx.arc(px, py, (DOT_R + 1) * u, 0, 2 * Math.PI); ctx.stroke();
+        ctx.shadowBlur = 0;
+        // Embers fly from the string point to the outside of the ring, in a half circle around the string angle.
+        for (let i = 0; i < h.embers; i++) {
+          const dir = a + Math.PI * ((i + 0.5) / h.embers - 0.5) + 0.2 * Math.sin(jit + i), d = 60 * q * u;
+          ctx.fillStyle = i % 2 ? C.glow : col;
+          disc(px + d * Math.sin(dir), py - d * Math.cos(dir), 3 * (1 - q) * u);
+        }
+      }
+
+      // Notes: a round head and a short line in the colour of the note, on the side the note comes from.
+      // A waited note has an outline. With the effects, a note that is not graded is a comet.
       ctx.lineCap = 'round';
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break;
         if (dt < -GONE) continue;
-        const grade = gradeOf(n.id), s = S[n.string];
+        const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
+        const hit = grade === 'perfect' || grade === 'good';
         let alpha = 1;
-        if (grade === 'perfect' || grade === 'good') {
+        if (hit) {
           // A hit note fades on the string point.
-          if (!hitAt.has(n)) hitAt.set(n, now);
           const age = now - hitAt.get(n);
-          if (!fx || age >= FADE) continue;
+          if (!fx || !(age < FADE)) continue;
           alpha = 1 - age / FADE;
         } else {
-          hitAt.delete(n); // A new run clears the grades.
           if (dt < 0) alpha = 1 + dt / GONE; // A late note waits on the string point and fades.
           if (grade === 'miss') alpha *= 0.25;
         }
-        const r = grade === 'perfect' || grade === 'good' ? r0 : head(dt), mid = r + (side * LEN) / 2;
-        if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(mid - NAME) / 16); // Keep the note names readable.
-        const [x0, y0] = at(r + (side * WIDTH) / 2, s), [x1, y1] = at(r + side * (LEN - WIDTH / 2), s);
+        const { f, k, a: da } = depth(hit ? 0 : clamp(dt / FALL), out);
+        const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a);
+        const hr = (WIDTH / 2) * k, hc = r0 + (r1 - r0) * f + side * hr, end = hc + side * LEN * k;
+        alpha *= da;
+        if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(hc + (side * LEN * k) / 2 - NAME) / 16); // Keep the note names readable.
+        const [hx, hy] = P(hc, 0, sa, ca), [ex, ey] = P(end, 0, sa, ca);
+        const comet = fx && !grade, heat = comet ? clamp(1 - dt / half) : 0;
+        if (comet) {
+          // Trail: it gets longer with the heat and thinner to its tail.
+          const tl = hc + side * LEN * k * (1.5 + 2.5 * heat), w0 = (WIDTH / 2) * k, w1 = 0.1 * WIDTH * k;
+          const [tx, ty] = P(tl, 0, sa, ca), tg = ctx.createLinearGradient(hx, hy, tx, ty);
+          tg.addColorStop(0, col); tg.addColorStop(1, clear(col));
+          ctx.fillStyle = tg; ctx.globalAlpha = 0.9 * alpha;
+          ctx.beginPath();
+          ctx.moveTo(...P(hc, w0, sa, ca)); ctx.lineTo(...P(tl, w1, sa, ca));
+          ctx.lineTo(...P(tl, -w1, sa, ca)); ctx.lineTo(...P(hc, -w0, sa, ca));
+          ctx.fill();
+          // Embers flicker along the trail.
+          ctx.fillStyle = C.glow;
+          for (let i = 0; i < 3; i++) {
+            const w = Math.sin(now * 20 + n.id * 7.3 + i * 2.1);
+            ctx.globalAlpha = alpha * (0.6 + 0.4 * w);
+            disc(...P(hc + (tl - hc) * ((i + 1) / 4 + 0.06 * w), w1 + w * w0, sa, ca), 2 * u);
+          }
+        }
         ctx.globalAlpha = alpha;
         if (opts.waiting?.has(n.id)) {
-          ctx.strokeStyle = C.fg; ctx.lineWidth = (WIDTH + 4) * u;
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.strokeStyle = ctx.fillStyle = C.fg; ctx.lineWidth = (WIDTH / 2 * k + 4) * u;
+          ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+          disc(hx, hy, (hr + 2) * u);
         }
-        ctx.strokeStyle = C[`note-${noteToken(s.name)}`]; ctx.lineWidth = WIDTH * u;
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = (WIDTH / 2) * k * u;
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+        if (heat > 0) { ctx.shadowColor = col; ctx.shadowBlur = 14 * u * heat; }
+        disc(hx, hy, hr * u);
+        ctx.shadowBlur = 0;
+        if (comet) {
+          // Light core in the head.
+          ctx.fillStyle = C.glow; ctx.globalAlpha = alpha * (0.4 + 0.6 * heat);
+          disc(hx, hy, (WIDTH / 4) * k * u);
+        }
       }
       ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
     },
   };
 }

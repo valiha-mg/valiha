@@ -8,7 +8,7 @@ const STOPS = [
   {
     sel: '.sheet', side: 'left', title: 'Les notes tombent sur la feuille du pupitre', text: 'Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.',
     // The arrival modes "out" and "in" (root data-arrival): the notes come on the ring.
-    radial: { sel: '.tube', side: 'left', title: 'Les notes arrivent sur le cercle', text: 'Chaque note avance vers sa corde. Jouez la corde quand sa note la touche. La feuille du pupitre nomme la prochaine corde, la main et le doigt.' },
+    radial: { sel: '.tube', side: 'left', title: 'Les notes arrivent sur le cercle', text: 'Chaque note avance vers sa corde. Un cercle se referme sur la corde : jouez quand il la touche. La feuille du pupitre nomme la prochaine corde, la main et le doigt.' },
   },
   { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
   { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },

@@ -85,7 +85,7 @@ const TOKENS = ['surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left',
   ...['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`)];
 // The radial lanes are on the ring: their colours are the tokens of the room, light or dark.
 const R = {};
-const RING_TOKENS = ['lane', 'fg', ...TOKENS.filter((k) => k.startsWith('note-'))];
+const RING_TOKENS = ['lane', 'fg', 'glow', 'muted', ...TOKENS.filter((k) => k.startsWith('note-'))];
 const dark = matchMedia('(prefers-color-scheme: dark)');
 function readTokens() {
   const cs = getComputedStyle(document.querySelector('.sheet')), rs = getComputedStyle(document.querySelector('.tube'));
