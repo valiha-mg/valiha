@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { medianOffset } from '../app/src/calibrate.js';
+import { medianOffset, audioTime } from '../app/src/calibrate.js';
 
 const clicks = [0, 1, 2, 3, 4, 5, 6, 7];
 const late = (ms, n) => clicks.slice(0, n).map((c) => c + ms / 1000);
@@ -27,4 +27,12 @@ test('presses more than 300 ms from every click are not counted', () => {
 
 test('even count: mean of the two middle offsets', () => {
   assert.equal(medianOffset(clicks, [...late(40, 3), ...late(60, 6).slice(3)]), 50);
+});
+
+test('audioTime: an event 250 ms ago is 0.25 s before the audio clock now', () => {
+  assert.equal(audioTime(10, 5000, 4750), 9.75);
+});
+
+test('audioTime: an event in the future counts as now', () => {
+  assert.equal(audioTime(10, 5000, 5100), 10);
 });

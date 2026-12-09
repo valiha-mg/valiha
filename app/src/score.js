@@ -1,6 +1,6 @@
 // Scoring of a run. Times are song seconds at the base tempo.
 
-export const WINDOWS = { perfect: 0.06, good: 0.13 };
+export const WINDOWS = { perfect: 0.08, good: 0.18 }; // Half widths. Wide: a human plays, not a machine.
 export const STRUM_GAP = 0.06; // A note that starts at most this long after the previous note is in the same group.
 export const CHORD = 0.03; // A group that spans at most this long is played at once (a chord), else it is a strum.
 

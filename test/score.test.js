@@ -6,7 +6,7 @@ const note = (id, time, string) => ({ id, time, string });
 const line = () => [note(0, 1, 0), note(1, 2, 1), note(2, 3, 2)];
 
 test('windows', () => {
-  assert.deepEqual(WINDOWS, { perfect: 0.06, good: 0.13 });
+  assert.deepEqual(WINDOWS, { perfect: 0.08, good: 0.18 });
 });
 
 test('hit: perfect, good, wrong string, too far', () => {
@@ -29,7 +29,7 @@ test('hit takes the closest note on the string', () => {
 test('expire gives misses', () => {
   const s = createScorer(line());
   s.hit(0, 1);
-  assert.deepEqual(s.expire(2.13), []); // not after the window yet
+  assert.deepEqual(s.expire(2.17), []); // not after the window yet
   assert.deepEqual(s.expire(2.2).map((n) => n.id), [1]);
   assert.equal(s.grade(1), 'miss');
 });

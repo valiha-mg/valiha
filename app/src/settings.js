@@ -126,8 +126,9 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
     <div class="set-field"><label for="set-micgain">Sensibilité</label>
       <div class="set-row"><input id="set-micgain" type="range" name="micGain" min="50" max="400" step="10"><output for="set-micgain"></output></div></div>
     <div class="set-field"><label for="set-miclatency">Décalage du micro</label>
-      <div class="set-row"><input id="set-miclatency" type="number" name="micLatencyMs" min="-200" max="300" step="10" aria-describedby="set-miclatency-help"><span class="set-unit">ms</span></div>
-      <p class="set-help" id="set-miclatency-help">Avancez si vos notes au micro sont notées en retard.</p></div>
+      <div class="set-row"><input id="set-miclatency" type="number" name="micLatencyMs" min="-200" max="300" step="10" aria-describedby="set-miclatency-help"><span class="set-unit">ms</span>
+      <button type="button" class="btn" data-act="calibrate-mic">Calibrer</button></div>
+      <p class="set-help" id="set-miclatency-help">Calibrez ou avancez si vos notes au micro sont notées en retard.</p></div>
   </section>
   <section class="set-group"><h3 class="label">Clavier MIDI</h3>
     <div class="set-field"><label for="set-octave">Décaler les notes du clavier</label>
@@ -141,7 +142,7 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
   <div class="set-undo" role="status"><span hidden>Réglages par défaut rétablis.</span><button type="button" class="btn" data-act="undo" hidden>Annuler</button></div>
 </footer>`;
 
-let dialog = null, current = { ...DEFAULTS }, onChangeFn = () => {}, audio = null, undoTimer = 0, beforeReset = null, tune = null;
+let dialog = null, current = { ...DEFAULTS }, onChangeFn = () => {}, audio = null, undoTimer = 0, beforeReset = null, tune = null, listen = null;
 
 function commit(next, keys) {
   current = next;
@@ -224,10 +225,11 @@ async function act(name) {
     fill();
     setUndo(false);
   }
-  if (name === 'calibrate') {
+  if (name === 'calibrate' || (name === 'calibrate-mic' && listen)) {
+    const k = name === 'calibrate' ? 'latencyMs' : 'micLatencyMs';
     audio ??= createAudio(); // Own sound when the app gives none.
-    const ms = await runCalibration(audio);
-    if (ms !== null && RULES.latencyMs(ms) !== current.latencyMs) commit({ ...current, latencyMs: RULES.latencyMs(ms) }, ['latencyMs']);
+    const ms = await runCalibration(audio, k === 'micLatencyMs' ? listen : null);
+    if (ms !== null && RULES[k](ms) !== current[k]) commit({ ...current, [k]: RULES[k](ms) }, [k]);
     fill();
   }
 }
@@ -272,13 +274,17 @@ function build() {
 // tuneWith: { tuning, open() }, the valiha of the learner (buildInstrument) and the function that opens the tuner screen "Accorder".
 // open() runs in the click, so that the microphone starts in the user gesture.
 // Optional: with no value, the "Accordage" group is hidden. The valihas are not settings: the reset keeps them.
-export function openSettings(s, onChange = () => {}, sound = null, tuneWith = null) {
+// listenMic: the listen function of runCalibration (calibrate.js), for the microphone calibration. It runs in the click,
+// so that the microphone starts in the user gesture. Optional: with no value, its "Calibrer" button is hidden.
+export function openSettings(s, onChange = () => {}, sound = null, tuneWith = null, listenMic = null) {
   if (!dialog) build();
   if (dialog.open) return;
   current = { ...s };
   onChangeFn = onChange;
   audio = sound ?? audio;
   tune = tuneWith;
+  listen = listenMic;
+  dialog.querySelector('[data-act="calibrate-mic"]').hidden = !listen;
   dialog.querySelector('[data-tune]').hidden = !tune;
   if (tune) {
     const t = tune.tuning, n = changedStrings(t);

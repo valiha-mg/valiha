@@ -1,4 +1,5 @@
-// Latency calibration: the learner taps on each metronome click. The median delay is the latency offset.
+// Latency calibration: the learner taps (or plucks a string on the microphone) on each metronome click.
+// The median delay is the latency offset.
 const WINDOW = 0.3; // A press further than this from every click is not counted (seconds).
 const MIN = 6; // Fewer matched presses give no result.
 const BEAT = 60 / 90, LEAD = 4, COUNT = 8; // 4 lead clicks, then 8 measured clicks at 90 bpm.
@@ -17,17 +18,23 @@ export function medianOffset(clickTimes, pressTimes) {
   return Math.round(median * 100) * 10 || 0; // || 0 turns -0 into 0.
 }
 
+// Time of a past event, in performance.now() ms, on the audio clock (seconds). An event in the future counts as now.
+export const audioTime = (audioNow, perfNow, perfMs) => audioNow - Math.max(0, perfNow - perfMs) / 1000;
+
 const signed = (ms) => `${ms > 0 ? '+' : ''}${ms} ms`;
 
 // Opens the calibration dialog. Resolves with the offset in ms when the learner applies it, else null.
-export function runCalibration(audio) {
+// listen: optional. With it, the presses are the strings heard on the microphone, not taps. listen(onAttack) starts
+// the microphone and returns a promise of a stop function; it rejects with an Error whose message is for the learner.
+// onAttack(perfMs) gets the performance.now() of the attack of each string heard.
+export function runCalibration(audio, listen = null) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
     d.className = 'calib';
     d.setAttribute('aria-labelledby', 'calib-title');
-    d.innerHTML = `<h2 id="calib-title">Calibrer la latence</h2>
-<p>Touchez la zone ci-dessous ou appuyez sur Espace à chaque clic.</p>
-<button type="button" class="calib-pad">Toucher</button>
+    d.innerHTML = `<h2 id="calib-title">${listen ? 'Calibrer le micro' : 'Calibrer la latence'}</h2>
+<p>${listen ? 'Pincez une corde du valiha à chaque clic.' : 'Touchez la zone ci-dessous ou appuyez sur Espace à chaque clic.'}</p>
+<button type="button" class="calib-pad"${listen ? ' hidden' : ''}>Toucher</button>
 <p class="calib-status" role="status"></p>
 <div class="actions">
   <button type="button" class="btn" data-act="cancel">Annuler</button>
@@ -35,7 +42,7 @@ export function runCalibration(audio) {
   <button type="button" class="btn primary" data-act="apply" hidden>Appliquer</button>
 </div>`;
     const $ = (s) => d.querySelector(s), pad = $('.calib-pad'), status = $('.calib-status');
-    let clicks = [], presses = [], timers = [], oscs = [], result = null;
+    let clicks = [], presses = [], timers = [], oscs = [], result = null, unlisten = null;
 
     const stop = () => {
       timers.forEach(clearTimeout);
@@ -44,8 +51,8 @@ export function runCalibration(audio) {
       oscs = [];
     };
     const at = (when, fn) => timers.push(setTimeout(fn, Math.max(0, (when - audio.now) * 1000)));
-    // Event time converted to the audio clock.
-    const press = (e) => presses.push(audio.now - Math.max(0, performance.now() - e.timeStamp) / 1000);
+    const pressAt = (perfMs) => presses.push(audioTime(audio.now, performance.now(), perfMs));
+    const press = (e) => pressAt(e.timeStamp);
 
     function finish() {
       result = medianOffset(clicks, presses);
@@ -79,9 +86,9 @@ export function runCalibration(audio) {
         return;
       }
       status.textContent = 'Écoutez le tempo.';
-      at(clicks[0] - BEAT / 2, () => { status.textContent = 'Touchez à chaque clic.'; });
+      at(clicks[0] - BEAT / 2, () => { status.textContent = listen ? 'Pincez à chaque clic.' : 'Touchez à chaque clic.'; });
       at(clicks.at(-1) + 0.5, finish);
-      pad.focus();
+      if (!listen) pad.focus();
     }
 
     pad.addEventListener('pointerdown', press);
@@ -90,7 +97,7 @@ export function runCalibration(audio) {
       e.stopPropagation();
       if (e.code !== 'Space') return;
       e.preventDefault();
-      if (!e.repeat) press(e);
+      if (!e.repeat && !listen) press(e);
     });
     d.addEventListener('keyup', (e) => {
       e.stopPropagation();
@@ -104,11 +111,18 @@ export function runCalibration(audio) {
     });
     d.addEventListener('close', () => {
       stop();
+      unlisten?.();
       d.remove();
       resolve(d.returnValue === 'apply' ? result : null);
     });
     document.body.append(d);
     d.showModal();
-    run();
+    if (!listen) { run(); return; }
+    status.textContent = 'Démarrage du micro.';
+    // The clicks start when the microphone hears: the browser can ask for it first.
+    listen(pressAt).then((off) => {
+      if (!d.open) off();
+      else { unlisten = off; run(); }
+    }, (e) => { status.textContent = e.message; });
   });
 }
