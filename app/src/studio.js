@@ -2,7 +2,7 @@
 import { loadTuning, loadPath, COMMENT_MAX } from './lesson.js';
 import { stringForMidi } from './tuning.js';
 import { createAudio } from './audio.js';
-import { createOverview } from './lanes.js';
+import { createOverview, createLanes } from './lanes.js';
 import { createRing } from './ring.js';
 import { createRadial } from './radial.js';
 import { firstGroup, CHORD } from './score.js';
@@ -11,7 +11,7 @@ import { createRoll } from './studio-roll.js';
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
-  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder,
+  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder, ARRIVALS,
 } from './studio-model.js';
 import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
@@ -36,7 +36,7 @@ const norm = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const BPM_ERROR = `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_MAX} bpm.`;
 
 /* ---------- State ---------- */
-let tuning = null, roll = null, overview = null, ring = null, radial = null, hist = null, lessonMemo = null;
+let tuning = null, roll = null, overview = null, ring = null, radial = null, lanes = null, hist = null, lessonMemo = null;
 let store = loadStore();
 const view = store.view; // { tool, grid, snap, strumMs, preview, panel }, kept in the store.
 let playing = false, loop = false, metro = false, playhead = 0, section = -1, playFrom = 0; // playFrom: beat where the sound started.
@@ -606,9 +606,29 @@ function frame(ts) {
 }
 
 /* ---------- Learner preview ---------- */
-// The ring of the learner app with its radial notes, in the arrival mode of the learner ("in", else "out"), at the
-// playhead. The centre names the next string and its hand, as the ring of the app. While the studio plays, the
+// The notes as the learner sees them, at the playhead, in the arrival of the switch over the preview (view.arrival;
+// null: the arrival of the learner settings). "fall": the lanes of the learner sheet. "out", "in": the ring of the
+// learner app with its radial notes; the centre names the next string and its hand. While the studio plays, the
 // notes that the playhead passes are shown as hits (as the listen mode of the app).
+const arrival = () => view.arrival ?? (ARRIVALS.includes(settings.arrival) ? settings.arrival : 'out');
+function renderArrival() {
+  const a = arrival();
+  $('preview').dataset.arrival = a;
+  for (const b of $('pvarrival').children) {
+    b.setAttribute('aria-checked', String(b.dataset.arrival === a));
+    b.tabIndex = b.dataset.arrival === a ? 0 : -1;
+  }
+}
+for (const b of $('pvarrival').children) b.onclick = () => { setView({ arrival: b.dataset.arrival }); renderArrival(); };
+$('pvarrival').onkeydown = (e) => {
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  const next = ARRIVALS[(ARRIVALS.indexOf(arrival()) + d + ARRIVALS.length) % ARRIVALS.length];
+  setView({ arrival: next });
+  renderArrival();
+  $('pvarrival').querySelector(`[data-arrival="${next}"]`).focus();
+};
 function drawPreview(l, t, now) {
   const pending = l.notes.filter((n) => n.time >= t - 1e-6), group = firstGroup(pending), targets = {};
   for (const hand of ['left', 'right']) {
@@ -617,11 +637,14 @@ function drawPreview(l, t, now) {
   }
   ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
   const heard = (id) => (playing && l.notes[id].beat >= playFrom - 1e-6 && l.notes[id].time <= t ? 'perfect' : null);
-  radial.draw(t, l.notes, heard, now, { mode: settings.arrival === 'in' ? 'in' : 'out', beat: l.beat, effects: settings.effects });
+  const a = arrival();
+  if (a === 'fall') lanes.draw(t, l.notes, heard, now, { grid: { beat: l.beat, perBar: l.beatsPerBar }, labels: settings.labels, effects: settings.effects });
+  else radial.draw(t, l.notes, heard, now, { mode: a, beat: l.beat, effects: settings.effects });
 }
 // A string sounds: its point flashes on the ring and its name pulses (no pulse with reduced motion or no effects).
 function lightRing(i) {
   ring.light(i);
+  lanes.light(i);
   if (!reduce && settings.effects !== false) ring.pulse(i, 0.5);
 }
 
@@ -1426,7 +1449,7 @@ async function start() {
     selectSection,
     loopRange,
     warnIds: () => warnIds,
-    pluck: (i) => { audio.pluck(tuning.strings[i].midi); lightRing(i); },
+    pluck: (i) => { audio.pluck(tuning.strings[i].midi); lightRing(i); roll.light(i); },
     hint: (t) => { rollHint = t; if (mode === 'off') $('hint').textContent = t; },
     menu: showRollMenu,
     undo, redo,
@@ -1442,6 +1465,8 @@ async function start() {
   overview = createOverview($('ovmap'), tuning, O);
   ring = createRing($('ring'), tuning, { name: [$('hudname')], hand: [$('hudhand')] });
   radial = createRadial($('radial'), $('ring'), tuning, C, reduce);
+  lanes = createLanes($('lanes'), tuning, C, reduce);
+  renderArrival();
   renderView();
   renderCapture();
   $('metro').hidden = typeof audio.click !== 'function';

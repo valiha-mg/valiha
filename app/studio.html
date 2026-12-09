@@ -186,7 +186,13 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <aside class="st-side" aria-label="Aperçu et réglages de la leçon">
     <section class="st-preview" id="preview" aria-labelledby="previewlabel">
       <header class="st-sidehead"><p class="label" id="previewlabel">Aperçu élève</p><button class="ibtn st-close" id="previewclose" type="button" aria-label="Fermer l'aperçu élève" title="Fermer l'aperçu élève"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="st-tabs st-arrival" id="pvarrival" role="radiogroup" aria-label="Arrivée des notes dans l'aperçu">
+        <button type="button" role="radio" data-arrival="fall" title="Les notes tombent dans les colonnes, jusqu'aux chevalets.">Tombent</button>
+        <button type="button" role="radio" data-arrival="out" title="Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.">Extérieur</button>
+        <button type="button" role="radio" data-arrival="in" title="Les notes arrivent du centre du cercle, jusqu'à leur corde.">Intérieur</button>
+      </div>
       <div class="st-ringbox">
+        <canvas class="st-lanes" id="lanes" aria-label="Les notes qui tombent, comme l'élève les voit, à la tête de lecture"></canvas>
         <svg id="ring" viewBox="0 0 600 600" role="img" aria-label="Le valiha comme l'élève le voit, à la tête de lecture"></svg>
         <canvas class="radial" id="radial" aria-hidden="true"></canvas>
         <div class="ringhud" aria-hidden="true"><p class="rn" id="hudname"></p><p class="rh" id="hudhand"></p></div>

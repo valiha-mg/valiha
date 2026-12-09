@@ -14,6 +14,7 @@ export const TICK = 1 / 480; // Beat resolution of song.mid. Free placement roun
 export const GRIDS = [1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 3, 1 / 6, 1 / 12];
 export const TOOLS = ['select', 'pencil', 'strum'];
 export const STRUM_MS = [20, 40, 60, 90];
+export const ARRIVALS = ['fall', 'out', 'in']; // Arrival of the notes in the learner preview (as the learner app).
 export const STRUM_GAP = 0.25; // A note that starts less than this many beats after the previous note of a group joins the group.
 
 // Removes float noise (0.1 + 0.2), so that beats compare and export cleanly.
@@ -394,12 +395,13 @@ export function draftToLesson(d, tuning) {
 // Options of the page: tool, grid step, snap to grid, strum spread in ms, and the two parts of the right column
 // (learner preview, lesson panel) from 1280 px. Invalid values give the default.
 export function readView(v) {
-  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true };
+  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null };
   if (TOOLS.includes(v?.tool)) view.tool = v.tool;
   if (GRIDS.includes(v?.grid)) view.grid = v.grid;
   if (typeof v?.snap === 'boolean') view.snap = v.snap;
   if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;
   for (const k of ['preview', 'panel']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
+  if (ARRIVALS.includes(v?.arrival)) view.arrival = v.arrival; // null: the arrival of the learner settings.
   return view;
 }
 

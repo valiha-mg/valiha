@@ -62,7 +62,7 @@ export function createRoll(canvas, o) {
   let sel = new Set(), drag = null, dirty = true, hint = '', cursorRow = Math.floor(N / 2), lastLength = 0;
   let lastClick = { t: 0, x: 0, y: 0 }, lastHead = -1, hoverPin = -1, pinClick = -1;
   const flash = S.map(() => -1e4); // Frame time of the last light(i) of each string: glow on its bridge.
-  const plucked = S.map(() => -1e4); // Frame time of the last pluck of each string by the playhead: vibration.
+  const plucked = S.map(() => -1e4); // Frame time of the last pluck of each string (playhead or light): vibration.
   const fx = Array.from({ length: MAX_FX }, () => ({ n: null, t: -1e4 })); // Ring of live flashes, no allocation.
   let fxNext = 0, fxEnd = 0, wasPlaying = false;
   const pointers = new Map();
@@ -701,7 +701,9 @@ export function createRoll(canvas, o) {
       if (kept.length !== sel.size) select(kept);
       dirty = true;
     },
-    light(i) { flash[i] = performance.now(); },
+    // A string that sounds (a click on a note or a bridge, a note played, a string heard): glow on its bridge, and
+    // the string vibrates (not with reduced motion: draw keeps it still).
+    light(i) { const now = performance.now(); flash[i] = plucked[i] = now; fxEnd = Math.max(fxEnd, now + VIBRATE); },
     get selection() { return [...sel]; },
     get hasClip() { return clipboard.length > 0; },
     select(ids) { select(ids); },

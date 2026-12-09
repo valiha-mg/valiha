@@ -124,7 +124,7 @@ from 1, for the comments tab and the editor. Example with 4 beats per bar,
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel } }`. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, arrival } }`. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, null). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
@@ -217,6 +217,9 @@ px per beat by default, zoom 16 to 256.
   white core, short bolts; 350 ms). 8 flashes at most at a time: the oldest
   stops. Dark theme: the flashes add their light. The roll uses `rgb`,
   `rgba`, `hash` and `soft` from `radial.js`.
+- A string that sounds out of playback also vibrates: a click on a bridge or
+  on a note, a move across the rows, a string heard on the microphone
+  (`roll.light(i)`; the studio `pluck` calls it).
 - `prefers-reduced-motion` (read by the roll): no vibration and no flash.
   The played part stays lighter.
 - Colours: the tokens in `o.C`, read at each frame, so a theme change shows
@@ -457,9 +460,13 @@ the toolbar, the roll and the status line; on the right the learner preview
   string and the time under the pointer ("Corde 4 (ré 4), mesure 3, temps 2",
   time on the grid step, 1/16 beat when snap is off, through `roll.at`), else
   the count of selected notes.
-- Learner preview: the ring of the learner app (`createRing`) with the radial
-  notes (`createRadial`), in the arrival mode of the learner settings when it
-  is "in", else "out" (also when it is "fall"). The ring takes 86 % of the
+- Learner preview: a switch under its header ("Tombent", "Extérieur",
+  "Intérieur", a radio group, arrows move) sets the arrival of the notes,
+  kept in `view.arrival`; with no choice yet, the arrival of the learner
+  settings. "Tombent": the lanes of the learner sheet (`createLanes`), with
+  the bar lines and the labels setting. "Extérieur" and "Intérieur": the ring
+  of the learner app (`createRing`) with the radial notes (`createRadial`).
+  The ring takes 86 % of the
   smaller side of its box, so that the notes of "out" fit. The centre names
   the next string and its hand (`.ringhud`, as in the app), the guide
   follows the fingering method, the effects, hand guide and hand pictures
