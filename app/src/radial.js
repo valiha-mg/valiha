@@ -19,13 +19,14 @@ const OUT = 340, IN = 94; // Far end of a lane: outside the ring, or the edge of
 const NAME = 156; // Radius of the note names inside the ring: a note that crosses them gets lighter.
 const EXT = 350; // Half the size of the canvas.
 const LEN = 22, WIDTH = 12; // Length and width of a note at scale 1.
-const K = 2; // Depth range: the far end of a lane is 1 + K times farther than the string point.
-const FAR = 1 / (1 + K); // 1 / z at the far end of a lane.
+const K_IN = DOT / IN - 1, K_OUT = 1 - DOT / OUT; // Depth of a lane: z goes from 1 to DOT / IN, or to DOT / OUT.
+const PASS = 0.25, SMOKE = 0.4; // Seconds a missed note goes on after the miss, then seconds of its smoke.
 const RING_MAX = 34; // Radius of an approach circle when it starts.
 const HIT = { perfect: { dur: 0.45, flash: 4, embers: 10 }, good: { dur: 0.3, flash: 2.5, embers: 5 } }; // Hit effects.
 const MISS = 0.5; // Seconds of the miss effect, the longest effect.
 const FADE = 0.15; // Seconds a hit note stays on the string point.
-const GONE = 0.35; // Song seconds a note that is not hit stays on the string point, then it is gone.
+const GONE = 0.35; // Song seconds the approach circle of a late note stays closed on the string point, then it is gone.
+const LATE = 1.5; // Song seconds after its time when a note and its effects are no longer drawn.
 
 // One size watcher per canvas: the app makes the radial lanes again when the valiha changes.
 // The canvas is centred on the ring, wherever the layout puts the svg. The box of the canvas gets the centre of the
@@ -77,12 +78,16 @@ function soft(colour) {
   return s;
 }
 
-// Depth of a note. p: 0 on the string point, 1 when the note comes into view. out: true for the mode 'out'.
-// Returns f: position on the lane (0 at the string point, 1 at the far end), k: scale of the note (0.6 to 1.8),
-// a: alpha of the depth (0.5 far, 1 near): a far note stays readable. A near note moves faster on the screen than a far note.
+// Depth of a note in a tunnel seen from its end: the centre of the ring is far, the outside of the ring is near.
+// The two modes use the same tunnel. p: 0 on the string point, 1 when the note comes into view, below 0 after the
+// string point (a note that is not hit goes on). out: true for the mode 'out'. The note moves at a constant speed in
+// depth z (1 on the string point), and its radius on the screen is DOT / z: it moves faster when it is near.
+// Returns r: radius on the screen (units), k: scale of the note (proportional to r, 1.4 on the string point),
+// a: alpha (0.5 at the centre disc and at the outside of the ring, 1 on the string point).
 export function depth(p, out) {
-  const z = 1 + K * (out ? 1 - p : p), near = (1 / z - FAR) / (1 - FAR);
-  return { f: out ? near : 1 - near, k: 1.8 / z, a: 0.5 + 0.5 * near };
+  const z = Math.max(0.4, out ? 1 - K_OUT * p : 1 + K_IN * p), r = DOT / z;
+  const a = r < DOT ? 0.5 + 0.5 * clamp((r - IN) / (DOT - IN)) : 1 - 0.5 * clamp((r - DOT) / (OUT - DOT));
+  return { r, k: (1.4 * r) / DOT, a };
 }
 
 
@@ -115,8 +120,8 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
       const spr = (col, x, y, r) => ctx.drawImage(soft(col), x - r, y - r, 2 * r, 2 * r);
       // Dark theme (light text colour): the flame and the head add their light (plasma).
       const blend = rgb(C.fg).reduce((m, v) => m + v, 0) / 3 > 128 ? 'lighter' : 'source-over';
-      // r0: edge of the string point on the side of the lane, r1: far end of the lane, side: from r0 to r1.
-      const r0 = out ? DOT + DOT_R : DOT - DOT_R, r1 = out ? OUT : IN, side = out ? 1 : -1;
+      // r0: edge of the string point on the side of the lane, r1: far end of the lane.
+      const r0 = out ? DOT + DOT_R : DOT - DOT_R, r1 = out ? OUT : IN;
       const fx = !reduce && opts.effects !== false;
       const flick = Math.floor(now * 16) * 101; // The electric arcs change 16 times per second: they crackle.
       const dark = blend === 'lighter';
@@ -169,11 +174,10 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break;
-        // A note past the string point stays while its hit or miss effect runs.
-        if (dt < -GONE && !(now - (hitAt.get(n) ?? missAt.get(n) ?? -Infinity) < MISS)) continue;
+        if (dt < -LATE) continue; // Past the string point: effects run for at most 1 s after the grade.
         const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
         if (!grade) { hitAt.delete(n); missAt.delete(n); } // A new run clears the grades.
-        else if (dt >= -GONE) { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, now); }
+        else { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, now); }
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a), [px, py] = at(DOT, s);
         ctx.strokeStyle = col;
         if (!grade) {
@@ -234,37 +238,50 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break;
-        if (dt < -GONE) continue;
+        if (dt < -LATE) continue;
         const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
         const hit = grade === 'perfect' || grade === 'good';
-        let alpha = 1;
+        let alpha = 1, smoke = -1; // smoke: 0 to 1 while a missed note turns to smoke.
         if (hit) {
           // A hit note fades on the string point.
           const age = now - hitAt.get(n);
           if (!fx || !(age < FADE)) continue;
           alpha = 1 - age / FADE;
-        } else {
-          if (dt < 0) alpha = 1 + dt / GONE; // A late note waits on the string point and fades.
-          if (grade === 'miss') alpha *= 0.25;
+        } else if (grade === 'miss') {
+          // A missed note goes on through the string point for PASS seconds, then turns to smoke (no effects: fades).
+          const age = now - missAt.get(n);
+          if (!(age < (fx ? PASS + SMOKE : PASS))) continue;
+          if (age >= PASS) smoke = (age - PASS) / SMOKE;
+          else alpha = fx ? 1 - 0.4 * (age / PASS) : 1 - age / PASS;
         }
-        const { f, k, a: da } = depth(hit ? 0 : clamp(dt / FALL), out);
+        // A note that is not hit keeps its speed after its time: it goes through the string point.
+        const { r, k, a: da } = depth(hit ? 0 : Math.min(1, dt / FALL), out);
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a);
-        const trail = fx && !grade, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
-        // R: radius of the orb in units, larger with the heat. A waited note breathes, or is larger with no motion.
-        const R0 = WIDTH * k * 0.5, hc = r0 + (r1 - r0) * f + side * R0;
-        const R = R0 * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
+        const R0 = WIDTH * k * 0.5;
         alpha *= da;
-        if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(hc + (side * LEN * k) / 2 - NAME) / 16); // Keep the note names readable.
-        const [hx, hy] = P(hc, 0, sa, ca);
+        if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(r - NAME) / 16); // Keep the note names readable.
+        if (smoke >= 0) {
+          // Smoke: soft sprites in the colour of the note and in grey grow, drift on with the note and fade.
+          ctx.globalAlpha = alpha * 0.45 * (1 - smoke);
+          for (let i = 0; i < 4; i++) {
+            const g = n.id * 7 + i, w = (hash(g) - 0.5) * 2 * R0 * (1 + 2 * smoke);
+            spr(i % 2 ? C.muted : col, ...P(r + (hash(g + 1) - 0.5) * 2 * R0 * smoke, w, sa, ca), R0 * (1 + 2.5 * smoke) * u);
+          }
+          continue;
+        }
+        const trail = fx && !hit, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
+        // R: radius of the orb in units, larger with the heat. A waited note breathes, or is larger with no motion.
+        const R = R0 * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
+        const [hx, hy] = P(r, 0, sa, ca);
         ctx.globalCompositeOperation = blend;
         if (trail) {
           // Electric trail: the path of the note, where it was a little earlier. Each point of the path has its own
-          // depth, so the trail is wide and bright near the head, thin and pale far away (perspective, no zoom).
-          // Layers: a soft glow, a body in the colour of the note, a white core, and white arcs that crackle.
+          // depth (no zoom), and the trail gets thin to nothing at its tail.
+          // Layers: a body in the colour of the note, a white core, and white arcs that crackle.
           const T = FALL * (0.4 + 0.3 * heat), M = 18, path = []; // T: song seconds of the trail, M: segments.
           for (let j = 0; j <= M; j++) {
-            const d = depth(clamp((Math.max(0, dt) + (T * j) / M) / FALL), out), w = WIDTH * d.k * 0.5;
-            path.push({ r: r0 + (r1 - r0) * d.f + side * w, w: w * (1 - 0.8 * (j / M)), a: d.a * (1 - j / M) ** 1.3 });
+            const d = depth(Math.min(1, (dt + (T * j) / M) / FALL), out);
+            path.push({ r: d.r, w: WIDTH * d.k * 0.5 * (1 - j / M) ** 1.5, a: d.a * (1 - j / M) ** 1.3 });
           }
           const [tx, ty] = P(path[M].r, 0, sa, ca), span = path[M].r - path[0].r || 1;
           // A gradient along the path: the colour mixed with white by m, alpha a0 times the alpha of each point.
@@ -285,35 +302,40 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
           strip(1, along(0, 0.95));
           strip(0.42, along(0.92, 1));
           // Arcs: 2, or 3 near the time. Each arc is a broken line that wanders to the side of the path (a random walk
-          // held to the path at both ends), smaller where the path is far, with one short branch. New 16 times per
-          // second. A coloured line under a white line: the white shows on the paper too.
+          // held to the path at both ends), with one short branch. New 16 times per second. A coloured line under a
+          // white line: the white shows on the paper too. The lines get thin to a thread at the tail.
           const arcs = heat > 0.5 ? 3 : 2;
           ctx.lineJoin = ctx.lineCap = 'round';
           // Arc points: one every 7 units of the trail on the screen (3 to 16 segments), so that a short trail far
           // away does not get a tangle of arcs.
           const len = Math.abs(span), segs = Math.max(3, Math.min(16, Math.round(len / 7)));
+          const thin = (v) => (1 - v) ** 1.5; // Width along the trail: 1 at the head, 0 at the tail.
           for (let i = 0; i < arcs; i++) {
             const g = n.id * 31 + i * 17 + flick, pts = [];
             let w = 0;
             for (let j = 0; j <= segs; j++) {
-              const v = j / segs, qw = path[0].w * (1 - 0.8 * v), amp = Math.min(9, qw * (1.3 + 1.2 * heat));
+              const v = j / segs, qw = path[0].w * (1 - v) ** 1.2, amp = Math.min(9, qw * (1.3 + 1.2 * heat));
               w = j === segs ? 0 : 0.55 * w + (hash(g + j) - 0.5) * 2 * amp * Math.sin(Math.PI * v);
               pts.push(P(path[0].r + span * v, w, sa, ca));
             }
             const b = Math.max(1, Math.floor(hash(g + 50) * segs * 0.4)), out2 = hash(g + 51) < 0.5 ? -1 : 1, br = [pts[b]];
             for (let j = 1; j <= 3; j++) {
-              const v = Math.min(1, (b + j * 0.8) / segs), qw = path[0].w * (1 - 0.8 * v);
+              const v = Math.min(1, (b + j * 0.8) / segs), qw = path[0].w * (1 - v) ** 1.2;
               br.push(P(path[0].r + span * v, out2 * qw * (1 + 0.8 * j) + (hash(g + 60 + j) - 0.5) * qw, sa, ca));
             }
-            const stroke = (style, width) => {
-              ctx.strokeStyle = style; ctx.lineWidth = width;
-              ctx.beginPath(); pts.forEach((pt, j) => ctx[j ? 'lineTo' : 'moveTo'](...pt));
-              br.forEach((pt, j) => ctx[j ? 'lineTo' : 'moveTo'](...pt));
-              ctx.stroke();
+            // One stroke per segment, thinner to the tail (0.4 px at least), then the branch.
+            const stroke = (style, w0) => {
+              ctx.strokeStyle = style;
+              for (let j = 1; j <= segs; j++) {
+                ctx.lineWidth = Math.max(0.4, w0 * thin((j - 1) / segs));
+                ctx.beginPath(); ctx.moveTo(...pts[j - 1]); ctx.lineTo(...pts[j]); ctx.stroke();
+              }
+              ctx.lineWidth = Math.max(0.4, 0.6 * w0 * thin(b / segs));
+              ctx.beginPath(); br.forEach((pt, j) => ctx[j ? 'lineTo' : 'moveTo'](...pt)); ctx.stroke();
             };
             ctx.globalAlpha = alpha * (0.7 + 0.3 * hash(g + 99));
-            stroke(along(0, 0.9), Math.max(1.5, 0.5 * R * u));
-            stroke(along(0.9, 1), Math.max(0.8, 0.16 * R * u));
+            stroke(along(0, 0.9), 0.5 * R * u);
+            stroke(along(0.9, 1), 0.16 * R * u);
           }
         }
         // Orb: the colour of the note with a glow, and a hot core.

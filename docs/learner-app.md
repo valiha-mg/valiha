@@ -135,22 +135,31 @@ Decisions of step 3:
 - A control under the valiha chooses where the notes come from: "Tombent"
   (the lanes on the sheet, as before), "De l'extérieur", "De l'intérieur"
   (radial lanes on the ring). The choice is the setting `arrival`.
-- The radial notes have depth (`depth` in `radial.js`): from the centre, a
-  note comes from far to near (it grows, gets clearer and goes faster); from
-  outside, it goes from near to far. An approach circle closes on the string
-  point and touches it when it is time to play. A note is a sharp orb of
-  plasma in the colour of its note, with a hot core and no outline. With the
-  effects, it has an electric trail: the path of the note in depth (each
-  point of the trail is where the note was a little earlier, at its own
-  depth: wide and bright near the head, thin and pale far away, no zoom), a
-  body in the colour of the note, a white core, and white arcs of lightning
-  with a coloured edge that change 16 times per second. A glow comes from a
-  blur of the canvas (`ctx.filter`, at a sixth of the size): light added over
-  the notes in the dark theme, a coloured haze under them in the light theme.
-  With no canvas filter in the browser, there is no glow. A hit gives a flash, a shock wave and small electric
-  bolts. A miss breaks the circle and gives smoke.
-  Reduced motion or no effects keeps the orb, the depth and the approach
-  circle.
+- The radial notes have depth (`depth` in `radial.js`): one tunnel seen from
+  its end for the two modes. The centre of the ring is far, the outside of the
+  ring is near. A note moves at a constant speed in depth, so its radius on
+  the screen is DOT / z: it moves faster when it is near. Its scale is
+  proportional to its radius (0.6 at the centre disc, 1.4 on the string point,
+  2.2 at the outside of the ring), and it is half transparent at the two ends
+  of the lanes and opaque on the string point. From the centre, a note grows
+  and goes faster to the string point; from outside, it gets smaller and
+  slower. On the string point both modes give the same size. An approach
+  circle closes on the string point and touches it when it is time to play.
+  A note is an orb of plasma in the colour of its note, with a hot core and no
+  outline. With the effects, it has an electric trail: the path of the note in
+  depth (each point is where the note was a little earlier, at its own depth,
+  no zoom), thin to nothing at its tail, with a body in the colour of the
+  note, a white core, and white arcs of lightning with a coloured edge that
+  change 16 times per second and get thin to a thread at the tail. A glow comes
+  from a blur of the canvas (`ctx.filter`, at a sixth of the size): light added
+  over the notes in the dark theme, a coloured haze under them in the light
+  theme. With no canvas filter in the browser, there is no glow. A hit gives a
+  flash, a shock wave and small electric bolts. A note that is not hit keeps
+  its speed through the string point (out of the ring from the centre, to the
+  centre from outside); when it is missed it goes on for 0.25 s, then turns to
+  light smoke in 0.4 s, and the approach circle breaks. Reduced motion or no
+  effects keeps the orb, the depth and the approach circle; a missed note then
+  fades in 0.25 s.
 - In the radial modes the sheet has no columns: the accuracy of each
   section in the current run and the record of the lesson.
 - In the radial modes the indicators are inside the ring (Donovan,

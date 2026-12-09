@@ -4,29 +4,39 @@ import { depth } from '../app/src/radial.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 const ps = Array.from({ length: 11 }, (_, i) => i / 10);
+const DOT = depth(0, false).r; // Radius of the string points.
 
-test('depth in: from far and small at the centre to near and large on the string point', () => {
-  assert.equal(depth(0, false).f, 0);
-  near(depth(1, false).f, 1);
-  near(depth(0, false).k, 1.8);
-  near(depth(1, false).k, 0.6);
-});
-
-test('depth out: from near and large at the edge to far and small on the string point', () => {
-  near(depth(0, true).f, 0);
-  near(depth(1, true).f, 1);
-  near(depth(0, true).k, 0.6);
-  near(depth(1, true).k, 1.8);
-});
-
-test('depth: the position grows strictly along the lane in both modes', () => {
+test('depth: one tunnel for both modes, the same size and alpha on the string point', () => {
   for (const out of [false, true]) {
-    for (let i = 1; i < ps.length; i++) assert.ok(depth(ps[i], out).f > depth(ps[i - 1], out).f, `out=${out} p=${ps[i]}`);
+    near(depth(0, out).k, 1.4);
+    near(depth(0, out).a, 1);
   }
+  near(depth(0, true).r, DOT);
 });
 
-test('depth: a note is fast near the string point in mode in, slow in mode out', () => {
-  const step = (out, a, b) => depth(b, out).f - depth(a, out).f;
-  assert.ok(step(false, 0, 0.05) > step(false, 0.95, 1));
-  assert.ok(step(true, 0, 0.05) < step(true, 0.95, 1));
+test('depth: the scale is proportional to the radius, small at the centre and large outside', () => {
+  for (const out of [false, true]) for (const p of [-0.2, 0, 0.3, 1]) near(depth(p, out).k, (1.4 * depth(p, out).r) / DOT);
+  assert.ok(depth(1, false).k < 0.7 && depth(1, false).r < DOT); // From the centre.
+  assert.ok(depth(1, true).k > 2 && depth(1, true).r > DOT); // From the outside.
+});
+
+test('depth: half transparent at both ends of the lanes', () => {
+  near(depth(1, false).a, 0.5);
+  near(depth(1, true).a, 0.5);
+});
+
+test('depth: the note goes away from the string point in both modes, faster when it is near', () => {
+  for (const out of [false, true]) {
+    for (let i = 1; i < ps.length; i++) {
+      assert.ok(Math.abs(depth(ps[i], out).r - DOT) > Math.abs(depth(ps[i - 1], out).r - DOT), `out=${out} p=${ps[i]}`);
+    }
+  }
+  const step = (out, a, b) => Math.abs(depth(b, out).r - depth(a, out).r);
+  assert.ok(step(false, 0, 0.05) > step(false, 0.95, 1)); // From the centre: fast near the string point.
+  assert.ok(step(true, 0, 0.05) < step(true, 0.95, 1)); // From the outside: slower near the string point.
+});
+
+test('depth: a missed note goes on through the string point', () => {
+  assert.ok(depth(-0.1, false).r > DOT); // From the centre: out of the ring.
+  assert.ok(depth(-0.1, true).r < DOT); // From the outside: to the centre.
 });
