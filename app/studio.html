@@ -72,6 +72,9 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-shrink" viewBox="0 0 24 24"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 12h20M6 12v4M10 12v4M14 12v4M18 12v4"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
@@ -95,6 +98,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <span class="st-sep st-wide"></span>
       <button class="ibtn st-flat st-wide" id="previewbtn" type="button" aria-pressed="false" aria-controls="preview" aria-label="Aperçu élève" title="Aperçu élève"><svg class="i"><use href="#i-ring"/></svg></button>
       <button class="ibtn st-flat st-wide" id="panelbtn" type="button" aria-pressed="false" aria-controls="lessonpanel" aria-label="Réglages de la leçon" title="Réglages de la leçon"><svg class="i"><use href="#i-form"/></svg></button>
+      <button class="ibtn st-flat st-wide" id="soundbtn" type="button" aria-haspopup="menu" aria-label="Son du valiha" title="Son du valiha"><svg class="i"><use href="#i-vol"/></svg></button>
       <button class="ibtn st-flat" id="theme" type="button" aria-label="Allumer la lampe (mode sombre)" title="Allumer la lampe (mode sombre)"><svg class="i"><use href="#i-lamp"/></svg></button>
       <a class="ibtn st-flat" href="index.html" aria-label="Appli élève" title="Appli élève"><svg class="i"><use href="#i-back"/></svg></a>
     </div>
@@ -168,6 +172,8 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <button class="ibtn" id="strumbtn" type="button" aria-haspopup="menu" aria-label="Gratter : sens et écart" title="Gratter : sens et écart"><svg class="i"><use href="#i-updown"/></svg></button>
       <span class="st-sep"></span>
       <button class="ibtn st-capture" id="capturebtn" type="button" aria-haspopup="menu" aria-pressed="false" aria-label="Saisie au valiha" title="Saisie au valiha"><svg class="i"><use href="#i-mic"/></svg><span class="dot" hidden></span></button>
+      <!-- MIDI keyboard: shows while a keyboard is connected. Its place stays when it hides: the toolbar does not move. -->
+      <span class="st-midi" id="midiind" role="img" hidden><svg class="i"><use href="#i-keys"/></svg></span>
       <button class="ibtn" id="cleanbtn" type="button" aria-keyshortcuts="N" aria-label="Nettoyer" title="Nettoyer"><svg class="i"><use href="#i-wand"/></svg></button>
       <span class="st-sep"></span>
       <!-- Motifs: the text of the three labelled buttons hides when the toolbar is narrow (studio.css). -->
@@ -284,7 +290,12 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
           <label class="f-author">Auteur<input name="author" id="f-author" autocomplete="name" aria-describedby="e-author"><small class="err" id="e-author"></small></label>
           <label class="f-source">Source<input name="source" id="f-source" list="sources" autocomplete="off" aria-describedby="e-source"><small class="err" id="e-source"></small></label>
           <datalist id="sources"><option value="Exercice original"><option value="Mélodie traditionnelle"></datalist>
-          <p class="st-readonly"><span title="Les leçons de la bibliothèque sont publiées sous CC BY-SA 4.0.">Licence <b>CC BY-SA 4.0</b></span><span>Accord <b id="f-tuning">Valiha 16 cordes</b></span></p>
+          <div class="st-readonly"><span class="st-key"><span id="l-key">Accord</span>
+            <span class="st-tabs st-keysw" id="f-key" role="radiogroup" aria-labelledby="l-key">
+              <button type="button" role="radio" data-tuning="valiha-16" title="Valiha en Do">Do</button>
+              <button type="button" role="radio" data-tuning="valiha-16-sol" title="Valiha en Sol : les cordes fa montent d'un demi-ton (fa♯)">Sol</button>
+            </span></span>
+            <span title="Les leçons de la bibliothèque sont publiées sous CC BY-SA 4.0.">Licence <b>CC BY-SA 4.0</b></span></div>
         </form>
         <div class="st-panel st-sections" role="tabpanel" id="panel-sections" aria-labelledby="tab-sections" hidden>
           <ol class="st-seclist" id="seclist"></ol>
@@ -336,6 +347,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
 <div id="ctxmenu" class="st-menu" role="menu" popover></div>
 <div id="strummenu" class="st-menu" role="menu" aria-label="Gratter" popover></div>
 <div id="capturemenu" class="st-menu" role="menu" aria-label="Saisie au valiha" popover></div>
+<div id="soundmenu" class="st-menu" role="menu" aria-label="Son du valiha" popover></div>
 <div id="repeatmenu" class="st-menu" role="menu" aria-label="Répéter" popover></div>
 <!-- Name of a motif (create, rename): the component of the comment editor. -->
 <div id="namepop" class="notepop st-namepop" popover aria-labelledby="namepoptitle">
@@ -451,6 +463,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
           <dt><kbd>Espace</kbd></dt><dd>Pas à pas : ajouter un silence. En temps réel : arrêter la prise.</dd>
           <dt><kbd>Retour arrière</kbd></dt><dd>Pas à pas : reprendre la dernière saisie</dd>
           <dt><kbd>Échap</kbd></dt><dd>Arrêter la saisie et le micro</dd>
+          <dt>Clavier MIDI</dt><dd>Joue les cordes. Pendant la saisie, écrit les notes.</dd>
         </dl>
       </div>
       <div class="st-keys-capture">
@@ -475,6 +488,12 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <p class="err" id="midierror" role="alert"></p>
       <div id="midiopts" hidden>
         <fieldset><legend>Pistes</legend><div id="miditracks" class="st-checks-list"></div></fieldset>
+        <fieldset><legend id="l-midikey">Accord</legend>
+          <div class="st-tabs st-keysw" id="midikey" role="radiogroup" aria-labelledby="l-midikey">
+            <button type="button" role="radio" data-tuning="valiha-16" title="Valiha en Do">Do</button>
+            <button type="button" role="radio" data-tuning="valiha-16-sol" title="Valiha en Sol : les cordes fa montent d'un demi-ton (fa♯)">Sol</button>
+          </div>
+        </fieldset>
         <fieldset><legend>Transposition</legend>
           <label class="st-field-inline"><select id="midishift"></select> demi-tons</label>
           <p class="st-note" id="midifit"></p>

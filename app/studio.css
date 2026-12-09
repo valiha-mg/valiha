@@ -179,6 +179,10 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 /* Entry by the valiha: the dot shows the input level (still under reduced motion). */
 .st-capture { position: relative; }
 .st-capture .dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--left); }
+/* MIDI keyboard connected: a small icon after "Saisie au valiha". Hidden, it keeps its place. */
+.st-midi { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 28px; color: var(--muted); }
+.st-midi[hidden] { display: inline-flex !important; visibility: hidden; }
+.st-midi svg.i { width: 16px; height: 16px; }
 .st-roll { position: relative; min-height: 0; }
 /* Motif edit mode: a banner over the section band (left: the bridge column of the roll, 88 px). */
 .st-banner { position: absolute; top: 24px; left: 88px; right: 0; z-index: 2; height: 28px; display: flex; align-items: center; gap: 12px;
@@ -253,7 +257,11 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-unit { display: flex; align-items: center; gap: 6px; }
 .st-unit input { width: 100%; }
 .st-unit span { font-weight: 400; }
-.st-readonly { grid-area: ro; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.st-readonly { grid-area: ro; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+/* Key of the lesson (Do or Sol), and of a MIDI import: a small segmented switch. */
+.st-key { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.st-tabs.st-keysw { flex: none; justify-self: start; padding: 2px; }
+.st-keysw [role="radio"] { height: 22px; padding: 0 12px; font-size: 12px; }
 .st-readonly b { color: var(--fg); font-weight: 600; }
 .st-sections { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: start; gap: 6px; }
 .st-seclist, .st-comlist { flex: 0 1 auto; min-height: 0; width: 100%; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; }
@@ -340,6 +348,11 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-menu svg.i { width: 16px; height: 16px; }
 .st-menu-label { margin: 0; padding: 6px 10px 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .st-menu hr { height: 1px; margin: 4px 0; border: 0; background: var(--line); }
+/* A menu row with a value and its - and + buttons (octave of the MIDI keyboard). The menu stays open. */
+.st-menu .st-menu-row { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 2px 0 10px; }
+.st-menu-row > span { flex: 1; white-space: nowrap; }
+.st-menu .st-menu-row button { width: 28px; height: 28px; padding: 0; justify-content: center; }
+.st-menu-row output { min-width: 4ch; text-align: center; font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; }
 .st-keyhelp { width: min(640px, calc(100vw - 32px)); }
 .st-keytabs { margin: 4px 0 12px; }
 /* The two tabs share one cell: the popover keeps the height of the taller one. */

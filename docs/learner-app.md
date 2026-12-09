@@ -932,8 +932,11 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   ignored in a text field, with Ctrl, Meta or Alt, and when a modal dialog
   is open. Each key down plays its string, so several keys down together
   play a chord. The key repeat (`event.repeat`) does not play.
-- `createMidi(tuning, onString, onState, { octave = () => 0 } = {})`:
+- `createMidi(tuning, onString, onState, { octave = () => 0, onOff = () => {} } = {})`:
   Web MIDI. Access is asked only on `connect()`.
+  - A note-off (`0x80`, or `0x90` with velocity 0) of a key with a string
+    gives `onOff(i)`. The learner app does not use it; the studio sets the
+    length of a note of a take with it (`docs/studio.md`, "MIDI keyboard").
   - A note-on with velocity > 0 maps note `n + 12 * octave()` to
     `stringForMidi`. `octave` is read at each note, so a settings change
     applies at once.

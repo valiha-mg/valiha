@@ -29,16 +29,33 @@ export function readMidi(bytes, MidiClass = globalThis.Midi) {
   };
 }
 
+// Number of notes (MIDI numbers) that find a string after a transposition of `shift` semitones.
+export function fitCount(midis, tuning, shift = 0) {
+  const has = new Set(tuning.strings.map((s) => s.midi));
+  return midis.filter((m) => has.has(m + shift)).length;
+}
+
 // Transposition in semitones (-24 to 24) that gives a string to the most notes.
 // Tie: the smallest shift, then the upward shift.
 export function bestShift(midis, tuning) {
-  const has = new Set(tuning.strings.map((s) => s.midi));
   let best = 0, top = -1;
   for (let s = -24; s <= 24; s++) {
-    const n = midis.filter((m) => has.has(m + s)).length;
+    const n = fitCount(midis, tuning, s);
     if (n > top || (n === top && Math.abs(s) <= Math.abs(best))) { best = s; top = n; }
   }
   return best;
+}
+
+// The tuning id of the key (Do or Sol) for an imported file: the tuning whose best transposition gives a string to the
+// most notes, then the smaller transposition, then the first tuning. A tune in sol major (fa♯, no fa) gives Sol with no
+// transposition; in Do it needs 5 semitones.
+export function bestKey(midis, tunings) {
+  let best = null;
+  for (const t of tunings) {
+    const shift = bestShift(midis, t), fit = fitCount(midis, t, shift);
+    if (!best || fit > best.fit || (fit === best.fit && Math.abs(shift) < Math.abs(best.shift))) best = { id: t.id, shift, fit };
+  }
+  return best.id;
 }
 
 // The string with the nearest note. Tie: the lower string.
@@ -119,8 +136,8 @@ export function lessonMeta(d) {
 
 export const lessonJson = (d) => `${JSON.stringify(lessonMeta(d), null, 2)}\n`;
 
-// A lesson folder (lesson.json object and song.mid bytes) as a new draft.
-// Returns { draft, dropped }: dropped counts the notes with no string.
+// A lesson folder (lesson.json object and song.mid bytes) as a new draft. tuning: the tuning of meta.tuning (the
+// draft takes its id). Returns { draft, dropped }: dropped counts the notes with no string.
 export function lessonToDraft(meta, bytes, tuning, MidiClass = globalThis.Midi, now = Date.now()) {
   const m = readMidi(bytes, MidiClass);
   const { notes, unplayable } = mapNotes(m.notes, tuning);
@@ -131,7 +148,7 @@ export function lessonToDraft(meta, bytes, tuning, MidiClass = globalThis.Midi, 
       ...base,
       id: text(meta.id), title: text(meta.title), instruction: text(meta.instruction),
       bpm: Number.isFinite(meta.bpm) ? Math.round(meta.bpm) : m.bpm,
-      beatsPerBar: m.beatsPerBar,
+      beatsPerBar: m.beatsPerBar, tuning: tuning.id,
       author: text(meta.author), source: text(meta.source, base.source),
       sections: (Array.isArray(meta.sections) ? meta.sections : [])
         .map((s) => ({ name: text(s.name), startBeat: Number(s.startBeat) || 0, endBeat: Number(s.endBeat) || 0 })),

@@ -638,3 +638,23 @@ test('inMotif keeps the label that a command sets in apply', () => {
   const after = undoable(d, inMotif(chordsToArpeggio([1, 2], 'up', 0.5, tuning), 1, tuning), 'arpéger un accord');
   assert.deepEqual(after.motifs[0].notes.map((n) => [n.id, n.string, n.beat]), [[1, 1, 0], [2, 3, 0.5], [3, 1, 1], [4, 3, 1.5]]);
 });
+
+test('key of a draft: Do by default; a draft with no tuning or an unknown one reads in Do; Sol stays', () => {
+  assert.equal(newDraft(1).tuning, 'valiha-16');
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const { tuning: _, ...old } = draft();
+  saveStore({ drafts: [old, { ...draft(), uid: 'd-2', tuning: 'valiha-12' }, { ...draft(), uid: 'd-3', tuning: 'valiha-16-sol' }], open: null }, storage);
+  assert.deepEqual(loadStore(storage).drafts.map((d) => d.tuning), ['valiha-16', 'valiha-16', 'valiha-16-sol']);
+});
+
+test('key switch: setMeta tuning is one command, the notes stay on their strings, undo restores Do', () => {
+  const d = draft(), h = createHistory(d), cmd = setMeta('tuning', 'valiha-16-sol');
+  assert.equal(cmd.label, "modifier l'accord");
+  assert.ok(h.push(cmd));
+  assert.equal(h.draft.tuning, 'valiha-16-sol');
+  assert.equal(h.draft.notes, d.notes);
+  assert.ok(!h.push(setMeta('tuning', 'valiha-16-sol'))); // Same key: no command.
+  assert.ok(h.undo());
+  assert.equal(h.draft, d);
+  assert.equal(lessonMeta(h.draft).tuning, 'valiha-16');
+});

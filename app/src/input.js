@@ -80,8 +80,9 @@ export function bindKeys(codes, onString, onSpace) {
 // onString(i, velocity). onState(state, names): 'unsupported' | 'idle' | 'denied' | 'none' | 'connected',
 // or 'outside' when 5 notes in a row match no string (an event: the device stays connected).
 // octave(): shift of the keyboard in octaves, read at each note, so that a settings change applies at once.
+// onOff(i): a key of string i goes up (note-off, or note-on with velocity 0). The studio uses it for the note length.
 const OUTSIDE = 5;
-export function createMidi(tuning, onString, onState, { octave = () => 0 } = {}) {
+export function createMidi(tuning, onString, onState, { octave = () => 0, onOff = () => {} } = {}) {
   if (!navigator.requestMIDIAccess) {
     onState('unsupported');
     return { connect() {} };
@@ -89,9 +90,13 @@ export function createMidi(tuning, onString, onState, { octave = () => 0 } = {})
   onState('idle');
   let access = null, misses = 0;
   const onMessage = (e) => {
-    const [status, note, velocity] = e.data;
-    if ((status & 0xf0) !== 0x90 || !(velocity > 0)) return;
+    const [status, note, velocity] = e.data, type = status & 0xf0;
+    if (type !== 0x80 && type !== 0x90) return;
     const i = stringForMidi(tuning, note + 12 * octave());
+    if (type === 0x80 || !(velocity > 0)) {
+      if (i >= 0) onOff(i);
+      return;
+    }
     if (i >= 0) {
       misses = 0;
       onString(i, velocity);

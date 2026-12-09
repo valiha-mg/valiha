@@ -3,7 +3,7 @@
 The studio is the page `app/studio.html` of the same PWA. A teacher writes a
 lesson on the 16 strings, listens to it, sees it as the learner sees it, and
 exports the lesson folder for the library (`valiha-library/FORMAT.md`,
-format version 1.1). The studio needs no account and no server.
+format version 1.2: the field `tuning` gives the key, Do or Sol). The studio needs no account and no server.
 
 ## Files
 
@@ -14,18 +14,19 @@ format version 1.1). The studio needs no account and no server.
 | `app/src/studio.js` | Page logic: drafts, autosave, theme, overview, form, sections tab, comments tab and editor, quick access, explorer, motifs tab, motif edit mode, block bar, arpeggio panel, transport, learner preview and big preview, right column, import, export, menus, drop zone. |
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates, favourites and recent items. |
-| `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
+| `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`) and by the MIDI keyboard (`keyBeat`, `keyLength`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
-| `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
+| `app/src/studio-midi.js` | Pure: `readMidi`, `fitCount`, `bestShift`, `bestKey`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
 | `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js`, `test/studio-roll.test.js` | `npm test`. |
 
-Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MAX`, `readComments`),
-`audio.js` (`createAudio`, `unlock`, `pluck`, `click`; the metronome button
+Read only reuse: `tuning.js` (`KEYS`), `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MAX`, `readComments`),
+`audio.js` (`createAudio`, `unlock`, `pluck`, `click`, `sound`, `SOUNDS`, `soundOf`; the metronome button
 hides when `click` is missing),
 `lanes.js` (`createOverview`), `ring.js` (`createRing`), `radial.js`
-(`createRadial`), `score.js` (`firstGroup`, `CHORD`), `input.js` (`isTextField`),
+(`createRadial`), `score.js` (`firstGroup`, `CHORD`), `input.js` (`isTextField`, `createMidi`),
 `settings.js` (`loadSettings`, `applySettings`, `saveSettings` for the lamp
-button, loaded by dynamic `import()`; when it fails, the system theme stays), `mic.js` (`openMic`, `micProblem`,
+button, the sound and the octave of the MIDI keyboard, loaded by dynamic `import()`; when it fails, the system theme
+stays and a change lasts for the page only), `mic.js` (`openMic`, `micProblem`,
 `micPerf`, `attackSongTime`), `hear.js` (`createHearing`), `instruments.js`
 (`loadInstruments`), `disks.js` (`shareUrl`), `vendor/Midi.js`.
 
@@ -49,7 +50,10 @@ tuning), not MIDI numbers.
 ```
 
 Minimum note length: 1/16 beat. The id follows the title (`slugify`) until
-the teacher changes it. `beatsPerBar` is 2, 3, 4 or 6 ("Temps par mesure").
+the teacher changes it. `tuning` is the key of the lesson: `valiha-16`
+(Do) or `valiha-16-sol` (Sol, the fa strings one semitone up). A draft with
+no `tuning` or an unknown one reads as `valiha-16` (`loadStore`). See "Key of
+the lesson". `beatsPerBar` is 2, 3, 4 or 6 ("Temps par mesure").
 It is not in `lesson.json`: it goes into the time signature of `song.mid`.
 
 A new draft (`newDraft`) has an empty id, title and instruction, `bpm` 72,
@@ -80,7 +84,7 @@ undo restores the previous state exactly. One gesture is one command.
 | `resizeNotes(ids, dLength)` | changer la durée ... |
 | `quantize(ids, grid)` | aligner ... The start goes to the nearest grid step. The length goes to the nearest grid step, one step at least. |
 | `strum(ids, direction, spreadBeats, tuning)` | gratter ... See "Strum". |
-| `setMeta(key, value)` | modifier le titre, l'identifiant, ... |
+| `setMeta(key, value)` | modifier le titre, l'identifiant, ... `setMeta('tuning', id)`: modifier l'accord. |
 | `setSections(list)` | modifier les passages (sorted by start) |
 | `setComments(list)` | modifier les commentaires (sorted by start, beats cleaned). One save or one delete of the editor is one command. |
 | `paste(clip, atBeat)`, `duplicate(ids)` | coller ..., dupliquer ... |
@@ -301,7 +305,7 @@ block beat) and `block` (the block id).
 |---|---|
 | `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, templates: [template], favs: [key], recents: [key] }`. `favs` and `recents`: see "Quick access and explorer"; a store with no such arrays reads with `[]`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `zoom` is a boolean, the big preview; `chip` is `lessons`, `motifs`, `templates` or `favs` and `sort` is `recent` or `name`, the explorer; `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, false, null, `lessons`, `recent`, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
-| `valiha.settings.v1` | The lamp button writes `theme` (see "Layout"). Read only: hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
+| `valiha.settings.v1` | The lamp button writes `theme` (see "Layout"), "Son du valiha" writes `sound`, "Octave du clavier" writes `midiOctave` (the learner app uses the same settings). Read only: hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
 
 No new key: the entry by the valiha keeps nothing on the device except the notes of the draft.
@@ -323,11 +327,14 @@ draft, else the most recent one).
 ## Export
 
 - `lessonJson(draft)`: keys in the order of FORMAT.md (`id, title,
-  instruction, tuning, bpm, sections, comments, author, source, licence`),
+  instruction, tuning, bpm, sections, comments, author, source, licence`;
+  `tuning` is the key of the draft, also in the preview, the share link and
+  Mes disques),
   2-space indent, final newline. Text fields are trimmed. `comments` is there
   only when the draft has one or more (a lesson with no comment stays a
   version 1 file).
-- `draftToMidi(draft, tuning)`: one tempo (`bpm`), time signature
+- `draftToMidi(draft, tuning)` (the tuning of the key of the draft, so a fa
+  string in Sol writes fa♯): one tempo (`bpm`), time signature
   `[beatsPerBar, 4]` at tick 0, one track, `ticks = round(beat * 480)`,
   velocity 0.8. It writes the notes of `expand(draft, tuning)`: the blocks
   become plain notes. The lesson format does not change, and the preview and
@@ -352,12 +359,20 @@ draft, else the most recent one).
 - MIDI file (dialog or drop on the page): `readMidi` reads the tempo
   (rounded, 30 to 240), the beats per bar (`numerator * 4 / denominator`
   when it gives 2, 3, 4 or 6, else 4), the tracks and the notes. Dialog:
-  tracks (drum channel unchecked),
-  transposition -24 to +24 semitones (preselected `bestShift`), grid
+  tracks (drum channel unchecked), the key ("Accord", `#midikey`: "Do" or
+  "Sol", radios, arrows move; preselected `bestKey`), transposition -24 to
+  +24 semitones (preselected `bestShift` for the key), grid
   alignment, notes with no string (drop or replace by the nearest string),
-  tempo change and merge warnings. Creates a new draft.
+  tempo change and merge warnings. Creates a new draft in the chosen key.
+  `bestKey(midis, tunings)`: for each key, the notes that find a string with
+  its best transposition (`fitCount`); the most notes win, then the smaller
+  transposition, then Do. A tune in sol major (fa♯, no fa) gives Sol with no
+  transposition (in Do it needs 5 semitones). The key follows the tracks
+  until the teacher chooses one; a new key forgets the choices of "Notes hors
+  de l'accord".
 - Lesson folder: select `lesson.json` and `song.mid` together, or drop them.
-  `lessonToDraft` builds a draft, comments included (sorted by start; a
+  `lessonToDraft(meta, bytes, tuning)` builds a draft with the tuning of
+  `meta.tuning` (Do when unknown); the draft takes the id of this tuning, comments included (sorted by start; a
   version 1 file gives no comment). The test suite checks that the 10 starter
   lessons go from folder to draft to folder with the same notes, sections and
   tempo, and that a folder with comments gives the same `lesson.json` again.
@@ -468,7 +483,7 @@ The keyboard help ("Raccourcis du studio", `#keyhelp`) has two tabs, so that
 it never scrolls (the two panes share one cell, the popover keeps the height
 of the taller one): "Grille des notes" (the keys of the roll) and "Studio,
 saisie et motifs" ("Partout dans le studio": E, /, the arrows and Enter of the
-explorer, P, Escape; the keys of the entry by the valiha; a short help
+explorer, P, Escape; the keys of the entry by the valiha and the MIDI keyboard; a short help
 "Motifs et blocs", 5 lines: create, place, edit once for all, repeat and
 shift, models). Arrows move between the tabs.
 
@@ -691,17 +706,25 @@ is clear of the panel. No inner scroll.
 
 ## Entry by the valiha
 
-The teacher plays the real valiha on the microphone and the studio writes the
-notes. The mouse only corrects. The engine is `hear.js` of the learner app.
+The teacher plays the real valiha on the microphone, or a MIDI keyboard, and
+the studio writes the notes. The mouse only corrects. The engine of the
+microphone is `hear.js` of the learner app. The MIDI keyboard goes through the
+same flow (see "MIDI keyboard").
 
 - Toolbar button "Saisie au valiha" (microphone icon, `#capturebtn`), with a
-  menu: "Pas à pas", "En temps réel", "Arrêter le micro" (Échap). The button
-  is pressed while the entry is on. A dot shows the input level, as "Jouer au
+  menu (`#capturemenu`), always the same items (an inactive item says why in
+  its tooltip): "Pas à pas", "En temps réel" (inactive when the browser
+  cannot hear the microphone and no keyboard is connected); "Source":
+  "Micro", "Clavier MIDI" (radios); "Brancher un clavier MIDI"; "Octave du
+  clavier" with "-" and "+"; "Arrêter la saisie" (Échap). The button
+  is pressed while the entry is on. A dot shows the input level of the
+  microphone, as "Jouer au
   micro" in the learner app: it stays still under reduced motion, and the
-  label says the state ("Saisie au valiha : pas à pas, micro actif"). The
-  button is inactive with the `micProblem(true)` text when the browser cannot
-  hear the microphone. An `openMic` error goes to a toast. A click on the
-  button during a take stops the take.
+  label says the state ("Saisie au valiha : pas à pas, micro actif", "...
+  : en temps réel, clavier MIDI"). The
+  button is inactive with the `micProblem(true)` text only when the browser
+  can hear neither the microphone nor a MIDI keyboard. An `openMic` error goes
+  to a toast. A click on the button during a take stops the take.
 - Microphone: `openMic({ onSamples })` in the click of the menu. Each block:
   gain `micGain`, level, clock (as `app.js`), then `hear.push`. Settings come
   from `valiha.settings.v1` (`loadSettings`). Weak events are ignored.
@@ -744,6 +767,75 @@ notes. The mouse only corrects. The engine is `hear.js` of the learner app.
   puis jouez au tempo. Espace ou Échap arrête la prise.", "Prise en cours :
   jouez au tempo. Espace ou Échap arrête la prise."
 - Opening another draft stops the entry (a take goes in first).
+
+### MIDI keyboard
+
+`createMidi` of `input.js`, made at load with the tuning of the open draft
+(its strings follow the key), the octave `settings.midiOctave` and `onOff`
+for the key-off.
+
+- Access: at load when `navigator.permissions.query({ name: 'midi' })` says
+  `granted` (no prompt); else the item "Brancher un clavier MIDI" of the
+  menu of the entry (inactive with "Clavier MIDI branché : names." when a
+  keyboard is connected, or with the reason when the browser has no Web MIDI).
+  Toasts: "Clavier connecté : names.", "Clavier MIDI débranché.", "Accès MIDI
+  refusé. ...", "Aucun clavier MIDI détecté. ..." (only after the item).
+- Indicator (`#midiind`, keyboard icon, after "Saisie au valiha"): shows
+  while a keyboard is connected, tooltip and name "Clavier MIDI : names".
+  Hidden, it keeps its place: the toolbar does not move.
+- Play: each key plays its string with its velocity (`audio.pluck` with the
+  pitch of the string), the string vibrates in the roll and flashes in the
+  preview, as a click on its bridge. At any time, also during playback. A
+  MIDI message is not a user gesture: the sound starts after the first click
+  or key of the page.
+- Source of the entry: "Clavier MIDI" when a keyboard is connected, unless
+  the teacher chose "Micro"; else "Micro". With "Clavier MIDI" the
+  microphone stays closed. With "Micro" the keys still write notes (MIDI and
+  microphone). A change of source during the entry starts it again with the
+  new source. A keyboard that goes away stops an entry that had the keyboard
+  only.
+- "Pas à pas": the keys within 50 ms of the first one (`ONSET_GROUP`) are one
+  chord: `takeGroups(keys, now, 0)` (no wait, a key has no detection delay).
+  The chord goes in at the playhead with the entry length, then the playhead
+  moves on, as a group heard on the microphone. Space, Backspace and Escape
+  work the same.
+- "En temps réel": the same count-in, clicks and `EARLY` rule. A key is a note
+  at `keyBeat(at, start, bpm)`: its `performance.now()` time in beats from the
+  start of the take, one tick, no latency removed. Its key-off sets its length
+  (`keyLength(on, off, grid)`: the nearest grid step, one step at least; snap
+  off: one tick, 1/16 beat at least). With no key-off the note keeps the entry
+  length. A take with no key: toast "Aucune touche jouée pendant la prise.".
+- "Octave du clavier": the setting `midiOctave` of the learner app (-2 to 2,
+  "-" and "+" inactive at the limits), saved at once; the menu stays open.
+  After 5 keys in a row with no string (`'outside'`), the hint line says once
+  per page: "Touches sans corde : changez l'octave du clavier dans le menu
+  « Saisie au valiha »." for 5 seconds.
+- Hints with the keyboard as source: "Pas à pas : jouez une touche ou un
+  accord au clavier MIDI. ...", "Décompte d'une mesure, puis jouez au tempo au
+  clavier MIDI. ...", "Prise en cours : jouez au tempo au clavier MIDI. ...".
+  The hint line has its full text in its tooltip.
+- Raccourcis du studio, "Saisie au valiha": "Clavier MIDI : joue les cordes.
+  Pendant la saisie, écrit les notes."
+
+## Key of the lesson
+
+A lesson is for a valiha in Do (`valiha-16`) or in Sol (`valiha-16-sol`, each
+fa string one semitone up: fa♯). The studio loads both tunings (`KEYS`) at
+start. `tuning` in `studio.js` is the tuning of the open draft: the roll
+labels, the preview, the sound, the arpeggio strings ("Accord sur"),
+`validate`, `draftToLesson`, `draftToMidi`, the MIDI keyboard and the pitches
+of the microphone use it. The roll, the overview and the preview keep the
+tuning object, so `useTuning` copies the strings of the key into it (the two
+keys have the same strings, hands and pitch order) and makes the ring again.
+
+- Lesson panel, tab "Leçon", last row: "Accord" with the switch "Do" | "Sol"
+  (`#f-key`, radios, arrows move; tooltip of "Sol": "Valiha en Sol : les
+  cordes fa montent d'un demi-ton (fa♯)"). A change is one command
+  (`setMeta('tuning', id)`, "modifier l'accord"). The notes stay on their
+  strings: the fa notes become fa♯ notes, and back. The roll, the preview and
+  the sound change at once; undo goes back.
+- Export, share link, "Essayer dans l'appli élève" and Mes disques carry the
+  key in `tuning`. The learner app reads each lesson with this tuning.
 
 ### Prise audio
 
@@ -806,8 +898,16 @@ the toolbar, the roll and the status line; on the right the learner preview
   screen readers; with nothing to check the pill keeps its place, hidden),
   "Importer" (icon only below 1100 px), "Essayer dans l'appli élève",
   "Exporter", the toggles "Aperçu élève" (`#previewbtn`) and "Réglages de la
-  leçon" (`#panelbtn`) with `aria-pressed`, the lamp (`#theme`), back to the
+  leçon" (`#panelbtn`) with `aria-pressed`, "Son du valiha" (`#soundbtn`),
+  the lamp (`#theme`), back to the
   learner app. The toggles are inactive with no draft.
+- "Son du valiha" (`#soundbtn`, speaker icon, tooltip "Son du valiha :
+  Standard"): a menu (`#soundmenu`) with the 4 sounds of `SOUNDS` (radios:
+  "Standard", "Cordes métal", "Cordes de bambou", "Doux") and "Écouter" (do 4,
+  mi 4, sol 4, do 5). It stays open, so that the teacher compares. A choice
+  sets `audio.sound`, saves the setting `sound` of the learner app and plays
+  the 4 notes. `applyTheme` sets `audio.sound` from the settings at load and on
+  a `storage` event, so a choice in the learner app applies too.
 - Lamp (`#theme`, the lamp icon of the learner app): "Allumer la lampe (mode
   sombre)" or "Éteindre la lampe (mode clair)", the label names the theme
   that it gives and follows the system theme too. A click saves the other
@@ -829,7 +929,7 @@ the toolbar, the roll and the status line; on the right the learner preview
   clock "0:06 / 0:20" (`#clock`, fixed width: the strip does not move when
   the time gets longer).
 - Toolbar, in this order: undo, redo; tools, strum menu; "Saisie au valiha",
-  "Nettoyer"; "Répéter", "Décaler vers l'aigu", "Décaler vers le grave",
+  the MIDI keyboard indicator (`#midiind`, its place stays), "Nettoyer"; "Répéter", "Décaler vers l'aigu", "Décaler vers le grave",
   "Créer un motif", "Arpège" (see "Motifs in the studio"); grid, snap; zoom out, zoom in, "Tout afficher"; "Commenter"
   (`#commentbtn`: the range of the selection, else the passage that loops;
   inactive with "Sélectionnez des notes ou choisissez un passage."); then on

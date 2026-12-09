@@ -1,12 +1,12 @@
 // Teacher studio page: drafts, overview, editor, playback, learner preview, import, export, autosave.
 import { loadTuning, loadPath, COMMENT_MAX } from './lesson.js';
-import { stringForMidi } from './tuning.js';
-import { createAudio } from './audio.js';
+import { KEYS } from './tuning.js';
+import { createAudio, SOUNDS, soundOf } from './audio.js';
 import { createOverview, createLanes } from './lanes.js';
 import { createRing } from './ring.js';
 import { createRadial } from './radial.js';
 import { firstGroup, CHORD } from './score.js';
-import { isTextField } from './input.js';
+import { isTextField, createMidi } from './input.js';
 import { createRoll, chain, selText, repeatSpan, movedIndex } from './studio-roll.js';
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
@@ -20,10 +20,10 @@ import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
 import { loadInstruments } from './instruments.js';
 import {
-  takeGroups, attackBeat, addSound, ignored, clickStrings, hearingPitches, EARLY,
+  takeGroups, attackBeat, addSound, ignored, clickStrings, hearingPitches, EARLY, ONSET_GROUP, keyBeat, keyLength,
 } from './studio-capture.js';
 import {
-  readMidi, bestShift, mapNotes, pitchLabel, draftToMidi, lessonJson, lessonMeta, lessonToDraft, zipStore, toBase64,
+  readMidi, bestShift, bestKey, fitCount, mapNotes, draftToMidi, lessonJson, lessonMeta, lessonToDraft, zipStore, toBase64,
 } from './studio-midi.js';
 import { shareUrl } from './disks.js';
 import { getTake, putTake, deleteTake } from './takes.js';
@@ -83,6 +83,26 @@ function cur() {
 const blocksOf = (d) => d?.blocks ?? [];
 const motifsOf = (d) => d?.motifs ?? [];
 
+/* ---------- Key of the draft: Do or Sol ---------- */
+// tunings: the tuning of each key (KEYS), loaded at start. `tuning` is the tuning of the open draft. ponytail: the roll,
+// the overview, the preview and the MIDI keyboard keep the object `tuning` and its strings array, so useTuning copies
+// the strings of the key into it. Both keys have the same strings in the same pitch order and hands: only the note of
+// the fa strings changes (fa or fa♯). A key with other strings would need these parts made again.
+const tunings = {};
+const tuningOf = (id) => tunings[id] ?? tunings['valiha-16'];
+function useTuning(id) {
+  const src = tuningOf(id);
+  if (!tuning || tuning.id === src.id) return;
+  tuning.id = src.id;
+  tuning.name = src.name;
+  src.strings.forEach((s, i) => Object.assign(tuning.strings[i], s));
+  fullD = curD = null;
+  lessonMemo = null;
+  ring = createRing($('ring'), tuning, { name: [$('hudname')], hand: [$('hudhand')] }); // The ring writes the note names once.
+  renderRoots();
+  if (mic) hearWith(); // The microphone listens for the new pitches.
+}
+
 /* ---------- Theme and canvas colours ---------- */
 // C: the page tokens (roll, radial notes of the preview). O: the paper tokens of the overview strip (studio.css).
 const C = {}, O = {};
@@ -112,7 +132,19 @@ async function applyTheme() {
   $('app').classList.toggle('no-fx', settings.effects === false);
   $('app').classList.toggle('no-hands', settings.handGuide === false);
   $('app').classList.toggle('no-handpics', settings.handPictures === false);
+  audio.sound = settings.sound; // Unknown or none: "Standard".
+  renderSound();
   readTokens();
+}
+// Saves some settings of the learner app (sound, octave of the MIDI keyboard): both pages use them.
+async function saveSetting(patch) {
+  Object.assign(settings, patch);
+  try {
+    const { loadSettings, saveSettings } = await import('./settings.js');
+    saveSettings({ ...loadSettings(), ...patch });
+  } catch {
+    // No settings module or no storage: this page only.
+  }
 }
 dark.addEventListener('change', readTokens);
 addEventListener('storage', (e) => { if (e.key === 'valiha.settings.v1') applyTheme(); });
@@ -126,6 +158,49 @@ $('theme').onclick = async () => {
     document.documentElement.dataset.theme = theme; // No settings module: this page only.
   }
   await applyTheme();
+};
+
+// "Son du valiha": the setting `sound` of the learner app (both pages use it). The menu has the sounds and "Écouter";
+// it stays open, so that the teacher compares the sounds.
+function renderSound() {
+  const label = `Son du valiha : ${soundOf(audio.sound).name}`;
+  $('soundbtn').title = label;
+  $('soundbtn').setAttribute('aria-label', label);
+}
+// Do 4, mi 4, sol 4, do 5, as "Écouter" in the settings of the learner app.
+function listenSound() {
+  unlock();
+  const at = audio.now + 0.05;
+  [60, 64, 67, 72].forEach((p, k) => audio.pluck(p, 100, at + k * 0.28));
+}
+$('soundbtn').onclick = (e) => {
+  const m = $('soundmenu'), item = (role, text, fn) => {
+    const b = h('button', { type: 'button', onclick: fn }, h('span', { textContent: text }), h('kbd'));
+    b.setAttribute('role', role);
+    return b;
+  };
+  const check = () => {
+    for (const b of m.querySelectorAll('[data-sound]')) {
+      const on = b.dataset.sound === audio.sound;
+      b.setAttribute('aria-checked', String(on));
+      b.lastChild.replaceWith(on ? icon('check') : h('kbd'));
+    }
+  };
+  const label = h('p', { className: 'st-menu-label', textContent: 'Son du valiha' });
+  label.setAttribute('aria-hidden', 'true');
+  m.replaceChildren(label, ...SOUNDS.map((x) => {
+    const b = item('menuitemradio', x.name, () => {
+      audio.sound = x.id;
+      saveSetting({ sound: x.id });
+      renderSound();
+      check();
+      listenSound();
+    });
+    b.dataset.sound = x.id;
+    return b;
+  }), h('hr'), item('menuitem', 'Écouter', listenSound));
+  check();
+  openMenuAt(m, e.currentTarget);
 };
 
 /* ---------- Small view helpers ---------- */
@@ -168,6 +243,13 @@ function arrows(group, pick) {
     pick(next);
     next.focus();
   });
+}
+// A radio group: the item that `on` gives is checked and takes the Tab key.
+function checkRadios(group, on) {
+  for (const b of group.children) {
+    b.setAttribute('aria-checked', String(on(b)));
+    b.tabIndex = on(b) ? 0 : -1;
+  }
 }
 // Shows the panel of a tab (aria-controls) and hides the panels of the other tabs of its list.
 function showTab(tab) {
@@ -350,6 +432,7 @@ function refresh() {
   const d = draft();
   $('app').classList.toggle('nodraft', !d);
   lessonMemo = null;
+  if (d) useTuning(d.tuning); // Opening a draft, or undo of "Accord", changes the key.
   checks = d ? validate(d, tuning) : { errors: [], warnings: [] };
   warnIds = new Set(checks.warnings.flatMap((w) => w.ids));
   if (d && section >= d.sections.length) section = -1;
@@ -441,9 +524,13 @@ const bpmText = () => {
 function renderForm() {
   const d = draft();
   for (const k of FORM) if (field(k) !== document.activeElement) field(k).value = d[k];
+  checkRadios($('f-key'), (b) => b.dataset.tuning === tuning.id);
   renderCount();
   renderErrors();
 }
+// "Accord" (Do or Sol): one command. The notes stay on their strings, so the fa notes become fa♯ notes and back.
+for (const b of $('f-key').children) b.onclick = () => commit(setMeta('tuning', b.dataset.tuning));
+arrows($('f-key'), (b) => b.click());
 function renderCount() {
   const n = field('instruction').value.length;
   $('instrcount').textContent = `${n} / ${INSTRUCTION_MAX}`;
@@ -734,10 +821,7 @@ const arrival = () => view.arrival ?? (ARRIVALS.includes(settings.arrival) ? set
 function renderArrival() {
   const a = arrival();
   $('preview').dataset.arrival = a;
-  for (const b of $('pvarrival').children) {
-    b.setAttribute('aria-checked', String(b.dataset.arrival === a));
-    b.tabIndex = b.dataset.arrival === a ? 0 : -1;
-  }
+  checkRadios($('pvarrival'), (b) => b.dataset.arrival === a);
 }
 for (const b of $('pvarrival').children) b.onclick = () => { setView({ arrival: b.dataset.arrival }); renderArrival(); };
 arrows($('pvarrival'), (b) => b.click());
@@ -999,11 +1083,11 @@ function selectFound(item) {
   roll.select(ex.filter((n) => !n.from).map((n) => n.id), [...bids]);
 }
 
-/* ---------- Entry by the valiha (microphone) ---------- */
-// The teacher plays the real valiha and hear.js finds the strings. "Pas à pas": each onset group becomes notes at
-// the playhead, then the playhead moves on by one entry length. "En temps réel": a take at the bpm of the draft,
-// after one bar of count-in; the take goes in as one command when it stops. The studio never takes its own sounds
-// for the valiha: see the wraps of audio.pluck and audio.click below.
+/* ---------- Entry by the valiha (microphone or MIDI keyboard) ---------- */
+// The teacher plays the real valiha and hear.js finds the strings, or plays a MIDI keyboard (see "MIDI keyboard"
+// below). "Pas à pas": each onset group becomes notes at the playhead, then the playhead moves on by one entry length.
+// "En temps réel": a take at the bpm of the draft, after one bar of count-in; the take goes in as one command when it
+// stops. The studio never takes its own sounds for the valiha: see the wraps of audio.pluck and audio.click below.
 const MIC_OFF = micProblem(true); // Why this browser cannot hear the valiha, or ''.
 const CLEAN_WHY = 'Sélectionnez des notes ou enregistrez une prise en temps réel.';
 const CAPTURE_HINTS = {
@@ -1011,19 +1095,24 @@ const CAPTURE_HINTS = {
   step: 'Pas à pas : jouez une corde ou un accord. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.',
   count: "Décompte d'une mesure, puis jouez au tempo. Espace ou Échap arrête la prise.",
   take: 'Prise en cours : jouez au tempo. Espace ou Échap arrête la prise.',
+  stepMidi: 'Pas à pas : jouez une touche ou un accord au clavier MIDI. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.',
+  countMidi: "Décompte d'une mesure, puis jouez au tempo au clavier MIDI. Espace ou Échap arrête la prise.",
+  takeMidi: 'Prise en cours : jouez au tempo au clavier MIDI. Espace ou Échap arrête la prise.',
 };
-let mode = 'off'; // 'off', 'step' or 'take'. The microphone is open (mic), or opening, while mode is not 'off'.
+let mode = 'off'; // 'off', 'step' or 'take'.
+let withMic = false; // The entry listens to the microphone: it is open (mic), or opening, while mode is not 'off'. Else the MIDI keyboard only.
 let mic = null, micRun = 0, hearing = null, hearBase = 0, clock = null, micLevel = 0, pitches = [], clickSet = new Set();
 let sounds = []; // Studio sounds: { at: performance.now() of the start, strings: Set, or null for all } (studio-capture.js).
 let pending = [], steps = []; // Step entry: strings heard and not yet grouped, entered groups { beat, ids } for Backspace.
-let take = null, lastTake = [], ghost = null, rollHint = '';
+let take = null, lastTake = [], ghost = null, rollHint = '', notice = '', noticeTimer = 0;
 const entryLength = () => (view.snap ? view.grid : 0.5);
+const ready = () => mode !== 'off' && (!withMic || Boolean(mic)); // The entry takes notes.
 
 function renderCapture() {
-  const b = $('capturebtn'), on = mode !== 'off', dot = b.querySelector('.dot');
-  const state = !mic ? 'démarrage du micro' : mode === 'step' ? 'pas à pas, micro actif' : 'en temps réel, micro actif';
-  const label = MIC_OFF || (on ? `Saisie au valiha : ${state}` : 'Saisie au valiha');
-  if (MIC_OFF) b.setAttribute('aria-disabled', 'true');
+  const b = $('capturebtn'), on = mode !== 'off', dot = b.querySelector('.dot'), off = MIC_OFF && midiState === 'unsupported';
+  const state = !ready() ? 'démarrage du micro' : `${mode === 'step' ? 'pas à pas' : 'en temps réel'}, ${withMic ? 'micro actif' : 'clavier MIDI'}`;
+  const label = off ? MIC_OFF : on ? `Saisie au valiha : ${state}` : 'Saisie au valiha';
+  if (off) b.setAttribute('aria-disabled', 'true');
   b.setAttribute('aria-pressed', String(on));
   b.title = label;
   b.setAttribute('aria-label', label);
@@ -1032,44 +1121,97 @@ function renderCapture() {
   renderHint();
   if (hist) { renderPlay(); roll.invalidate(); }
 }
-// The hint of the status line: the entry by the valiha, else the arpeggio panel, else the roll.
+// The hint of the status line: a short notice, else the entry by the valiha, else the arpeggio panel, else the roll.
 const ARP_HINT = "Aperçu de l'arpège à la tête de lecture. Cliquez sur la règle pour le placer ailleurs, puis « Ajouter ».";
 function renderHint() {
-  $('hint').textContent = mode !== 'off' ? CAPTURE_HINTS[!mic ? 'wait' : mode === 'step' ? 'step' : take?.counting ? 'count' : 'take']
-    : arpOpen ? ARP_HINT : rollHint;
+  const cap = !ready() ? 'wait' : `${mode === 'step' ? 'step' : take?.counting ? 'count' : 'take'}${withMic ? '' : 'Midi'}`;
+  const text = notice || (mode !== 'off' ? CAPTURE_HINTS[cap] : arpOpen ? ARP_HINT : rollHint);
+  $('hint').textContent = text;
+  $('hint').title = text; // The line ends with an ellipsis when it is too long.
+}
+// A short message on the hint line for 5 seconds.
+function say(text) {
+  notice = text;
+  renderHint();
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice = ''; renderHint(); }, 5000);
 }
 
+// A menu item that is one choice of a list (aria-checked, a check mark).
+function radioItem(menu, label, on, off, why, fn) {
+  const b = menuItem(menu, label, '', off, why, fn);
+  b.setAttribute('role', 'menuitemradio');
+  b.setAttribute('aria-checked', String(on));
+  b.lastChild.replaceWith(on ? icon('check') : '');
+  return b;
+}
+// The menu of "Saisie au valiha": the mode, the source (microphone or MIDI keyboard), the keyboard, stop.
 function showCaptureMenu(btn) {
   if (disabled(btn)) return;
   if (take) return stopCapture(); // The button stops a take.
-  const m = $('capturemenu');
-  const item = (label, value) => {
-    const b = menuItem(m, label, '', false, '', () => startCapture(value));
-    b.setAttribute('role', 'menuitemradio');
-    b.setAttribute('aria-checked', String(mode === value));
-    b.lastChild.replaceWith(mode === value ? icon('check') : '');
-    return b;
-  };
-  m.replaceChildren(item('Pas à pas', 'step'), item('En temps réel', 'take'), h('hr'),
-    menuItem(m, 'Arrêter le micro', 'Échap', mode === 'off', 'Le micro est arrêté.', stopCapture));
+  const m = $('capturemenu'), keys = midiState === 'connected', midiSrc = useMidi();
+  const none = Boolean(MIC_OFF) && !keys, noneWhy = "Branchez un clavier MIDI : ce navigateur n'entend pas le micro.";
+  m.replaceChildren(
+    radioItem(m, 'Pas à pas', mode === 'step', none, noneWhy, () => startCapture('step')),
+    radioItem(m, 'En temps réel', mode === 'take', none, noneWhy, () => startCapture('take')),
+    h('hr'),
+    h('p', { className: 'st-menu-label', textContent: 'Source' }),
+    radioItem(m, 'Micro', !midiSrc, Boolean(MIC_OFF), MIC_OFF, () => pickSource(true)),
+    radioItem(m, 'Clavier MIDI', midiSrc, !keys, MIDI_WHY[midiState], () => pickSource(false)),
+    menuItem(m, 'Brancher un clavier MIDI', '', keys || midiState === 'unsupported',
+      keys ? `Clavier MIDI branché : ${midiNames}.` : MIDI_WHY.unsupported, connectMidi),
+    octaveRow(),
+    h('hr'),
+    menuItem(m, 'Arrêter la saisie', 'Échap', mode === 'off', 'La saisie est arrêtée.', stopCapture));
   openMenuAt(m, btn);
 }
+// "Octave du clavier" with - and +: the setting midiOctave of the learner app (-2 to 2). The menu stays open.
+function octaveRow() {
+  const v = settings.midiOctave ?? 0, row = h('div', { className: 'st-menu-row' });
+  const step = (d, id, label, why) => {
+    const b = h('button', { type: 'button', onclick: () => {
+      if (disabled(b)) return;
+      saveSetting({ midiOctave: v + d });
+      const next = octaveRow();
+      row.replaceWith(next);
+      next.querySelector(`[data-d="${d}"]`).focus();
+    } }, icon(id));
+    b.dataset.d = d;
+    b.setAttribute('role', 'menuitem');
+    setDisabled(b, Math.abs(v + d) > 2, why, label);
+    b.setAttribute('aria-label', b.title);
+    return b;
+  };
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Octave du clavier');
+  row.append(h('span', { textContent: 'Octave du clavier' }), step(-1, 'minus', 'Une octave plus bas', 'Octave la plus basse.'),
+    h('output', { textContent: v > 0 ? `+${v}` : String(v) }), step(1, 'plus', 'Une octave plus haut', 'Octave la plus haute.'));
+  return row;
+}
+// The source of the entry. In progress, the entry starts again with it (in the click: the microphone starts in it).
+function pickSource(useMic) {
+  micPick = useMic;
+  if (mode !== 'off' && useMic !== withMic) startCapture(mode);
+}
 
-// Call in a user gesture: the microphone starts in it.
+// Call in a user gesture: the microphone starts in it. Source: the MIDI keyboard when one is connected (and the
+// teacher did not choose "Micro"), else the microphone.
 function startCapture(next) {
   if (!hist || !wide.matches) return;
-  if (MIC_OFF) return toast(MIC_OFF);
+  const useMic = !useMidi();
+  if (useMic && MIC_OFF) return toast(MIC_OFF);
   stop();
   closeArp();
   if (motifEdit !== null) endMotif(); // The entry writes free notes.
   if (take) finishTake();
   mode = next;
+  withMic = useMic;
   pending = [];
+  keyPending = [];
   steps = [];
-  if (mic) return begin();
-  const { current, list } = loadInstruments();
-  pitches = hearingPitches(list.find((x) => x.id === current), tuning);
-  clickSet = clickStrings(pitches);
+  if (!useMic) closeMic();
+  if (!useMic || mic) return begin();
+  hearWith();
   const run = ++micRun;
   renderCapture();
   openMic({ onSamples: (block, first) => { if (run === micRun && mic) onSamples(block, first); } }).then((m) => {
@@ -1089,18 +1231,29 @@ function begin() {
   if (mode === 'take') startTake();
   renderCapture();
 }
+// The pitches that the microphone listens for (hearingPitches): hear.js starts again with them at the next block.
+function hearWith() {
+  const { current, list } = loadInstruments();
+  pitches = hearingPitches(list.find((x) => x.id === current), tuning);
+  clickSet = clickStrings(pitches);
+  hearing = null;
+}
+function closeMic() {
+  micRun++;
+  mic?.close();
+  mic = hearing = clock = null;
+  sounds = [];
+}
 
 // Stops the entry and the microphone. A take in progress goes in first.
 function stopCapture() {
   if (mode === 'off') return;
   if (take) finishTake();
-  micRun++;
-  mic?.close();
-  mic = hearing = clock = null;
+  closeMic();
   mode = 'off';
   pending = [];
+  keyPending = [];
   steps = [];
-  sounds = [];
   renderCapture();
 }
 
@@ -1180,8 +1333,9 @@ function runTake(ts) {
 function finishTake() {
   const t = take, n = t.notes.length;
   take = null;
+  held.clear();
   for (const osc of t.clicks) osc.disconnect(); // Cancels the clicks planned ahead.
-  if (!n) return toast('Aucune corde entendue pendant la prise.');
+  if (!n) return toast(withMic ? 'Aucune corde entendue pendant la prise.' : 'Aucune touche jouée pendant la prise.');
   const id = nextId(draft());
   if (!commit(addNotes(t.notes, `enregistrer ${n === 1 ? 'une note' : `${n} notes`}`))) return;
   lastTake = t.notes.map((_, k) => id + k);
@@ -1202,11 +1356,85 @@ audio.click = function (accent = false, when = 0) {
   return osc;
 };
 
+/* ---------- MIDI keyboard ---------- */
+// Each key plays its string as a click on its bridge, at any time (also during playback). During the entry it also
+// writes notes, with no detection delay: in step entry a chord (the keys within ONSET_GROUP of the first one) goes in at
+// the playhead; in a take each key is a note at its time, and its key-off gives its length (on the grid when snap is
+// on). Access: at load when the browser gave it before, else "Brancher un clavier MIDI" in the menu of the entry.
+const MIDI_WHY = {
+  unsupported: 'Ce navigateur ne prend pas en charge le Web MIDI. Utilisez Chrome ou Edge.',
+  idle: 'Aucun clavier MIDI branché. Choisissez « Brancher un clavier MIDI ».',
+  denied: 'Accès MIDI refusé. Autorisez-le dans les réglages du site, puis réessayez.',
+  none: 'Aucun clavier MIDI détecté. Branchez un clavier, puis réessayez.',
+};
+let midi = null, midiState = 'idle', midiNames = '', midiAsked = false, micPick = false, outsideShown = false;
+let keyPending = []; // Step entry: the keys not yet grouped, { string, time (s) }.
+const held = new Map(); // Take: string -> the note of its key while the key is down.
+const useMidi = () => midiState === 'connected' && !micPick; // The source of the next entry.
+// A string sounds as a click on its bridge: the pluck, the vibration in the roll, the flash in the preview.
+function pluckString(i, velocity = 100) {
+  audio.pluck(tuning.strings[i].midi, velocity);
+  lightRing(i);
+  roll.light(i);
+}
+function keyOn(i, velocity) {
+  unlock(); // A MIDI message is not a user gesture: the sound starts with the first click or key of the page.
+  pluckString(i, velocity);
+  if (!ready()) return;
+  const now = performance.now();
+  if (mode === 'step') {
+    keyPending.push({ string: i, time: now / 1000 });
+    setTimeout(keyGroups, ONSET_GROUP * 1000 + 10); // The group of this key is complete then.
+  } else if (take) {
+    const beat = keyBeat(now, { perf: take.perf, song: take.beat }, draft().bpm);
+    if (beat < take.beat - EARLY) return;
+    const note = { string: i, beat: Math.max(0, beat), length: entryLength() };
+    take.notes.push(note);
+    held.set(i, note);
+  }
+}
+function keyGroups() {
+  if (mode !== 'step') return;
+  const { groups, rest } = takeGroups(keyPending, performance.now() / 1000, 0);
+  keyPending = rest;
+  for (const strings of groups) stepAdd(strings);
+}
+// A key-off in a take: the length of its note. With no key-off, the note keeps the entry length.
+function keyOff(i) {
+  const note = held.get(i);
+  held.delete(i);
+  if (!take || !note) return;
+  note.length = keyLength(note.beat, keyBeat(performance.now(), { perf: take.perf, song: take.beat }, draft().bpm), view.snap ? view.grid : 0);
+}
+function connectMidi() {
+  midiAsked = true;
+  midi.connect();
+}
+// The state of Web MIDI (input.js): the indicator after "Saisie au valiha", a toast on a change.
+function onMidiState(state, names = '') {
+  if (state === 'outside') {
+    if (!outsideShown) say("Touches sans corde : changez l'octave du clavier dans le menu « Saisie au valiha ».");
+    outsideShown = true;
+    return;
+  }
+  const was = midiState, on = state === 'connected', label = `Clavier MIDI : ${names}`;
+  midiState = state;
+  midiNames = names;
+  $('midiind').hidden = !on;
+  $('midiind').title = on ? label : '';
+  $('midiind').setAttribute('aria-label', on ? label : 'Aucun clavier MIDI');
+  if (on && was !== 'connected') toast(`Clavier connecté : ${names}.`);
+  else if (state === 'none' && was === 'connected') toast('Clavier MIDI débranché.');
+  else if ((state === 'none' && midiAsked) || state === 'denied') toast(MIDI_WHY[state]);
+  if (!on && mode !== 'off' && !withMic) stopCapture(); // The entry had the keyboard only.
+  else renderCapture();
+}
+
 // Keys of the entry, before the roll and the page keys: Space, Backspace, Escape.
 addEventListener('keydown', (e) => {
   if (mode === 'off' || e.ctrlKey || e.metaKey || e.altKey || isTextField(e.target) || document.querySelector('dialog[open], :popover-open')) return;
   if (e.key === 'Escape' || (e.key === ' ' && mode === 'take')) stopCapture();
-  else if (e.key === ' ' && mic) stepTo(playhead + entryLength());
+  else if (e.key === ' ' && ready()) stepTo(playhead + entryLength());
   else if (e.key === 'Backspace' && mode === 'step') stepBack();
   else return;
   e.preventDefault();
@@ -1862,6 +2090,14 @@ for (const g of $('arppop').querySelectorAll('[data-key]')) {
   arrows(g, pick);
 }
 $('arproot').onchange = (e) => { arpRoot = Number(e.target.value); renderArp(); };
+// The strings of "Accord sur", in pitch order. Made again when the key changes (fa or fa♯).
+function renderRoots() {
+  $('arproot').replaceChildren(...pitchOrder(tuning).order.map((i) => {
+    const st = tuning.strings[i];
+    return h('option', { value: i, textContent: `${st.name} ${st.octave}, corde ${i + 1}` });
+  }));
+  $('arproot').value = String(arpRoot);
+}
 $('arpbtn').onclick = (e) => { if (arpOpen) closeArp(); else if (!disabled(e.currentTarget)) openArp(); };
 $('arpclose').onclick = () => { closeArp(); $('arpbtn').focus(); };
 $('arppop').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeArp(); $('arpbtn').focus(); } });
@@ -1986,7 +2222,8 @@ $('emptypath').onclick = () => openPathDialog();
 $('emptynew').onclick = newLesson;
 
 /* ---------- MIDI import ---------- */
-let imp = null; // { title, data, tracks: Set, shift, shiftSet, grid, fixes, result }
+let imp = null; // { title, data, tracks: Set, key, keySet, shift, shiftSet, grid, fixes, result }. key: a tuning id of KEYS.
+const impTuning = () => tuningOf(imp.key);
 
 function openMidiDialog(file) {
   setErr($('midierror'), '');
@@ -2003,7 +2240,8 @@ async function loadMidiFile(file) {
     return;
   }
   setErr($('midierror'), '');
-  imp = { title: file.name.replace(/\.[^.]+$/, ''), data, tracks: new Set(data.tracks.filter((t) => !t.drum).map((t) => t.index)), shift: 0, shiftSet: false, grid: Number($('midigrid').value), fixes: {} };
+  imp = { title: file.name.replace(/\.[^.]+$/, ''), data, tracks: new Set(data.tracks.filter((t) => !t.drum).map((t) => t.index)),
+    key: 'valiha-16', keySet: false, shift: 0, shiftSet: false, grid: Number($('midigrid').value), fixes: {} };
   $('miditracks').replaceChildren(...data.tracks.map((t) => {
     const box = h('input', { type: 'checkbox', checked: imp.tracks.has(t.index), onchange: (e) => {
       if (e.target.checked) imp.tracks.add(t.index); else imp.tracks.delete(t.index);
@@ -2015,17 +2253,20 @@ async function loadMidiFile(file) {
   renderImport();
 }
 
+// The key that fits the notes best (bestKey: a tune with fa♯ and no fa goes in Sol), until the teacher chooses one.
 function renderImport() {
-  const notes = imp.data.notes.filter((n) => imp.tracks.has(n.track));
-  if (!imp.shiftSet) imp.shift = bestShift(notes.map((n) => n.midi), tuning);
+  const notes = imp.data.notes.filter((n) => imp.tracks.has(n.track)), midis = notes.map((n) => n.midi);
+  if (!imp.keySet) imp.key = bestKey(midis, KEYS.map((k) => tunings[k.tuning]));
+  checkRadios($('midikey'), (b) => b.dataset.tuning === imp.key);
+  if (!imp.shiftSet) imp.shift = bestShift(midis, impTuning());
   $('midishift').value = imp.shift;
-  const fit = notes.filter((n) => stringForMidi(tuning, n.midi + imp.shift) >= 0).length;
+  const fit = fitCount(midis, impTuning(), imp.shift);
   $('midifit').textContent = `${fit} ${fit > 1 ? 'notes' : 'note'} sur ${notes.length} ${fit > 1 ? 'trouvent' : 'trouve'} une corde.`;
   imp.notes = notes;
-  imp.result = mapNotes(notes, tuning, imp.shift, imp.grid, imp.fixes);
+  imp.result = mapNotes(notes, impTuning(), imp.shift, imp.grid, imp.fixes);
   const missing = imp.result.unplayable;
   $('midimissing').replaceChildren(missing.length ? h('div', { className: 'st-missing' }, ...missing.flatMap((u) => {
-    const near = tuning.strings[u.nearest];
+    const near = impTuning().strings[u.nearest];
     const select = h('select', { onchange: (e) => {
       imp.fixes[u.midi] = e.target.value === 'drop' ? 'drop' : Number(e.target.value);
       renderImportResult();
@@ -2038,7 +2279,7 @@ function renderImport() {
 }
 
 function renderImportResult() {
-  imp.result = mapNotes(imp.notes, tuning, imp.shift, imp.grid, imp.fixes);
+  imp.result = mapNotes(imp.notes, impTuning(), imp.shift, imp.grid, imp.fixes);
   const warn = [];
   if (imp.data.tempoCount > 1) warn.push(`Le fichier change de tempo. La leçon garde un tempo fixe : ${imp.data.bpm} bpm.`);
   if (imp.result.merged) warn.push(`${plural(imp.result.merged, 'note')} en double sur la même corde ${imp.result.merged > 1 ? 'ont été fusionnées' : 'a été fusionnée'}.`);
@@ -2051,6 +2292,8 @@ $('midishift').append(...Array.from({ length: 49 }, (_, k) => {
   return h('option', { value: s, textContent: s > 0 ? `+${s}` : String(s) });
 }));
 $('midishift').onchange = (e) => { if (imp) { imp.shift = Number(e.target.value); imp.shiftSet = true; renderImport(); } };
+for (const b of $('midikey').children) b.onclick = () => { if (imp) { imp.key = b.dataset.tuning; imp.keySet = true; imp.fixes = {}; renderImport(); } };
+arrows($('midikey'), (b) => b.click());
 $('midigrid').onchange = (e) => { if (imp) { imp.grid = Number(e.target.value); renderImportResult(); } };
 $('midifile').onchange = (e) => { if (e.target.files[0]) loadMidiFile(e.target.files[0]); };
 $('midigo').onclick = (e) => { if (!imp || disabled(e.currentTarget)) e.preventDefault(); };
@@ -2058,7 +2301,7 @@ $('dlg-midi').addEventListener('close', () => {
   const go = $('dlg-midi').returnValue === 'import' && imp?.result.notes.length;
   if (go) {
     const notes = imp.result.notes.map((n, k) => ({ id: k + 1, ...n }));
-    addDraft({ ...newDraft(stamp()), author: latest()?.author ?? '', title: imp.title, id: slugify(imp.title),
+    addDraft({ ...newDraft(stamp()), author: latest()?.author ?? '', title: imp.title, id: slugify(imp.title), tuning: imp.key,
       bpm: imp.data.bpm, beatsPerBar: imp.data.beatsPerBar, notes }, `Fichier importé : ${plural(notes.length, 'note')}.`);
   }
   imp = null;
@@ -2073,7 +2316,7 @@ async function importFolder(files) {
   if (!json || !mid) return toast('Choisissez les deux fichiers du dossier : lesson.json et song.mid.');
   try {
     const meta = JSON.parse(await json.text());
-    const { draft: d, dropped } = lessonToDraft(meta, new Uint8Array(await mid.arrayBuffer()), tuning, globalThis.Midi, stamp());
+    const { draft: d, dropped } = lessonToDraft(meta, new Uint8Array(await mid.arrayBuffer()), tuningOf(meta.tuning), globalThis.Midi, stamp());
     addDraft(d, dropped ? `Leçon importée. ${plural(dropped, 'note')} sans corde ${dropped > 1 ? 'ont été retirées' : 'a été retirée'}.` : 'Leçon importée.');
   } catch {
     toast('Ces fichiers ne forment pas une leçon valide. Vérifiez lesson.json et song.mid.');
@@ -2109,7 +2352,7 @@ async function fromPath(meta) {
   try {
     const res = await fetch(`${BASE}/lessons/${meta.id}/song.mid`);
     if (!res.ok) throw new Error(res.status);
-    const { draft: d } = lessonToDraft(meta, new Uint8Array(await res.arrayBuffer()), tuning, globalThis.Midi, stamp());
+    const { draft: d } = lessonToDraft(meta, new Uint8Array(await res.arrayBuffer()), tuningOf(meta.tuning), globalThis.Midi, stamp());
     $('dlg-path').close();
     addDraft(d, `Copie de « ${meta.title} » créée.`);
   } catch {
@@ -2286,18 +2529,15 @@ wide.addEventListener('change', () => { stopCapture(); stop(); refresh(); });
 async function start() {
   await applyTheme();
   try {
-    tuning = await loadTuning(BASE, 'valiha-16');
+    for (const k of KEYS) tunings[k.tuning] = await loadTuning(BASE, k.tuning);
   } catch {
     $('doctitle').textContent = "Impossible de charger l'accord. Vérifiez la connexion, puis rechargez la page.";
     return;
   }
-  $('f-tuning').textContent = tuning.name;
-  $('arproot').append(...pitchOrder(tuning).order.map((i) => {
-    const st = tuning.strings[i];
-    return h('option', { value: i, textContent: `${st.name} ${st.octave}, corde ${i + 1}` });
-  }));
+  tuning = structuredClone(tunings['valiha-16']); // Its strings change in place with the key of the open draft (useTuning).
   arpRoot = tuning.strings.findIndex((st) => st.name === 'do' && st.octave === 4);
   if (arpRoot < 0) arpRoot = pitchOrder(tuning).order[0];
+  renderRoots();
   roll = createRoll($('roll'), {
     tuning, C,
     draft: () => cur() ?? EMPTY,
@@ -2319,14 +2559,14 @@ async function start() {
     selectSection,
     loopRange,
     warnIds: () => warnIds,
-    pluck: (i) => { audio.pluck(tuning.strings[i].midi); lightRing(i); roll.light(i); },
+    pluck: (i) => pluckString(i),
     hint: (t) => { rollHint = t; renderHint(); },
     menu: showRollMenu,
     undo, redo,
     play: togglePlay,
     view: renderZoom,
     preview: () => (take?.notes.length ? addNotes(take.notes).apply(draft()) : null),
-    cursor: () => (mode === 'step' && mic ? { beat: playhead, length: entryLength() } : null),
+    cursor: () => (mode === 'step' && ready() ? { beat: playhead, length: entryLength() } : null),
     ghost: () => ghost?.notes ?? null,
     clean: cleanUp,
     editComment,
@@ -2338,6 +2578,9 @@ async function start() {
   lanes = createLanes($('lanes'), tuning, C, reduce);
   renderArrival();
   renderView();
+  midi = createMidi(tuning, keyOn, onMidiState, { octave: () => settings.midiOctave ?? 0, onOff: keyOff });
+  // No prompt at load: the access starts only when the browser gave it before.
+  navigator.permissions?.query({ name: 'midi' }).then((p) => { if (p.state === 'granted') midi.connect(); }, () => {});
   renderCapture();
   $('metro').hidden = typeof audio.click !== 'function';
   const asked = new URLSearchParams(location.search).get('draft'); // The learner app links to a draft.

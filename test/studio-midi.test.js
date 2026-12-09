@@ -7,11 +7,13 @@ import { parseLesson } from '../app/src/lesson.js';
 import { newDraft, expand } from '../app/src/studio-model.js';
 import {
   readMidi, bestShift, nearestString, mapNotes, draftToMidi, lessonJson, lessonMeta, lessonToDraft, crc32, zipStore, toBase64,
+  bestKey, fitCount,
 } from '../app/src/studio-midi.js';
 
 const { Midi } = createRequire(import.meta.url)('../app/vendor/Midi.js');
 const read = (path) => fs.readFileSync(new URL(`../app/${path}`, import.meta.url));
 const tuning = buildTuning(JSON.parse(read('tunings/valiha-16.json')));
+const sol = buildTuning(JSON.parse(read('tunings/valiha-16-sol.json')));
 const path = JSON.parse(read('lessons/index.json')).path;
 
 const D_MAJOR = [62, 64, 66, 67, 69, 71, 73, 74];
@@ -210,4 +212,27 @@ test('zipStore writes local headers, central directory and end record', () => {
 test('toBase64 matches Buffer', () => {
   const bytes = new Uint8Array(70000).map((_, k) => (k * 7) % 256);
   assert.equal(toBase64(bytes), Buffer.from(bytes).toString('base64'));
+});
+
+test('bestKey: the key whose best transposition fits the most notes, then the smaller transposition, then Do', () => {
+  const C = [60, 62, 64, 65, 67, 69, 71, 72], G = [67, 69, 71, 72, 74, 76, 78, 79];
+  assert.equal(fitCount(G, tuning), 7); // fa♯ 5 has no string in Do.
+  assert.equal(fitCount(G, sol), 8);
+  assert.equal(bestKey(C, [tuning, sol]), 'valiha-16');
+  assert.equal(bestKey(G, [tuning, sol]), 'valiha-16-sol'); // In Do all the notes fit only with a shift of 5 semitones.
+  assert.equal(bestKey([60, 64, 67], [tuning, sol]), 'valiha-16'); // No fa, no fa♯: Do.
+  assert.equal(bestKey([], [tuning, sol]), 'valiha-16');
+  assert.deepEqual(mapNotes(G.map((midi, k) => ({ midi, beat: k, length: 1 })), sol).notes.map((n) => n.string), [5, 6, 7, 8, 9, 10, 11, 12]);
+});
+
+test('key Sol: lessonMeta writes the tuning of the draft, song.mid has fa♯, lessonToDraft keeps the key', () => {
+  const d = { ...newDraft(1), id: 'sol', title: 'En Sol', instruction: 'Jouez.', bpm: 60, author: 'Valiha', tuning: 'valiha-16-sol',
+    notes: [{ id: 1, string: 4, beat: 0, length: 1 }, { id: 2, string: 11, beat: 1, length: 1 }] };
+  const meta = lessonMeta(d), bytes = draftToMidi(d, sol, Midi);
+  assert.equal(meta.tuning, 'valiha-16-sol');
+  assert.deepEqual(readMidi(bytes, Midi).notes.map((n) => n.midi), [66, 78]);
+  const back = lessonToDraft(meta, bytes, sol, Midi).draft;
+  assert.equal(back.tuning, 'valiha-16-sol');
+  assert.deepEqual(back.notes.map((n) => n.string), [4, 11]);
+  assert.deepEqual(lessonMeta(back), meta);
 });

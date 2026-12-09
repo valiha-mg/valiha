@@ -1,6 +1,7 @@
 // Studio model: drafts, edit commands, undo history, clipboard, validation, storage. Pure, no DOM.
 // A draft holds beats (quarter notes) and string indexes, not ticks, seconds or MIDI numbers.
 import { COMMENT_MAX, readComments } from './lesson.js';
+import { KEYS } from './tuning.js';
 
 export const STORE_KEY = 'valiha.studio.v1';
 export const PREVIEW_KEY = 'valiha.preview.v1';
@@ -236,7 +237,7 @@ export function cleanNotes(ids, grid, tuning) {
 
 const FIELDS = {
   title: 'le titre', id: "l'identifiant", instruction: 'la consigne', bpm: 'le tempo',
-  beatsPerBar: 'les temps par mesure', author: "l'auteur", source: 'la source',
+  beatsPerBar: 'les temps par mesure', author: "l'auteur", source: 'la source', tuning: "l'accord",
 };
 
 // A new title also changes the id while the id still follows the title.
@@ -771,13 +772,15 @@ const isTemplate = (t) => t && typeof t.id === 'string' && typeof t.name === 'st
 const keys = (v) => [...new Set(list(v).filter((k) => typeof k === 'string'))];
 
 // { drafts: [draft], open: uid | null, view, templates: [template], favs: [key], recents: [key] }. Never throws: no
-// storage gives an empty store. A store saved before the favourites reads with no favourite and no recent item.
+// storage gives an empty store. A store saved before the favourites reads with no favourite and no recent item. A draft
+// with no tuning or an unknown one is in Do ('valiha-16').
 export function loadStore(storage) {
   try {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
     if (v && Array.isArray(v.drafts)) {
       const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
-        .map((d) => ({ ...newDraft(0), ...d, comments: list(d.comments), motifs: list(d.motifs), blocks: list(d.blocks) }));
+        .map((d) => ({ ...newDraft(0), ...d, comments: list(d.comments), motifs: list(d.motifs), blocks: list(d.blocks),
+          tuning: KEYS.some((k) => k.tuning === d.tuning) ? d.tuning : 'valiha-16' }));
       return pruneKeys({ drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view),
         templates: list(v.templates).filter(isTemplate), favs: keys(v.favs), recents: keys(v.recents).slice(0, RECENT_MAX) });
     }
