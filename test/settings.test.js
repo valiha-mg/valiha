@@ -15,7 +15,7 @@ test('key and defaults', () => {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-    membraneGain: 1, arrival: 'fall',
+    membraneGain: 1, arrival: 'fall', focus: false,
   });
 });
 
@@ -51,6 +51,12 @@ test('bad values are ignored, numbers are clamped', () => {
     ['out', 'in', 'fall', 'fall', 'fall', 'fall']);
 });
 
+test('focus mode is off by default; a bad value gives false', () => {
+  assert.equal(loadSettings(memory()).focus, false);
+  assert.deepEqual([true, false, 'yes', 1, null].map((f) => loadSettings(saved({ focus: f })).focus),
+    [true, false, false, false, false]);
+});
+
 test('save then load gives the same settings; save never throws', () => {
   const m = memory();
   const s = { ...DEFAULTS, labels: 'keys', volume: 0.35, latencyMs: -40 };
@@ -59,11 +65,11 @@ test('save then load gives the same settings; save never throws', () => {
   assert.doesNotThrow(() => saveSettings(s, broken));
 });
 
-test('applySettings sets or removes data-theme, data-hands and data-arrival', () => {
+test('applySettings sets or removes data-theme, data-hands, data-arrival and data-focus', () => {
   const attrs = {};
   const root = { dataset: attrs, removeAttribute: (name) => { delete attrs[name.slice(5)]; } };
-  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', arrival: 'in' }, root);
-  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in' });
+  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: true }, root);
+  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: '' });
   applySettings(DEFAULTS, root);
   assert.deepEqual(attrs, {});
 });

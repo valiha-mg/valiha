@@ -156,10 +156,11 @@ Decisions of step 3:
   theme. With no canvas filter in the browser, there is no glow. A hit gives a
   flash, a shock wave and small electric bolts. A note that is not hit keeps
   its speed through the string point (out of the ring from the centre, to the
-  centre from outside); when it is missed it goes on for 0.25 s, then turns to
-  light smoke in 0.4 s, and the approach circle breaks. Reduced motion or no
-  effects keeps the orb, the depth and the approach circle; a missed note then
-  fades in 0.25 s.
+  centre from outside) and fades in 0.25 song seconds, just past the string
+  point. A miss turns it to light smoke there in 0.35 s, and the approach
+  circle breaks. In listen mode each note that the app plays is shown as a
+  perfect hit at its time (an example of the timing). Reduced motion or no
+  effects keeps the orb, the depth and the approach circle.
 - In the radial modes the sheet has no columns: the accuracy of each
   section in the current run and the record of the lesson.
 - In the radial modes the indicators are inside the ring (Donovan,
@@ -167,6 +168,20 @@ Decisions of step 3:
   with its hand and finger, the next notes and the series (section "Arrival
   of the notes"). The series counts the notes hit one after the other in the
   run; it is not a combo: no points, no multiplier.
+
+## Decisions from Donovan (2026-12-09): bottom bar and focus mode
+
+- The control "Arrivée des notes" hid the notes that come from the bottom
+  of the ring. It moves to the bottom bar, on the left (section
+  "Transport").
+- The bottom bar has 3 zones; "Jouer" is larger and at the centre of the
+  bar.
+- The sections over the overview strip are chapters: each one covers the
+  time of its section (section "Overview").
+- A header button "Mode focus" shows the valiha alone (setting `focus`,
+  section "Focus mode").
+- The objects on the cabinet (notebook, record player, lamp) stand on its
+  top at all sizes (section "Path: the cabinet").
 
 ## Files and owners
 
@@ -411,7 +426,8 @@ Progress object:
 - `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
-  micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall' }`.
+  micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall',
+  focus: false }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -431,7 +447,8 @@ Progress object:
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
-| `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control under the valiha (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
+| `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
+| `focus` | boolean | "Mode focus", the header button (not in the dialog): the valiha alone, default false. A bad value gives `false` |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
@@ -444,8 +461,9 @@ Progress object:
   `data-hands="bleu-orange"`. `settings.css` maps `data-hands` to `--left`
   and `--right`. `arrival: 'fall'` removes `data-arrival`, else sets
   `data-arrival="out|in"`; `style.css` lays out the sheet and the ring of the
-  radial lanes from it. The inline script of `index.html` sets it before
-  the first paint.
+  radial lanes from it. `focus: true` sets `data-focus` (empty value), else
+  removes it. The inline script of `index.html` sets `data-arrival` and
+  `data-focus` before the first paint.
 - `openSettings(s, onChange = () => {}, sound = null, tuneWith = null, listenMic = null)`: opens the modal
   dialog "Réglages". Each change applies at once, is saved, then calls
   `onChange(next, key)`. `next` is a new object: the app keeps it.
@@ -517,11 +535,13 @@ annulaire (A), 5 auriculaire (Au).
   visite" or Escape. It saves `'done'` in all cases and gives the focus back.
   A second call during the tour returns the same promise.
 - Welcome dialog "Bienvenue" with "Commencer" and "Passer". Then one card
-  per step, "1 sur 5", "Précédent", "Suivant" or "Terminer". Steps: the
+  per step, "1 sur 6", "Précédent", "Suivant" or "Terminer". Steps: the
   ring ("Les cordes"), the sheet of the lectern ("Les notes tombent sur la
-  feuille du pupitre"), wait mode ("Mode attente"), play ("Jouer"), the
+  feuille du pupitre"), the control on the left of the bottom bar
+  ("Arrivée des notes"), wait mode ("Mode attente"), play ("Jouer"), the
   cabinet with the path ("Votre parcours", on a phone the "Parcours"
-  button). A hidden target is skipped. Step 2 follows the arrival of the
+  button). A hidden target is skipped (the cabinet in focus mode on a
+  computer). Step 2 follows the arrival of the
   notes (root `data-arrival`): in the radial modes it shows the ring, "Les
   notes arrivent sur le cercle", "Chaque note avance vers sa corde. Un
   cercle se referme sur la corde : jouez quand il la touche. Le centre du
@@ -1031,16 +1051,18 @@ Same visual identity as the mockup.
 
 - Wider than 960 px, `1rem = min(100vw / 128, 100dvh / 90)`: 10 px at
   1440 x 900, 8 px at 1024 x 768 and 1280 x 720. The room has the full
-  height of the window: header 5.6 rem, floor 14.4 rem, the room between.
-- In the room the ring keeps its size (57 rem). The cabinet (32 rem) and the
+  height of the window: header 5.6 rem, floor 16 rem, the room between.
+- In the room the ring keeps its size (57 rem), at the middle of the room
+  height: the lanes of the mode "Extérieur" (340 units of 300) stay in
+  the room, above the floor. The cabinet (32 rem) and the
   lectern (44 rem) get narrower down to 27 rem and 36 rem on a narrow
   window; at 3:2 or narrower the gaps of the room are 1.2 rem. In a room
-  taller than 70 rem (a 4:3 or 5:4 window) the cabinet and the lectern grow
+  taller than 68.4 rem (a 4:3 or 5:4 window) the cabinet and the lectern grow
   taller (74 and 75 rem at most): no empty band of wall at the top.
 - Text is 10 px or more at 1024 x 768 (`max(10px, ...)` on the notebook,
-  the labels of the sleeves, the chips, the kickers). The notebook gets
-  wider than the cabinet top when it needs to (it stands over the wall).
-  Exceptions: the octave numbers in the ring (0.65 of the note name) and
+  the labels of the sleeves, the chips, the kickers). On a narrow cabinet
+  the lines of the notebook wrap and the notebook gets taller (section
+  "Path: the cabinet"). Exceptions: the octave numbers in the ring (0.65 of the note name) and
   the number on the record player (an illustration).
 - On the tuner screen of a narrow window the sheet uses the width of the
   lectern; under 780 px high the tuner panel is 82 % of its size.
@@ -1055,8 +1077,8 @@ Same visual identity as the mockup.
   note or wrong press, also out of a run), "Hors ligne" when the browser is
   offline, then icon buttons with a tooltip: MIDI keyboard, "Jouer au
   micro", "Entrée" (phone only, below), "Accorder" (tuner screen), "Plein
-  écran", "Studio enseignant" (link to `studio.html`), "Réglages", the lamp,
-  "Aide".
+  écran", "Mode focus" (section "Focus mode"), "Studio enseignant" (link to
+  `studio.html`), "Réglages", the lamp, "Aide".
 - The lamp (`#theme`, lamp icon) sets the `theme` setting to `dark` or
   `light` and saves it. Label and tooltip: "Allumer la lampe (mode sombre)"
   or "Éteindre la lampe (mode clair)".
@@ -1113,10 +1135,15 @@ Same visual identity as the mockup.
 - A bamboo cabinet on the left of the room (two poles, a woven back, raffia
   lashings). On top: the kraft notebook, the record player and the oil lamp
   (its flame shows at night; app.js places the night light on the flame,
-  `--lx` and `--ly`).
-- Notebook, a typed label, one line each (`nowrap`): "Série N jour" or
+  `--lx` and `--ly`). The 3 objects stand on the top of the cabinet at all
+  sizes, their bottoms on one line, never past its edges: the record player
+  and the lamp keep their size on the right, the notebook takes the rest of
+  the width. The drawing of the record player ends at its feet (viewBox
+  80 x 67).
+- Notebook, a typed label, one line each: "Série N jour" or
   "Série N jours"; "aujourd'hui N min" ("aujourd'hui moins d'1 min" under
-  one minute); the week row L M M J V S D, small, a dot filled on a day of
+  one minute). On a narrow cabinet (1024 x 768, 1356 x 884) a line wraps
+  and the notebook gets taller; the week row L M M J V S D, small, a dot filled on a day of
   practice, today in bold (tooltip per day, for example "Mardi 1 déc. :
   8 min").
 - In the cabinet: the path from `index.json` as a shelf of 78 rpm discs
@@ -1215,9 +1242,11 @@ Same visual identity as the mockup.
 
 ### Arrival of the notes
 
-- Under the valiha, a typed paper label with 3 choices (`#arrival`,
-  `role="radiogroup"`, "Arrivée des notes"): "Tombent", "De l'extérieur",
-  "De l'intérieur". Each choice is a `role="radio"` button with
+- On the left of the bottom bar (section "Transport"), a typed paper label
+  with 3 choices (`#arrival`, `role="radiogroup"`, "Arrivée des notes"):
+  "Tombent", "Extérieur", "Intérieur" (short labels at all sizes; until
+  2026-12-09 it was under the valiha and hid the notes that come from the
+  bottom of the ring). Each choice is a `role="radio"` button with
   `aria-checked` and a `title`: "Les notes tombent dans les colonnes de la
   feuille, jusqu'aux chevalets.", "Les notes arrivent de l'extérieur du
   cercle, jusqu'à leur corde.", "Les notes arrivent du centre du cercle,
@@ -1226,7 +1255,7 @@ Same visual identity as the mockup.
   The choice is the setting `arrival`, saved at once. It changes only the
   view: the lesson, the time and the run go on. Hidden on the tuner screen.
 - "Tombent" (`fall`): the lanes view on the sheet, with its hit effects.
-- "De l'extérieur" (`out`) and "De l'intérieur" (`in`): the radial lanes of
+- "Extérieur" (`out`) and "Intérieur" (`in`): the radial lanes of
   `radial.js` on the ring. The canvas of the lanes is not drawn. A hit
   shows on the ring as with the other modes: the string sounds, the
   membrane rises, the finger flashes on its hand picture, a wrong press
@@ -1267,6 +1296,15 @@ Same visual identity as the mockup.
 
 ### Transport
 
+- The bottom bar, under the overview, has 3 zones (a grid `1fr auto 1fr`,
+  the side columns have the same width, so "Jouer" is at the centre of the
+  bar): left, the control "Arrivée des notes" (against the centre); centre,
+  wait mode, "Reprendre au début", "Jouer", loop, "Écouter la leçon" (2
+  buttons on each side of "Jouer"); right, "Métronome", "Son de la valiha",
+  tempo (against the centre). "Jouer" is a cream disc of 7 rem, 1.4 times
+  its old size (5 rem); the other buttons are 4.2 rem.
+  At 1024 x 768 (1 rem = 8 px) the side columns are 46 rem wide: the
+  arrival control takes 28 rem, the right zone 26 rem.
 - On the floor, round buttons; "Jouer" and the pressed toggles are cream
   discs. Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
   the selected range, wait mode (on by default, inactive while listening),
@@ -1296,15 +1334,20 @@ Same visual identity as the mockup.
 
 - On the floor, a strip of Antemoro paper (`.ribbon`): notes in the ink of
   their note, sections as bands, the selected range darker, playhead. Time
-  "m:ss / m:ss" on the right.
-- Chips: kraft tags with an eyelet. Left of the strip: "Tout" only (and
-  "Sélection" with a free range). Above the strip (`#seclab`, group
-  "Passages"): one chip per section, at the start of its section, so the
-  playhead never crosses them. The name of each section is written once.
-  A chip is never wider than its section: a longer name ends with an
-  ellipsis and has the full name in a tooltip. Each chip is a button with
-  `aria-pressed`. A chip selects the range and moves the playhead to its
-  start. Keys 0 to 9 select them as before.
+  "m:ss / m:ss" on the left of the strip, under "Tout".
+- The track is a grid of 2 rows: "Tout" (and "Sélection" with a free
+  range), then the row of the sections; the time, then the strip.
+- Chips: typed kraft tags with square corners, all 2.6 rem high, one style
+  (the pressed one is dark kraft). The sections are chapters above the
+  strip (`#seclab`, group "Passages"): one chip per section, `left` and
+  `width` in % of the lesson duration, so each chip covers the time of its
+  section on the strip (the row has the time axis of the canvas: the
+  padding of the strip plus the 8 px margins of the canvas). 1 px of floor
+  between two chapters. The name is at the centre; a longer name ends with
+  an ellipsis. The tooltip has the full name. The name of each section is
+  written once. Each chip is a button with `aria-pressed`. A chip selects
+  the range and moves the playhead to its start. Keys 0 to 9 select them
+  as before.
 - A click moves the playhead. A click outside the selected range returns to
   "Tout".
 - Free loop: a drag of 4 px or more selects a range snapped to whole beats.
@@ -1460,12 +1503,15 @@ its tuning (tuner screen) are the only setting. Tune first.
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
   l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et
   MIDI : Calibrer mesure le décalage du micro." The same tab ends with the
-  arrival of the notes: "Sous le cercle, choisissez d'où arrivent les
-  notes. « Tombent » : elles tombent sur la feuille du pupitre. « De
-  l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle
-  jusqu'à leur corde et grossissent en approchant. Un cercle se referme
-  sur la corde : jouez quand il la touche. Le centre du cercle montre la
-  note à jouer, les suivantes, le jugement et la série de notes réussies."
+  arrival of the notes: "Dans la barre du bas, à gauche, choisissez d'où
+  arrivent les notes. « Tombent » : elles tombent sur la feuille du
+  pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle
+  jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il
+  la touche. Le centre du cercle montre la note à jouer, les suivantes, le
+  jugement et le nombre de notes réussies d'affilée.", then the focus
+  mode: "Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec
+  « Tombent », la feuille prend la place et le valiha devient une
+  miniature."
   Tab "Repères": the sheet names the next string, the hand and the finger
   ("le centre du cercle, si les notes arrivent sur le cercle").
 
@@ -1554,6 +1600,36 @@ ends the mode, and the ring goes back to its normal role.
 - Microphone errors: the message replaces the gauge, with "Réessayer"
   (not on a page that is not secure). The tuning by hand stays possible.
 
+### Focus mode
+
+- Header button "Mode focus" (`#focus`, icon of a viewfinder, next to
+  "Plein écran", also on a phone), `aria-pressed`. Label and tooltip: "Mode
+  focus : le valiha seul", and when on "Quitter le mode focus". A click
+  toggles the setting `focus`, saved at once; `applySettings` sets the root
+  `data-focus`. The header and the floor stay. No effect on the tuner
+  screen (the tuner panel needs the sheet).
+- Radial modes: no cabinet, no lectern. The ring is at the centre of the
+  room, as large as the room allows with no scroll: on a computer
+  `min((100dvh - 21.6rem) * 0.88, 100vw - 4.8rem)` (0.88: the lanes go out
+  to 340 units of 300 and stay in the room; 60.2 rem at 1440 x 900 and
+  1356 x 884, 65.5 rem at 1024 x 768, 60.2 rem at 1920 x 1080). The
+  indicators stay at the centre of the ring. The sheet stays as a clear
+  layer over the room with no paper, no title and no ledger, so that the
+  states, the run summary and the toast still show.
+- "Tombent": no cabinet. The sheet with the lanes is the main view: the
+  lectern is up to 100 rem wide and 1 rem lower than the room. The valiha
+  is a miniature of 22.8 rem (40 %) on its left, about at the level of the
+  bridges, still playable (touch, keys, MIDI, microphone). No hand
+  captions on the miniature.
+- Phone portrait: radial modes, the ring takes all the room; "Tombent",
+  the sheet keeps the lanes and the next string (no title, no ledge), the
+  ring under it is 40 % of its normal size. Phone landscape: radial modes,
+  the ring takes all the room; "Tombent", the ring on the left is 40 % of
+  the room height, at the bottom, next to the sheet. The "Parcours" button
+  still opens the path drawer.
+- On a computer the night light no longer follows the lamp (the cabinet
+  is hidden): it is at its default place.
+
 ### Reduced motion
 
 `prefers-reduced-motion`: no particles, ripples, vibration, fade or pulse,
@@ -1571,21 +1647,30 @@ series does not pulse.
   capture `e-pupitre-disques-light-out-390.png`. Checked at 390 x 844 and
   390 x 700.
 - Portrait, top to bottom: header on two rows ("Valiha", the valiha,
-  "Précision"; then "Parcours", "Entrée", "Accorder", "Réglages", the lamp,
-  "Aide", 44 px targets), the sheet with the lanes on its bamboo ledge, the
-  ring (`min(88vw, 33dvh - 3rem)`), the control "Arrivée des notes" under it
-  (the ring gives it its 3 rem, so the lanes keep their height), the
-  floor ("Tout", "Sélection" and the time on one row; the section chips and
-  the overview strip; the transport).
+  "Précision"; then "Parcours", "Entrée", "Accorder", "Mode focus",
+  "Réglages", the lamp, "Aide", 44 px targets), the sheet with the lanes on
+  its bamboo ledge, the ring (`min(88vw, 33dvh - 3rem)`), the floor (19.1
+  rem): "Tout" and the chapters of the sections; the time and the overview
+  strip; the bottom bar on 2 rows, with "Jouer" (60 px) at the centre of
+  the floor.
+- Bottom bar in portrait. Row 1: "Arrivée des notes" on the left (short
+  labels, 11 px), the tempo on the right. Row 2: wait mode, "Reprendre au
+  début", "Jouer", loop, "Écouter la leçon" at the centre, the metronome on
+  their right. Widths in px (Courier Prime, 0.6 em a character): the
+  arrival control 211; the tempo 141 with "bpm" ("120 bpm"), 110 with no
+  unit. At 390 px: 211 + 141 of 366, 14 px free. At 360 px: 211 + 110 of
+  336, 15 px free. Row 2: 212 at the centre, side columns of 58 px at 360
+  (the metronome takes 36).
 - Radial modes in portrait: the sheet takes the height of its content and
-  the ring the rest of the room (at least `24dvh` plus the control). The
+  the ring the rest of the room (at least `24dvh`). The
   next string is at the centre of the ring; on the sheet "Précision par
   passage", then the
   sections on a line that wraps (name, a 30 px bar, value), then "Record de
-  la leçon". With 2 sections the ring is larger than in "Tombent": 326 px
-  for 248 at 390 x 844, 224 for 173 at 390 x 700. With 4 sections at
-  360 x 700 it is 169 px. The ledger scrolls inside only when the sheet is
-  too short for it.
+  la leçon". With 2 sections the ring is larger than in "Tombent": about
+  347 px for 248 at 390 x 844, 245 for 173 at 390 x 700 (computed from the
+  sizes before 2026-12-09: the control under the ring gave back 3.6 rem,
+  the floor took 2.1 rem more). The ledger scrolls inside only when the
+  sheet is too short for it.
 - Hidden on a phone: the header buttons "Studio enseignant", "Plein écran",
   MIDI and "Jouer au micro" (the button "Entrée" has both), the hand
   captions (the hand pictures stay), the sound button, the lectern legs,
@@ -1598,10 +1683,12 @@ series does not pulse.
   taller than the window (one scroll bar, no page scroll). The focus goes to the current lesson. Escape, the backdrop or a
   choice of lesson closes it.
 - Phone landscape (500 px high or less): header on one row, the ring on the
-  left (as high as the room, the control under it), the sheet on the right
-  with no instruction,
-  the floor at the bottom: transport on the left, chips, strip and time on
-  the right.
+  left (as high as the room), the sheet on the right with no instruction,
+  the floor at the bottom (13.7 rem): the track, then the bottom bar on one
+  row as on a computer ("Jouer" 60 px at the centre, no sound button). At
+  640 px: the arrival control (10 px labels) 189 and the right zone 181 in
+  side columns of 198, 212 at the centre. Under 640 px the arrival control
+  goes on its own row above the play buttons.
 - Tuner screen on a phone: no floor. Portrait: header, the sheet with the
   tuner panel (it scrolls on a short phone), then the ring in the rest of
   the height (at least 22 % of it). Landscape: a small ring on the left,

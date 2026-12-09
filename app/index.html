@@ -13,6 +13,7 @@ try {
   if (s.theme === 'light' || s.theme === 'dark') r.dataset.theme = s.theme;
   if (s.hands && s.hands !== 'default') r.dataset.hands = s.hands;
   if (s.arrival === 'out' || s.arrival === 'in') r.dataset.arrival = s.arrival;
+  if (s.focus === true) r.dataset.focus = '';
 } catch { /* No storage: the defaults apply. */ }
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -48,6 +49,7 @@ try {
   <symbol id="i-metronome" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5z"/><path d="M6.1 16h11.8"/><path d="m12 16 5-9"/></symbol>
   <symbol id="i-studio" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></symbol>
   <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
   <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-tuner" viewBox="0 0 24 24"><path d="M8 2v7a4 4 0 0 0 8 0V2"/><path d="M12 13v9"/></symbol>
@@ -68,6 +70,7 @@ try {
       <button class="ibtn" id="inputbtn" type="button" popovertarget="inputmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Entrée : micro ou clavier MIDI" title="Entrée : micro ou clavier MIDI"><svg class="i"><use href="#i-mic"/></svg><span class="dot" hidden></span></button>
       <button class="ibtn" id="tunebtn" type="button" aria-pressed="false" aria-controls="tuner" aria-label="Accorder" title="Accorder"><svg class="i"><use href="#i-tuner"/></svg></button>
       <button class="ibtn fsbtn" id="fullscreen" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg class="i"><use href="#i-maximize"/></svg></button>
+      <button class="ibtn" id="focus" type="button" aria-pressed="false" aria-label="Mode focus : le valiha seul" title="Mode focus : le valiha seul"><svg class="i"><use href="#i-focus"/></svg></button>
       <a class="ibtn" id="studio" href="studio.html" aria-label="Studio enseignant" title="Studio enseignant"><svg class="i"><use href="#i-studio"/></svg></a>
       <button class="ibtn" id="settingsbtn" type="button" aria-label="Réglages" title="Réglages"><svg class="i"><use href="#i-settings"/></svg></button>
       <button class="ibtn" id="theme" type="button" aria-label="Allumer la lampe (mode sombre)" title="Allumer la lampe (mode sombre)"><svg class="i"><use href="#i-lamp"/></svg></button>
@@ -92,7 +95,7 @@ try {
         <!-- Record player with the disc of the current lesson (app.js: #playernum, data-c). The platter turns while
              the lesson plays (.spinning). -->
         <div class="player" id="player" aria-hidden="true">
-          <svg viewBox="0 0 80 70">
+          <svg viewBox="0 0 80 67">
             <path d="M12 36 16 3h48l4 33Z" fill="#5a3520"/>
             <path d="M15.5 35 18.8 6.5h42.4l3.3 28.5Z" fill="#7f2b22"/>
             <path d="M18.8 6.5h42.4" stroke="#2a160c" stroke-opacity=".5" stroke-width="1"/>
@@ -162,11 +165,6 @@ try {
         <p class="rh" id="hudhand"></p>
         <p class="rq" id="hudnext"></p>
         <p class="rs" id="hudseries"></p>
-      </div>
-      <div class="arrival" id="arrival" role="radiogroup" aria-label="Arrivée des notes">
-        <button type="button" role="radio" aria-checked="true" data-arrival="fall" title="Les notes tombent dans les colonnes de la feuille, jusqu'aux chevalets.">Tombent</button>
-        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="out" title="Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.">De l'extérieur</button>
-        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="in" title="Les notes arrivent du centre du cercle, jusqu'à leur corde.">De l'intérieur</button>
       </div>
     </section>
 
@@ -266,25 +264,30 @@ try {
   </main>
 
   <footer class="floor">
+    <!-- Sections as chapters: "Tout" and the free range on the left, one tag per section over its time on the strip. -->
     <div class="track">
       <div class="chips" id="chips"></div>
-      <div class="ovw">
-        <div class="seclab" id="seclab" role="group" aria-label="Passages"></div>
-        <div class="ribbon antemoro"><canvas id="map" aria-label="Aperçu de la leçon. Cliquez pour déplacer la tête de lecture."></canvas></div>
-      </div>
+      <div class="seclab" id="seclab" role="group" aria-label="Passages"></div>
       <span class="clock" id="clock">0:00 / 0:00</span>
+      <div class="ribbon antemoro"><canvas id="map" aria-label="Aperçu de la leçon. Cliquez pour déplacer la tête de lecture."></canvas></div>
+    </div>
+    <!-- Bottom bar in 3 zones, play at the centre of the bar: the arrival of the notes, the play buttons, the sound and
+         the tempo. -->
+    <div class="arrival" id="arrival" role="radiogroup" aria-label="Arrivée des notes">
+      <button type="button" role="radio" aria-checked="true" data-arrival="fall" title="Les notes tombent dans les colonnes de la feuille, jusqu'aux chevalets.">Tombent</button>
+      <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="out" title="Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.">Extérieur</button>
+      <button type="button" role="radio" aria-checked="false" tabindex="-1" data-arrival="in" title="Les notes arrivent du centre du cercle, jusqu'à leur corde.">Intérieur</button>
     </div>
     <div class="transport" role="group" aria-label="Lecture">
+      <button class="ibtn" id="wait" type="button" aria-pressed="true" aria-label="Mode attente : le morceau attend la bonne corde" title="Mode attente : le morceau attend la bonne corde"><svg class="i"><use href="#i-wait"/></svg></button>
       <button class="ibtn" id="restart" type="button" aria-label="Reprendre au début" title="Reprendre au début"><svg class="i"><use href="#i-back"/></svg></button>
       <button class="ibtn play" id="play" type="button" aria-label="Jouer" title="Jouer"><svg class="i"><use href="#i-play"/></svg></button>
-      <span class="gap"></span>
       <button class="ibtn" id="loop" type="button" aria-pressed="false" aria-label="Boucle sur le passage choisi" title="Boucle sur le passage choisi"><svg class="i"><use href="#i-loop"/></svg></button>
-      <button class="ibtn" id="wait" type="button" aria-pressed="true" aria-label="Mode attente : le morceau attend la bonne corde" title="Mode attente : le morceau attend la bonne corde"><svg class="i"><use href="#i-wait"/></svg></button>
       <button class="ibtn" id="listen" type="button" aria-pressed="false" aria-label="Écouter la leçon" title="Écouter la leçon"><svg class="i"><use href="#i-listen"/></svg></button>
-      <span class="gap"></span>
+    </div>
+    <div class="mixer">
       <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome"><svg class="i"><use href="#i-metronome"/></svg></button>
       <button class="ibtn" id="sound" type="button" aria-pressed="true" aria-label="Son de la valiha" title="Son de la valiha"><svg class="i"><use href="#i-vol"/></svg></button>
-      <span class="gap"></span>
       <div class="tempo">
         <button class="ibtn" id="slower" type="button" aria-label="Ralentir" title="Ralentir"><svg class="i"><use href="#i-minus"/></svg></button>
         <button class="bpm" id="bpm" type="button" title="Cliquez pour saisir le tempo."><b id="bpmn">60</b><span class="unit"> bpm</span></button>
@@ -306,7 +309,8 @@ try {
     <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
     <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
     <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et MIDI : Calibrer mesure le décalage du micro.</p>
-    <p>Sous le cercle, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « De l'extérieur » ou « De l'intérieur » : elles avancent sur le cercle jusqu'à leur corde et grossissent en approchant. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
+    <p>Dans la barre du bas, à gauche, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
+    <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
     <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt (le centre du cercle, si les notes arrivent sur le cercle). Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>

@@ -109,6 +109,9 @@ function useSettings() {
   app.classList.toggle('no-hands', !settings.handGuide);
   app.classList.toggle('no-handpics', !settings.handPictures);
   showArrival();
+  setIcon($('focus'), 'focus', settings.focus ? 'Quitter le mode focus' : 'Mode focus : le valiha seul');
+  $('focus').setAttribute('aria-pressed', settings.focus);
+  placeLamp(); // Focus mode hides the cabinet with the lamp.
 }
 function setSetting(key, value) {
   settings = { ...settings, [key]: value };
@@ -129,6 +132,8 @@ function placeLamp() {
   }
 }
 new ResizeObserver(placeLamp).observe(document.documentElement);
+// Focus mode: the valiha alone, with no cabinet (style.css, root data-focus).
+$('focus').onclick = () => setSetting('focus', !settings.focus);
 $('theme').onclick = () => {
   const d = document.documentElement.dataset.theme;
   setSetting('theme', (d ? d === 'dark' : dark.matches) ? 'light' : 'dark');
@@ -476,12 +481,12 @@ function seek(time) {
   closeRun(false);
   t = time;
   listenNext = listenLit = firstAt(t);
+  heardIds.clear();
   lastBeat = Math.ceil(t / lesson.beat - 1e-9) - 1; // A beat exactly at t clicks when play starts.
   if (!listen) newRun(t);
   series = 0;
   showSeries();
   $('summary').hidden = true;
-  heardIds.clear();
   renderHud();
 }
 
@@ -766,12 +771,12 @@ function advance(dt) {
     const seen = t - (audio.latency * bpm) / lesson.bpm;
     for (; listenLit < notes.length && notes[listenLit].time <= seen; listenLit++) {
       const n = notes[listenLit];
+      heardIds.add(n.id);
       if (n.time >= range.start && n.time < range.end) { ring.light(n.string); lanes.light(n.string); bump(n.string, TAP); }
     }
   }
   // Metronome on each beat, accent on the first beat of the bar.
   // ponytail: clicks follow the frame clock (up to 16 ms jitter); schedule on the audio clock ahead if a player hears it.
-      heardIds.add(n.id);
   const beat = Math.floor(t / lesson.beat + 1e-9);
   if (beat > lastBeat && settings.metronome) audio.click(beat % lesson.beatsPerBar === 0);
   lastBeat = Math.max(lastBeat, beat);
@@ -824,13 +829,13 @@ function heldGroup() {
 }
 
 const gradeOf = (id) => (listen ? null : scorer.grade(id));
+// The notes: in listen mode, a note that the app plays is shown as a perfect hit at its time.
+const shownGrade = (id) => (listen ? (heardIds.has(id) ? 'perfect' : null) : scorer.grade(id));
 const keyOf = (i) => keyLabel.get(i) ?? '';
 let last = performance.now() / 1000;
 function frame(ts) {
   const now = ts / 1000, dt = Math.min(0.05, now - last);
   last = now;
-// The notes: in listen mode, a note that the app plays is shown as a perfect hit at its time.
-const shownGrade = (id) => (listen ? (heardIds.has(id) ? 'perfect' : null) : scorer.grade(id));
   if (lesson && !tuneOn()) {
     if (countin) tickCountIn(now);
     if (playing) {
@@ -955,8 +960,9 @@ function sleeve(id, k) {
   return li;
 }
 
-// "Tout" and the free range on the left of the strip. The sections are buttons above the strip, each at the start
-// of its section and never wider than it (8 px margins of the canvas, lanes.js).
+// "Tout" and the free range on the left of the strip. Above the strip the sections are chapters: each button covers
+// the time of its section (style.css puts the row on the time axis of the canvas). A long name ends with an ellipsis;
+// the tooltip has the full name.
 function renderChips() {
   const chip = (text, k) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: text });
@@ -974,21 +980,12 @@ function renderChips() {
   $('chips').replaceChildren(chip('Tout', -1), custom);
   $('seclab').replaceChildren(...lesson.sections.map((sec, k) => {
     const b = chip(sec.name, k);
-    b.style.left = `calc(8px + (100% - 16px) * ${sec.start / lesson.duration})`;
-    b.style.maxWidth = `calc((100% - 16px) * ${(sec.end - sec.start) / lesson.duration} - 2px)`;
+    b.title = sec.name;
+    b.style.left = `${(sec.start / lesson.duration) * 100}%`;
+    b.style.width = `${((sec.end - sec.start) / lesson.duration) * 100}%`;
     return b;
   }));
-  sectionTips();
 }
-// A section name too long for its section ends with an ellipsis (style.css) and has the full name in a tooltip.
-function sectionTips() {
-  for (const b of $('seclab').children) {
-    if (b.scrollWidth > b.clientWidth) b.title = b.textContent;
-    else b.removeAttribute('title');
-  }
-}
-new ResizeObserver(sectionTips).observe($('seclab'));
-document.fonts?.ready.then(sectionTips);
 
 /* ---------- Path drawer (phone) ---------- */
 function setDrawer(open) {
@@ -1341,8 +1338,8 @@ addEventListener('keydown', (e) => {
 });
 
 /* ---------- Controls ---------- */
-// Arrival of the notes, under the ring: a group of 3 radio buttons. A click or the arrows choose a mode; the choice is a
-// setting. It changes only the view: the lesson, the time and the run go on.
+// Arrival of the notes, on the left of the bottom bar: a group of 3 radio buttons. A click or the arrows choose a
+// mode; the choice is a setting. It changes only the view: the lesson, the time and the run go on.
 function showArrival() {
   for (const b of $('arrival').children) {
     const on = b.dataset.arrival === settings.arrival;
