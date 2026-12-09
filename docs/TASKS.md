@@ -125,3 +125,32 @@ Open:
 3. The number on the record player is a picture only (about 1 px high).
 4. Play on the microphone with the new screen: not yet tested on a real
    valiha.
+
+## Compose and keep the music (Donovan, 2026-12-09)
+
+Done:
+
+1. Mes disques: studio drafts and received discs on the shelf, share link
+   with the whole disc in it (no server), import of a studio zip, tag
+   "À rejouer" after 21 days. Contract: `docs/learner-app.md`.
+2. Entry by the valiha in the studio: "Pas à pas" and "En temps réel" on the
+   microphone, command "Nettoyer". Contract: `docs/studio.md`. Checked with a
+   fake microphone (lesson 1 recording): step entry 16 of 16.
+3. "Garder ce que je viens de jouer": the last 3 minutes of free play on the
+   microphone become a draft, with the sound in IndexedDB. The studio plays
+   the sound with the notes ("Prise audio").
+4. Comments on a time range: lesson format 1.1 (`comments`), studio editor
+   and tab, display on the sheet, comments of the learner on the device.
+
+Open:
+
+1. Studio redesign: 3 mockups in
+   `valiha-docs/maquette/directions/studio-*.html`, waiting for the choice
+   of Donovan.
+2. Test on a real valiha: step entry, take timing with "Décalage du micro",
+   keep.
+3. During a take, a string played exactly on a metronome click is lost when
+   one of its harmonics 1 to 4 is near the click frequencies (mi 4, fa 4,
+   si 4, fa 5, si 5): the click filter ignores them for 80 ms. Headphones
+   avoid it. The learner app has the same filter with 500 ms.
+4. Later, when the use asks for it: loop overdub, foot pedal keys.

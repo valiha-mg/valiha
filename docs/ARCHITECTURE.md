@@ -59,8 +59,10 @@ Modules of `app/src/`:
 | `audio.js`, `lanes.js`, `input.js` | both | Sound, falling notes, keyboard and MIDI |
 | `ring.js`, `app.js` | learner | Ring view, state and game loop |
 | `settings.js`, `tour.js`, `calibrate.js` | learner (the studio reads the settings) | Settings dialog, guided tour, latency calibration |
+| `disks.js`, `keep.js`, `takes.js` | learner (the studio uses `disks.js` and `takes.js`) | Mes disques, share link and zip import; keep what I just played; audio takes in IndexedDB |
 | `studio.js`, `studio-roll.js` | studio | Studio page and piano roll |
 | `studio-model.js`, `studio-midi.js` | studio | Pure: drafts, commands, undo, validation; MIDI import, export, zip |
+| `studio-capture.js` | studio | Pure: entry by the valiha (onset groups, attack beat, studio sounds) |
 
 The studio is the page `app/studio.html` of the same PWA. It shares the
 audio, the falling notes view, the tuning and the lesson format with the
@@ -111,7 +113,7 @@ accounts and the payment are not built (task 3b).
 
 ## Lesson format
 
-The spec is `valiha-library/FORMAT.md` (format version 1). A lesson is a
+The spec is `valiha-library/FORMAT.md` (format version 1.1). A lesson is a
 folder `lessons/<id>/` with `song.mid` (the notes) and `lesson.json` (title,
-instruction, tuning id, tempo, sections, author, source, licence). Tunings
+instruction, tuning id, tempo, sections, comments, author, source, licence). Tunings
 are `tunings/<id>.json`. The path is `lessons/index.json`.
