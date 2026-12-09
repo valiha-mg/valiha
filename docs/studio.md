@@ -13,7 +13,7 @@ format version 1.1). The studio needs no account and no server.
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` and the ring rules (`.str`, `.rot`, `.handpic`, `.radial`, `.ringhud`) come from `style.css`. Hand palette from `settings.css`. |
 | `app/src/studio.js` | Page logic: drafts, autosave, overview, form, sections tab, comments tab and editor, transport, learner preview, right column, import, export, menus, drop zone. |
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, and the pure `vibration`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
-| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, validation, `draftToLesson`, `fmtRange`, storage. |
+| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
@@ -42,6 +42,8 @@ tuning), not MIDI numbers.
   sections: [{ name: 'Montée', startBeat: 0, endBeat: 8 }],
   comments: [{ startBeat: 8, endBeat: 12, text: 'Main gauche plus légère ici.' }],
   notes: [{ id: 1, string: 4, beat: 2, length: 0.5 }],
+  motifs: [{ id: 'm-1', name: 'Appel', length: 4, notes: [{ id: 1, string: 4, beat: 0, length: 0.5 }] }],
+  blocks: [{ id: 1, motif: 'm-1', beat: 8, shift: 0 }],
   updated: '2026-12-07T21:30:00.000Z'
 }
 ```
@@ -54,6 +56,10 @@ A new draft (`newDraft`) has an empty id, title and instruction, `bpm` 72,
 `beatsPerBar` 4, no section, no comment and no note. The studio fills the
 author from the most recent draft. A draft saved before the comments (no
 `comments` field, or not an array) reads as `comments: []` (`loadStore`).
+In the same way, a draft with no `motifs` or `blocks` array reads as `[]`.
+
+`notes` are the free notes. `motifs` and `blocks` hold the repeated figures:
+see "Motifs and blocks".
 
 `comments` (format 1.1): the comments of the teacher on time ranges, in
 beats, sorted by `startBeat`. Two comments can overlap. A comment is never on
@@ -80,6 +86,26 @@ undo restores the previous state exactly. One gesture is one command.
 | `paste(clip, atBeat)`, `duplicate(ids)` | coller ..., dupliquer ... |
 | `cleanNotes(ids, grid, tuning)` | nettoyer ... `cleanTake` on the chosen notes. See "Entry by the valiha". |
 | `addNotes(notes, label)` of a take | enregistrer une note / enregistrer n notes |
+| `repeatNotes(ids, count, span)` | répéter une note / répéter n notes |
+| `repeatBlocks(blockIds, count)` | répéter le bloc / répéter n blocs |
+| `shiftBlocks(blockIds, dRow, tuning)` | décaler le bloc d'une corde / décaler n blocs d'une corde (`de n cordes` when \|dRow\| > 1) |
+| `moveBlocks(blockIds, dBeat, dRow, tuning)` | déplacer le bloc / déplacer n blocs |
+| `removeBlocks(blockIds)` | supprimer le bloc / supprimer n blocs |
+| `makeMotif(ids, name, start, span)` | créer le motif « name » |
+| `placeMotif(motifId, beat, shift = 0)` | poser le motif « name » |
+| `motifFromTemplate(template, beat)` | poser le modèle « name » |
+| `detachBlock(blockId, tuning)` | détacher le bloc |
+| `renameMotif(id, name)`, `removeMotif(id)` | renommer le motif, supprimer le motif « name » |
+| `inMotif(cmd, blockId, tuning)` | the label of `cmd` |
+| `repriseSection(k)` | reprendre le passage « name » |
+| `moveSection(k, to)` | déplacer le passage « name » |
+| `addArpeggio(opts, beat, tuning)` | ajouter un arpège |
+| `chordsToArpeggio(ids, figure, step, tuning)` | arpéger un accord / arpéger n accords |
+
+A label that names a motif or a section of the draft ("poser le motif",
+"supprimer le motif", "reprendre le passage", "déplacer le passage",
+"arpéger") is set when the command applies: the command does not know the
+draft before. `createHistory` reads the label after `apply`.
 
 `snap(beat, grid)` rounds to the nearest grid step. Grid 0 (snap off) rounds
 to one tick (`TICK`, 1/480 beat, the resolution of `song.mid`), so that free
@@ -111,8 +137,9 @@ fin du commentaire k doit venir après son début."), end after the lesson end
 error is `comment-<k>`. Warnings do not
 block: more than 2 notes of one hand at one beat, first note before beat 1,
 two notes that overlap on one string. Each warning has `ids` and `beat`.
+For motifs and blocks, see "Motifs and blocks".
 
-`draftToLesson(draft, tuning)` returns the shape of `parseLesson`, so that
+`draftToLesson(draft, tuning)` reads `expand(draft, tuning)` and returns the shape of `parseLesson`, so that
 `createLanes` draws the draft as the learner app does. Its `comments` come
 from `readComments` of `lesson.js`: in seconds, invalid ones skipped.
 
@@ -120,11 +147,158 @@ from `readComments` of `lesson.js`: in seconds, invalid ones skipped.
 from 1, for the comments tab and the editor. Example with 4 beats per bar,
 8 to 13.5: "Mesure 3, temps 1 à mesure 4, temps 2,5".
 
+## Motifs and blocks
+
+A teacher writes a call, an arpeggio or a pattern once, and places it many
+times. A change to the motif shows in every place.
+
+### Data
+
+- `motifs: [{ id: 'm-1', name, length, notes }]`. The note beats start at 0
+  (the start of the motif). `length` (beats, over 0) is the span of the
+  motif: `repeatBlocks` puts the copies `length` beats apart. Note ids are
+  unique in the motif, from 1 to 999 (`MOTIF_MAX`).
+- `blocks: [{ id, motif, beat, shift }]`. A block places all the notes of its
+  motif at `beat`, moved by `shift` rows in pitch order (positive: higher).
+  Because the strings follow a scale, a shift keeps the figure in the scale.
+  Block ids are unique integers in the draft.
+- Templates (`valiha.studio.v1`, `templates`): motif models shared by all
+  drafts, `{ id: 't-1', name, length, notes }`. `addTemplate(store, motif)`
+  and `removeTemplate(store, id)` return a new store.
+
+### Expansion
+
+`expand(draft, tuning)` gives the draft as plain notes: `notes` is the free
+notes and the notes of each block, with `motifs: []` and `blocks: []`. Every
+reader of the notes of the lesson goes through it: `validate`,
+`draftToLesson`, `draftToMidi` (so the preview, the share link and the
+export).
+
+A block note:
+
+- `string`: `order[rank[string] + shift]` (`pitchOrder`). A note out of the
+  strings is dropped.
+- `beat`: `block.beat + note.beat` (cleaned). `length`: as in the motif.
+- `id`: `1000000 + block id * 1000 + note id`. It does not change from one
+  expansion to the next, so a selection or a warning keeps it. This is the
+  reason for the limit of 999 notes per motif.
+- `from: { block, note }`: the block id and the motif note id. The UI maps a
+  block note to its block with it.
+
+`blockSpan(draft, block)` gives `{ start, end }`: `end` is the later of
+`beat + length` and the end of the last note of the block. `songEnd(draft)`
+counts this end for each block. `blocksIn(draft, start, end)` gives the
+blocks whose span overlaps `[start, end)`.
+
+### Validation
+
+Errors, in addition to the list of "Commands and history":
+
+- a motif with an empty name: "Donnez un nom au motif k.", field
+  `motif-<motif id>`;
+- a motif with more than 999 notes, or a note id out of 1 to 999: "Le motif
+  « name » a plus de 999 notes.", field `motif-<motif id>`;
+- a block with an unknown motif: "Le bloc du temps b pose un motif qui
+  n'existe pas.", field `block-<block id>`.
+
+The other checks read `expand(draft)`: a warning on a block note has its
+expanded id. A block whose shift drops notes gives the warning "Notes de
+bloc hors des cordes au temps b : le décalage retire n notes du motif
+« name ».", with `ids` (the expanded ids of the notes that stay), `beat` (the
+block beat) and `block` (the block id).
+
+### Repeat and shift
+
+- `repeatNotes(ids, count, span)`: `count` occurrences in all (2 is one copy).
+  Copy k starts `span * k` beats later. New ids from `nextId`.
+- `repeatBlocks(blockIds, count)`: linked copies. Copy k of a block starts
+  `motif length * k` beats later, with the same motif and shift.
+- Shift of free notes by one string: `moveNotes(ids, 0, ±1, tuning)`.
+- `shiftBlocks(blockIds, dRow, tuning)`: `shift += dRow`. No change when the
+  new shift takes every note of one block out of the strings.
+- `moveBlocks(blockIds, dBeat, dRow, tuning)`: the blocks move as one group,
+  at beat 0 or later. The shift follows the rule of `shiftBlocks`; the beat
+  moves anyway.
+
+### Motif commands
+
+- `makeMotif(ids, name, start, span)`: the free notes `ids` go out of
+  `notes` into a new motif (id `m-<n>`, note ids 1 to n, beats from `start`,
+  `length` = `span`) with one block at `start` (shift 0). `start` is the first
+  note start at most.
+- `placeMotif(motifId, beat, shift = 0)`: adds a block.
+- `motifFromTemplate(template, beat)`: a copy of the template as a new motif
+  (new id; when the name exists, " 2", " 3", ... is added) and one block.
+- `removeBlocks(blockIds)`. The motif stays.
+- `detachBlock(blockId, tuning)`: the block becomes free notes with new ids
+  (its expanded notes; the notes out of the strings are lost).
+- `renameMotif(id, name)`, `removeMotif(id)` (its blocks go too).
+- `inMotif(cmd, blockId, tuning)`: runs a notes command (`addNotes`,
+  `removeNotes`, `moveNotes`, `resizeNotes`, `quantize`, `strum`,
+  `cleanNotes`, `paste`, `duplicate`, `repeatNotes`, `chordsToArpeggio`) on
+  the motif of the block, seen at the place of the block:
+  1. A temporary draft has the motif notes at `block.beat` and with the block
+     shift, with the motif note ids. The notes that this block puts out of
+     the strings are not in it and do not change.
+  2. `cmd` applies to it. No change: the same draft.
+  3. Back to the motif: beat minus `block.beat` (0 at least), row minus the
+     shift (the nearest string when out of the strings). A new note gets the
+     smallest free id of the motif. The motif `length` grows to the end of its
+     last note when necessary.
+
+  Every block of the motif shows the change. The label is the label of
+  `cmd`.
+
+### Passages
+
+- `repriseSection(k)`: a linked repeat of section k right after it. L is the
+  section length.
+  1. The free notes that start in the section become one motif named as the
+     section ("Passage k" when the name is empty; " 2" is added when the
+     name exists), with `start` = the section start and `span` = L (the rule
+     of `makeMotif`).
+  2. Every free note, block, section and comment that starts at the section
+     end or later moves L beats later.
+  3. Each block that starts in the section gets a copy L beats later (same
+     motif, same shift), and a new section "<name> (reprise)" covers
+     `[end, end + L]`.
+- `moveSection(k, to)`: the passage order. The sections by start make
+  segments: segment i is `[start i, start i+1)`, the last one ends at the
+  later of its end and `songEnd`. Segment k goes to place `to`, then the
+  segments follow one another from the first start, with their content:
+  free notes, blocks and comments by their start. A section keeps its
+  length and its offset in its segment. The content before the first start
+  stays. `k` and `to` are indexes in start order (the order of
+  `draft.sections`). Out of range or `k === to`: no change.
+
+### Arpeggios
+
+- `arpeggioNotes({ root, size, figure, step, beats }, tuning)`: motif notes
+  (ids 1 to n, beats from 0). The chord: the strings at rows r, r+2, r+4 in
+  pitch order (size 3), and r+7 (size 4, the octave), r the row of `root`.
+  A tone out of the strings is dropped. `figure` (`FIGURES`):
+  - `up`: c0 c1 c2, again;
+  - `down`: c2 c1 c0, again;
+  - `updown`: c0 c1 c2 c1, again (c0 to cn, then back to c1);
+  - `alberti`: c0 c2 c1 c2 (4 tones: c0 c3 c1 c3 c2 c3).
+
+  `step`: 1/2, 1/3 or 1/4 beat. Each note is one step long. The notes fill
+  `beats` beats (`round(beats / step)` notes, one at least).
+- `addArpeggio(opts, beat, tuning)`: a new motif "Arpège <note> <octave>" of
+  the root string ("Arpège do 4"; " 2" is added when the name exists),
+  `length` = `beats`, and one block at `beat`.
+- `chordsToArpeggio(ids, figure, step, tuning)`: the chosen free notes by
+  start. A note joins a group when it starts less than 1/16 beat after the
+  group start. Each group of 2 notes or more becomes the figure over its
+  strings (low to high), from the group start to the next group start, or
+  to the group start plus its longest note for the last group. The result is
+  free notes with new ids. Single notes stay.
+
 ## Storage keys
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, arrival } }`. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, null). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, arrival }, templates: [template] }`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, null). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
@@ -154,7 +328,10 @@ draft, else the most recent one).
   version 1 file).
 - `draftToMidi(draft, tuning)`: one tempo (`bpm`), time signature
   `[beatsPerBar, 4]` at tick 0, one track, `ticks = round(beat * 480)`,
-  velocity 0.8.
+  velocity 0.8. It writes the notes of `expand(draft, tuning)`: the blocks
+  become plain notes. The lesson format does not change, and the preview and
+  the share link carry the same notes. `lessonToDraft` gives plain notes, no
+  motif.
 - `zipStore(files)`: zip, store method (no compression), CRC-32, UTF-8
   names. The export dialog downloads `<id>.zip` with `<id>/lesson.json` and
   `<id>/song.mid`, or each file alone. Errors from `validate` block the

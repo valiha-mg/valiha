@@ -96,3 +96,9 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | audio take | prise audio | The real sound of a kept draft, in IndexedDB (`takes.js`). Learner app: "Écouter la prise" in the menu of the disc. Studio: toggle "Prise audio", the sound plays with the notes. Not the "take" of the entry by the valiha (prise en temps réel). |
 | comment | commentaire | A short text of the teacher on a time range of a lesson (a section or any range), never on one note. Field `comments` of `lesson.json` (format 1.1), studio tab "Commentaires". The sheet shows it while the time is in its range, label "Commentaire". Do not say "note" (a note is a musical note). |
 | my comment | mon commentaire | A comment that the learner writes on a section or a selection, with the button "Commenter". It stays on the device (`valiha.comments.v1`). Label "Mon commentaire". |
+| motif | motif | A figure of notes that the teacher writes once and places many times (`draft.motifs`). Its beats start at 0. See `docs/studio.md`, "Motifs and blocks". |
+| block | bloc | One place of a motif in the draft: a beat and a shift (`draft.blocks`). All the blocks of a motif show a change to the motif. |
+| template | modèle | A motif model kept for all the drafts of the device (`templates` in `valiha.studio.v1`). "Poser le modèle" copies it into the draft as a new motif. |
+| reprise | reprise | A linked repeat of a passage right after it: its notes become a motif, the copy is a block, a new passage "<nom> (reprise)" covers it. |
+| shift by one string | décaler d'une corde | Move notes or a block one row in pitch order. The strings follow a scale, so the figure stays in the scale. |
+| arpeggio | arpège | The notes of a chord one after the other in a figure (`up`, `down`, `updown`, `alberti`). The studio makes one as a motif (`addArpeggio`) or from chosen chords (`chordsToArpeggio`). |

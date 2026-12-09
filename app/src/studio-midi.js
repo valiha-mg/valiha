@@ -1,6 +1,6 @@
 // Studio files: read a MIDI file for import, map its notes to strings, write song.mid, lesson.json and a zip. Pure, no DOM.
 import { noteName, stringForMidi } from './tuning.js';
-import { MIN_LENGTH, BPM_MIN, BPM_MAX, clean, newDraft } from './studio-model.js';
+import { MIN_LENGTH, BPM_MIN, BPM_MAX, clean, newDraft, expand } from './studio-model.js';
 
 const BARS = [2, 3, 4, 6];
 export const pitchLabel = (midi) => { const n = noteName(midi); return `${n.name} ${n.octave}`; };
@@ -82,14 +82,14 @@ export function mapNotes(notes, tuning, shift = 0, grid = 0, fixes = {}) {
 
 /* ---------- Lesson folder ---------- */
 
-// song.mid of a draft: one tempo, the time signature, one track. Returns a Uint8Array.
+// song.mid of a draft: one tempo, the time signature, one track, the blocks as plain notes (expand). Returns a Uint8Array.
 export function draftToMidi(d, tuning, MidiClass = globalThis.Midi) {
   const midi = new MidiClass(), { header } = midi;
   header.setTempo(d.bpm);
   header.timeSignatures.push({ ticks: 0, timeSignature: [d.beatsPerBar, 4] });
   header.update();
   const track = midi.addTrack();
-  for (const n of [...d.notes].sort((a, b) => a.beat - b.beat || a.string - b.string)) {
+  for (const n of expand(d, tuning).notes.sort((a, b) => a.beat - b.beat || a.string - b.string)) {
     track.addNote({
       midi: tuning.strings[n.string].midi,
       ticks: Math.round(n.beat * header.ppq),

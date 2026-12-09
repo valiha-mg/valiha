@@ -27,7 +27,7 @@ export function newDraft(now = Date.now()) {
     uid: `d-${now}`,
     id: '', title: '', instruction: '', bpm: 72, beatsPerBar: 4,
     tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
-    sections: [], comments: [], notes: [],
+    sections: [], comments: [], notes: [], motifs: [], blocks: [],
     updated: new Date(now).toISOString(),
   };
 }
@@ -46,7 +46,9 @@ export function pitchOrder(tuning) {
   return { order, rank };
 }
 
-export const songEnd = (d) => d.notes.reduce((m, n) => Math.max(m, n.beat + n.length), 0);
+// The end of the last free note or block (see blockSpan).
+export const songEnd = (d) => blocksOf(d).reduce((m, b) => Math.max(m, blockSpan(d, b).end),
+  d.notes.reduce((m, n) => Math.max(m, n.beat + n.length), 0));
 export const nextId = (d) => d.notes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
 
 // Range in beats of some notes: { start, end }, or null when there is no note.
@@ -307,10 +309,339 @@ export function sectionsOverlap(list) {
   return s.some((x, k) => k > 0 && s[k - 1].endBeat > x.startBeat + 1e-6);
 }
 
+/* ---------- Motifs and blocks ---------- */
+
+// A motif is a list of notes with beats from its start. A block places all the notes of a motif at its beat,
+// moved by `shift` rows in pitch order. The expanded id of a block note is BLOCK_BASE + block id * 1000 + note id,
+// so a motif has MOTIF_MAX notes at most (ids 1 to 999).
+export const MOTIF_MAX = 999;
+const BLOCK_BASE = 1e6;
+const motifsOf = (d) => d.motifs ?? [];
+const blocksOf = (d) => d.blocks ?? [];
+const motifOf = (d, id) => motifsOf(d).find((m) => m.id === id);
+const nextBlockId = (d) => blocksOf(d).reduce((m, b) => Math.max(m, b.id), 0) + 1;
+// 'm-3' after 'm-1' and 'm-2'.
+const nextKey = (items, prefix) =>
+  `${prefix}-${items.reduce((m, x) => Math.max(m, Number(String(x.id).slice(prefix.length + 1)) || 0), 0) + 1}`;
+// "Appel", then "Appel 2", "Appel 3" when the name exists.
+const freeName = (d, name) => {
+  let s = name;
+  for (let k = 2; motifsOf(d).some((m) => m.name === s); k++) s = `${name} ${k}`;
+  return s;
+};
+const manyBlocks = (n) => (n === 1 ? 'le bloc' : `${n} blocs`);
+const sectionName = (s, k) => s.name.trim() || `Passage ${k + 1}`;
+
+// The notes of a block at their place. string is undefined when the shift takes the note out of the strings.
+function placed(d, b, order, rank) {
+  return (motifOf(d, b.motif)?.notes ?? []).map((n) => ({
+    id: BLOCK_BASE + b.id * 1000 + n.id, string: order[rank[n.string] + b.shift],
+    beat: clean(b.beat + n.beat), length: n.length, from: { block: b.id, note: n.id },
+  }));
+}
+
+// The draft as plain notes: the free notes and the notes of each block (with `from`), no motif, no block.
+export function expand(d, tuning) {
+  const { order, rank } = pitchOrder(tuning);
+  const notes = blocksOf(d).flatMap((b) => placed(d, b, order, rank)).filter((n) => n.string !== undefined);
+  return { ...d, notes: [...d.notes, ...notes], motifs: [], blocks: [] };
+}
+
+// { start, end } in beats: the end is the later of the motif length and the end of its last note.
+export function blockSpan(d, b) {
+  const m = motifOf(d, b.motif);
+  const end = m ? m.notes.reduce((e, n) => Math.max(e, n.beat + n.length), m.length) : 0;
+  return { start: b.beat, end: clean(b.beat + end) };
+}
+
+// The blocks whose span overlaps [start, end).
+export const blocksIn = (d, start, end) => blocksOf(d).filter((b) => {
+  const s = blockSpan(d, b);
+  return s.start < end && s.end > start;
+});
+
+const addBlock = (d, motif, beat, shift = 0) =>
+  ({ ...d, blocks: [...blocksOf(d), { id: nextBlockId(d), motif, beat: clean(Math.max(0, beat)), shift }] });
+
+// Adds the motif { name, length, notes } with a new id, and one block of it at beat.
+function withMotif(d, m, beat) {
+  const id = nextKey(motifsOf(d), 'm');
+  return addBlock({ ...d, motifs: [...motifsOf(d), { id, name: m.name, length: m.length, notes: m.notes }] }, id, beat);
+}
+
+// count occurrences in all (2 = one copy). Copy k starts span * k beats later.
+export function repeatNotes(ids, count, span) {
+  const set = new Set(ids);
+  return cmd(`répéter ${many(set.size)}`, (d) => {
+    const sel = d.notes.filter((n) => set.has(n.id));
+    if (!sel.length || count < 2 || !(span > 0)) return d;
+    const copies = [];
+    for (let k = 1; k < count; k++) copies.push(...sel.map((n) => ({ ...n, beat: n.beat + span * k })));
+    return addNotes(copies).apply(d);
+  });
+}
+
+// Linked copies: copy k of a block starts motif length * k beats later.
+export function repeatBlocks(blockIds, count) {
+  const set = new Set(blockIds);
+  return cmd(`répéter ${manyBlocks(set.size)}`, (d) => {
+    const sel = blocksOf(d).filter((b) => set.has(b.id) && motifOf(d, b.motif));
+    if (!sel.length || count < 2) return d;
+    let id = nextBlockId(d);
+    const copies = sel.flatMap((b) => Array.from({ length: count - 1 },
+      (_, k) => ({ ...b, id: id++, beat: clean(b.beat + motifOf(d, b.motif).length * (k + 1)) })));
+    return { ...d, blocks: [...blocksOf(d), ...copies] };
+  });
+}
+
+// Beat (0 or later) and shift. The shift does not change when it takes every note of a block out of the strings.
+export function moveBlocks(blockIds, dBeat, dRow, tuning) {
+  const set = new Set(blockIds);
+  return cmd(`déplacer ${manyBlocks(set.size)}`, (d) => {
+    const sel = blocksOf(d).filter((b) => set.has(b.id));
+    if (!sel.length) return d;
+    const { order, rank } = pitchOrder(tuning);
+    const keeps = (b) => {
+      const notes = motifOf(d, b.motif)?.notes ?? [];
+      return !notes.length || notes.some((n) => order[rank[n.string] + b.shift + dRow] !== undefined);
+    };
+    const dr = sel.every(keeps) ? dRow : 0;
+    const db = Math.max(-Math.min(...sel.map((b) => b.beat)), dBeat);
+    if (!dr && !clean(db)) return d;
+    return { ...d, blocks: blocksOf(d).map((b) => (set.has(b.id) ? { ...b, beat: clean(b.beat + db), shift: b.shift + dr } : b)) };
+  });
+}
+
+export function shiftBlocks(blockIds, dRow, tuning) {
+  const rows = Math.abs(dRow) === 1 ? "d'une corde" : `de ${Math.abs(dRow)} cordes`;
+  return { ...moveBlocks(blockIds, 0, dRow, tuning), label: `décaler ${manyBlocks(new Set(blockIds).size)} ${rows}` };
+}
+
+export function removeBlocks(blockIds) {
+  const set = new Set(blockIds);
+  return cmd(`supprimer ${manyBlocks(set.size)}`, (d) => {
+    const blocks = blocksOf(d).filter((b) => !set.has(b.id));
+    return blocks.length === blocksOf(d).length ? d : { ...d, blocks };
+  });
+}
+
+// The free notes `ids` become a motif (beats from `start`, length `span`) and one block at `start`.
+// start is the first note start at most, so that no motif note starts before 0.
+export function makeMotif(ids, name, start, span) {
+  const set = new Set(ids);
+  return cmd(`créer le motif « ${name} »`, (d) => {
+    const sel = d.notes.filter((n) => set.has(n.id));
+    if (!sel.length || !(span > 0)) return d;
+    const s = Math.min(start, ...sel.map((n) => n.beat));
+    const notes = sel.map((n, k) => ({ id: k + 1, string: n.string, beat: clean(n.beat - s), length: n.length }));
+    return withMotif(withNotes(d, d.notes.filter((n) => !set.has(n.id))), { name, length: clean(span), notes }, s);
+  });
+}
+
+// A command whose label names a motif or a section of the draft sets its label in apply.
+// createHistory reads the label after apply.
+export function placeMotif(motifId, beat, shift = 0) {
+  const c = cmd('poser le motif', (d) => {
+    const m = motifOf(d, motifId);
+    if (!m) return d;
+    c.label = `poser le motif « ${m.name} »`;
+    return addBlock(d, m.id, beat, shift);
+  });
+  return c;
+}
+
+// A copy of the template (new id, name made unique) and one block at beat.
+export const motifFromTemplate = (t, beat) =>
+  cmd(`poser le modèle « ${t.name} »`, (d) => withMotif(d, { name: freeName(d, t.name), length: t.length, notes: t.notes }, beat));
+
+// The block becomes free notes (new ids). Notes out of the strings are lost.
+export function detachBlock(blockId, tuning) {
+  return cmd('détacher le bloc', (d) => {
+    const b = blocksOf(d).find((x) => x.id === blockId);
+    if (!b) return d;
+    const { order, rank } = pitchOrder(tuning);
+    const notes = placed(d, b, order, rank).filter((n) => n.string !== undefined);
+    return addNotes(notes).apply({ ...d, blocks: blocksOf(d).filter((x) => x !== b) });
+  });
+}
+
+export function renameMotif(id, name) {
+  return cmd('renommer le motif', (d) => {
+    const m = motifOf(d, id);
+    return !m || m.name === name ? d : { ...d, motifs: motifsOf(d).map((x) => (x === m ? { ...m, name } : x)) };
+  });
+}
+
+// Removes the motif and its blocks.
+export function removeMotif(id) {
+  const c = cmd('supprimer le motif', (d) => {
+    const m = motifOf(d, id);
+    if (!m) return d;
+    c.label = `supprimer le motif « ${m.name} »`;
+    return { ...d, motifs: motifsOf(d).filter((x) => x !== m), blocks: blocksOf(d).filter((b) => b.motif !== id) };
+  });
+  return c;
+}
+
+// Runs a notes command on the motif of a block, seen at the place of the block (beat and shift).
+// Notes of the motif that this block puts out of the strings stay as they are. The result goes back to the motif:
+// beats from the block beat (0 at least), rows minus the shift (the nearest string when out), new notes get the
+// smallest free ids, the motif length grows to the end of its last note. Every block of the motif shows the change.
+// The label is the label of c (read when the history needs it, so a label set in apply shows).
+export function inMotif(c, blockId, tuning) {
+  return { get label() { return c.label; }, apply: (d) => {
+    const b = blocksOf(d).find((x) => x.id === blockId), m = b && motifOf(d, b.motif);
+    if (!m) return d;
+    const { order, rank } = pitchOrder(tuning), top = order.length - 1, seen = [], hidden = [];
+    for (const n of m.notes) {
+      const string = order[rank[n.string] + b.shift];
+      if (string === undefined) hidden.push(n); else seen.push({ ...n, string, beat: clean(b.beat + n.beat) });
+    }
+    const view = withNotes(d, seen), out = c.apply(view);
+    if (out === view) return d;
+    const old = new Set(seen.map((n) => n.id));
+    const used = new Set([...hidden, ...out.notes.filter((n) => old.has(n.id))].map((n) => n.id));
+    let free = 1;
+    const fresh = () => { while (used.has(free)) free++; used.add(free); return free; };
+    const notes = [...out.notes.map((n) => ({
+      id: old.has(n.id) ? n.id : fresh(),
+      string: order[Math.min(top, Math.max(0, rank[n.string] - b.shift))],
+      beat: clean(Math.max(0, n.beat - b.beat)), length: n.length,
+    })), ...hidden];
+    const length = notes.reduce((e, n) => Math.max(e, clean(n.beat + n.length)), m.length);
+    return { ...d, motifs: motifsOf(d).map((x) => (x === m ? { ...m, length, notes } : x)) };
+  } };
+}
+
+/* ---------- Passages ---------- */
+
+// A linked repeat of section k right after it (L = its length):
+// 1. The free notes that start in the section become one motif named as the section, with one block at its start.
+// 2. Every free note, block, section and comment that starts at the section end or later moves L beats later.
+// 3. Each block that starts in the section gets a copy L beats later, and the section "<name> (reprise)" covers the copy.
+export function repriseSection(k) {
+  const c = cmd('reprendre le passage', (d) => {
+    const s = d.sections[k];
+    if (!s || !(s.endBeat > s.startBeat)) return d;
+    const name = sectionName(s, k), start = s.startBeat, end = s.endBeat, L = clean(end - start);
+    c.label = `reprendre le passage « ${name} »`;
+    const inside = (beat) => beat > start - 1e-6 && beat < end - 1e-6;
+    const later = (beat) => beat > end - 1e-6;
+    const x = makeMotif(d.notes.filter((n) => inside(n.beat)).map((n) => n.id), freeName(d, name), start, L).apply(d);
+    let id = nextBlockId(x);
+    const copies = blocksOf(x).filter((b) => inside(b.beat)).map((b) => ({ ...b, id: id++, beat: clean(b.beat + L) }));
+    const range = (r) => (later(r.startBeat) ? { ...r, startBeat: clean(r.startBeat + L), endBeat: clean(r.endBeat + L) } : r);
+    return {
+      ...x,
+      notes: x.notes.map((n) => (later(n.beat) ? { ...n, beat: clean(n.beat + L) } : n)),
+      blocks: [...blocksOf(x).map((b) => (later(b.beat) ? { ...b, beat: clean(b.beat + L) } : b)), ...copies],
+      sections: [...x.sections.map(range), { name: `${name} (reprise)`, startBeat: end, endBeat: clean(end + L) }]
+        .sort((a, b) => a.startBeat - b.startBeat),
+      comments: x.comments.map(range),
+    };
+  });
+  return c;
+}
+
+// The passage order. Sections by start make segments: segment i is [start i, start i+1), the last one ends at
+// the later of its end and the song end. Segment k goes to place `to`, then the segments follow one another from
+// the first start, with their free notes, blocks and comments (by their start). Content before the first start stays.
+export function moveSection(k, to) {
+  const c = cmd('déplacer le passage', (d) => {
+    const secs = [...d.sections].sort((a, b) => a.startBeat - b.startBeat), n = secs.length;
+    if (!(k >= 0 && k < n && to >= 0 && to < n) || k === to) return d;
+    c.label = `déplacer le passage « ${sectionName(secs[k], k)} »`;
+    const starts = secs.map((s) => s.startBeat);
+    const ends = [...starts.slice(1), Math.max(secs[n - 1].endBeat, songEnd(d))];
+    const seq = secs.map((_, i) => i);
+    seq.splice(to, 0, ...seq.splice(k, 1));
+    const shift = [];
+    let at = starts[0];
+    for (const i of seq) { shift[i] = at - starts[i]; at += ends[i] - starts[i]; }
+    const move = (beat) => {
+      if (beat < starts[0] - 1e-6) return beat;
+      let i = 0;
+      while (i + 1 < n && beat > starts[i + 1] - 1e-6) i++;
+      return clean(beat + shift[i]);
+    };
+    const range = (r) => { const s = move(r.startBeat); return { ...r, startBeat: s, endBeat: clean(r.endBeat + s - r.startBeat) }; };
+    return {
+      ...d,
+      notes: d.notes.map((x) => ({ ...x, beat: move(x.beat) })),
+      blocks: blocksOf(d).map((b) => ({ ...b, beat: move(b.beat) })),
+      sections: secs.map((s, i) => ({ ...s, startBeat: clean(s.startBeat + shift[i]), endBeat: clean(s.endBeat + shift[i]) }))
+        .sort((a, b) => a.startBeat - b.startBeat),
+      comments: d.comments.map(range).sort((a, b) => a.startBeat - b.startBeat),
+    };
+  });
+  return c;
+}
+
+/* ---------- Arpeggios ---------- */
+
+export const FIGURES = ['up', 'down', 'updown', 'alberti'];
+
+// One turn of a figure over tones low to high: up c0 c1 c2, down c2 c1 c0, updown c0 c1 c2 c1,
+// alberti c0 c2 c1 c2 (4 tones: c0 c3 c1 c3 c2 c3).
+function turn(tones, figure) {
+  if (tones.length < 2) return tones;
+  if (figure === 'down') return [...tones].reverse();
+  if (figure === 'updown') return [...tones, ...tones.slice(1, -1).reverse()];
+  if (figure === 'alberti') return tones.slice(0, -1).flatMap((t) => [t, tones.at(-1)]);
+  return tones;
+}
+
+// The figure from beat 0, one note per step, `beats` beats in all (one note at least).
+const figureNotes = (tones, figure, step, beats) => {
+  const t = turn(tones, figure);
+  return Array.from({ length: Math.max(1, Math.round(beats / step)) },
+    (_, k) => ({ string: t[k % t.length], beat: clean(k * step), length: clean(step) }));
+};
+
+// Motif notes (ids 1 to n) of an arpeggio on the chord of `root` (a string): the rows r, r+2, r+4 in pitch order,
+// and r+7 (the octave) for size 4. Tones out of the strings are dropped.
+export function arpeggioNotes({ root, size, figure, step, beats }, tuning) {
+  const { order, rank } = pitchOrder(tuning);
+  const tones = [0, 2, 4, 7].slice(0, size === 4 ? 4 : 3).map((r) => order[rank[root] + r]).filter((s) => s !== undefined);
+  return figureNotes(tones, figure, step, beats).map((n, k) => ({ id: k + 1, ...n }));
+}
+
+// A new motif "Arpège do 4" (length `beats`) and one block at beat.
+export const addArpeggio = (opts, beat, tuning) => cmd('ajouter un arpège', (d) => {
+  const s = tuning.strings[opts.root];
+  return withMotif(d, { name: freeName(d, `Arpège ${s.name} ${s.octave}`), length: clean(opts.beats), notes: arpeggioNotes(opts, tuning) }, beat);
+});
+
+// The chosen free notes by start (a note joins a group when it starts less than 1/16 beat after the group start).
+// Each group of 2 notes or more becomes the figure over its strings, as free notes, from the group start to the
+// next group start (the last one: the group start plus its longest note). Single notes stay.
+export function chordsToArpeggio(ids, figure, step, tuning) {
+  const set = new Set(ids);
+  const c = cmd('arpéger', (d) => {
+    const { rank } = pitchOrder(tuning), groups = [];
+    for (const n of d.notes.filter((x) => set.has(x.id)).sort((a, b) => a.beat - b.beat)) {
+      const g = groups.at(-1);
+      if (g && n.beat - g[0].beat < MIN_LENGTH - 1e-9) g.push(n); else groups.push([n]);
+    }
+    const chords = groups.map((g, k) => {
+      const start = g[0].beat, end = groups[k + 1]?.[0].beat ?? start + Math.max(...g.map((n) => n.length));
+      const tones = [...new Set(g.map((n) => n.string))].sort((a, b) => rank[a] - rank[b]);
+      return { g, notes: figureNotes(tones, figure, step, end - start).map((n) => ({ ...n, beat: start + n.beat })) };
+    }).filter((x) => x.g.length > 1);
+    if (!chords.length) return d;
+    c.label = `arpéger ${chords.length === 1 ? 'un accord' : `${chords.length} accords`}`;
+    const gone = new Set(chords.flatMap((x) => x.g.map((n) => n.id)));
+    return addNotes(chords.flatMap((x) => x.notes)).apply(withNotes(d, d.notes.filter((n) => !gone.has(n.id))));
+  });
+  return c;
+}
+
 /* ---------- Validation ---------- */
 
-// errors block the export: [{ field, text }]. warnings do not: [{ ids, beat, text }], sorted by beat.
-// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'notes' | 'sections' | 'section-<k>' | 'comment-<k>'.
+// errors block the export: [{ field, text }]. warnings do not: [{ ids, beat, text }], sorted by beat. Warnings on block
+// notes use their expanded ids; the warning of notes out of the strings also has `block` (the block id).
+// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'notes' | 'sections' | 'section-<k>' | 'comment-<k>'
+// | 'motif-<motif id>' | 'block-<block id>'.
 export function validate(d, tuning) {
   const errors = [], warnings = [];
   const err = (field, text) => errors.push({ field, text });
@@ -321,6 +652,22 @@ export function validate(d, tuning) {
   if (d.instruction.length > INSTRUCTION_MAX) err('instruction', `La consigne dépasse ${INSTRUCTION_MAX} caractères.`);
   if (!d.author.trim()) err('author', "Indiquez l'auteur de la leçon.");
   if (!d.source.trim()) err('source', "Indiquez la source de la musique.");
+  motifsOf(d).forEach((m, k) => {
+    if (!m.name.trim()) err(`motif-${m.id}`, `Donnez un nom au motif ${k + 1}.`);
+    if (m.notes.length > MOTIF_MAX || m.notes.some((n) => !(n.id >= 1 && n.id <= MOTIF_MAX))) {
+      err(`motif-${m.id}`, `Le motif « ${m.name.trim() || k + 1} » a plus de ${MOTIF_MAX} notes.`);
+    }
+  });
+  const { order, rank } = pitchOrder(tuning);
+  for (const b of blocksOf(d)) {
+    const m = motifOf(d, b.motif);
+    if (!m) { err(`block-${b.id}`, `Le bloc du temps ${fmtBeat(b.beat)} pose un motif qui n'existe pas.`); continue; }
+    const all = placed(d, b, order, rank), kept = all.filter((n) => n.string !== undefined);
+    if (kept.length < all.length) warnings.push({ ids: kept.map((n) => n.id), beat: b.beat, block: b.id,
+      text: `Notes de bloc hors des cordes au temps ${fmtBeat(b.beat)} : le décalage retire ${many(all.length - kept.length)} du motif « ${m.name} ».` });
+  }
+  // The other checks read the notes of the lesson: free notes and block notes.
+  d = expand(d, tuning);
   if (!d.notes.length) err('notes', 'Ajoutez au moins une note.');
   // The lesson ends 1 second after the last note.
   const last = songEnd(d) + (bpmOk ? d.bpm / 60 : 0);
@@ -373,7 +720,7 @@ export function validate(d, tuning) {
 // Same shape as parseLesson in lesson.js, so that the lanes view draws a draft as the learner sees it.
 export function draftToLesson(d, tuning) {
   const sec = 60 / d.bpm;
-  const notes = d.notes.map((n) => {
+  const notes = expand(d, tuning).notes.map((n) => {
     const s = tuning.strings[n.string];
     return { time: n.beat * sec, beat: n.beat, midi: s.midi, string: n.string, hand: s.hand, duration: n.length * sec };
   }).sort((a, b) => a.time - b.time || a.string - b.string);
@@ -405,18 +752,28 @@ export function readView(v) {
   return view;
 }
 
-// { drafts: [draft], open: uid | null, view }. Never throws: no storage gives an empty store.
+const list = (v) => (Array.isArray(v) ? v : []);
+const isTemplate = (t) => t && typeof t.id === 'string' && typeof t.name === 'string' && t.length > 0 && Array.isArray(t.notes);
+
+// { drafts: [draft], open: uid | null, view, templates: [template] }. Never throws: no storage gives an empty store.
 export function loadStore(storage) {
   try {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
     if (v && Array.isArray(v.drafts)) {
       const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
-        .map((d) => ({ ...newDraft(0), ...d, comments: Array.isArray(d.comments) ? d.comments : [] }));
-      return { drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view) };
+        .map((d) => ({ ...newDraft(0), ...d, comments: list(d.comments), motifs: list(d.motifs), blocks: list(d.blocks) }));
+      return { drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view), templates: list(v.templates).filter(isTemplate) };
     }
   } catch { /* No storage or bad JSON: start empty. */ }
-  return { drafts: [], open: null, view: readView() };
+  return { drafts: [], open: null, view: readView(), templates: [] };
 }
+
+// Templates: motif models shared by all drafts. Both return a new store.
+export const addTemplate = (store, m) => {
+  const templates = store.templates ?? [];
+  return { ...store, templates: [...templates, { id: nextKey(templates, 't'), name: m.name, length: m.length, notes: m.notes }] };
+};
+export const removeTemplate = (store, id) => ({ ...store, templates: (store.templates ?? []).filter((t) => t.id !== id) });
 
 // Returns false when the storage refuses the write (full, blocked).
 export function saveStore(store, storage) {

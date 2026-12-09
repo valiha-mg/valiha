@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { buildTuning } from '../app/src/tuning.js';
 import { parseLesson } from '../app/src/lesson.js';
-import { newDraft } from '../app/src/studio-model.js';
+import { newDraft, expand } from '../app/src/studio-model.js';
 import {
   readMidi, bestShift, nearestString, mapNotes, draftToMidi, lessonJson, lessonMeta, lessonToDraft, crc32, zipStore, toBase64,
 } from '../app/src/studio-midi.js';
@@ -142,6 +142,23 @@ test('comments: lessonJson puts them after sections, only when there is one; the
   // A version 1 lesson (no field) gives a draft with no comment.
   const { comments, ...old } = meta;
   assert.deepEqual(lessonToDraft(old, bytes, tuning, Midi).draft.comments, []);
+});
+
+test('blocks: the export of a draft with blocks equals the export of its expand; lessonToDraft makes plain notes', () => {
+  const d = {
+    ...newDraft(1), id: 'appel', title: 'Appel', instruction: 'Jouez.', bpm: 60, beatsPerBar: 3, author: 'Valiha',
+    sections: [{ name: 'Tout', startBeat: 0, endBeat: 8 }],
+    notes: [{ id: 1, string: 1, beat: 0, length: 1 }],
+    motifs: [{ id: 'm-1', name: 'Appel', length: 2, notes: [{ id: 1, string: 4, beat: 0, length: 0.5 }, { id: 2, string: 5, beat: 1, length: 0.5 }] }],
+    blocks: [{ id: 1, motif: 'm-1', beat: 2, shift: 0 }, { id: 2, motif: 'm-1', beat: 4, shift: 2 }],
+  };
+  const x = expand(d, tuning), bytes = draftToMidi(d, tuning, Midi);
+  assert.deepEqual(bytes, draftToMidi(x, tuning, Midi));
+  assert.equal(lessonJson(d), lessonJson(x));
+  assert.deepEqual(parseLesson(lessonMeta(d), bytes, tuning, Midi).notes.map((n) => [n.beat, n.string]),
+    [[0, 1], [2, 4], [3, 5], [4, 6], [5, 7]]);
+  const back = lessonToDraft(lessonMeta(d), bytes, tuning, Midi).draft;
+  assert.deepEqual([back.motifs, back.blocks, back.notes.length], [[], [], 5]);
 });
 
 test('crc32 of "123456789" is 0xCBF43926', () => {

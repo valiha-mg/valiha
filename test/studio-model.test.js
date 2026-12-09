@@ -7,7 +7,10 @@ import { parseLesson } from '../app/src/lesson.js';
 import {
   newDraft, slugify, createHistory, addNotes, removeNotes, moveNotes, resizeNotes, setMeta, setSections,
   snap, copyNotes, paste, duplicate, sectionsOverlap, validate, draftToLesson, loadStore, saveStore, nextId, STORE_KEY,
-  quantize, strum, readView, cleanTake, cleanNotes, setComments, fmtRange,
+  quantize, strum, readView, cleanTake, cleanNotes, setComments, fmtRange, songEnd, expand, blockSpan, blocksIn,
+  repeatNotes, repeatBlocks, shiftBlocks, moveBlocks, removeBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock,
+  renameMotif, removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio,
+  addTemplate, removeTemplate,
 } from '../app/src/studio-model.js';
 import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
 
@@ -222,10 +225,10 @@ test('draftToLesson equals parseLesson of the exported song.mid', () => {
 
 test('storage: never throws, keeps the drafts and the open draft', () => {
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
-  assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView() });
+  assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView(), templates: [] });
   assert.equal(saveStore({ drafts: [] }, broken), false);
   const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null } });
+  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null }, templates: [] });
   assert.ok(saveStore({ drafts: [draft()], open: 'd-1' }, storage));
   const back = loadStore(storage);
   assert.deepEqual(back.drafts[0], draft());
@@ -333,4 +336,261 @@ test('comments: draftToLesson in seconds, old drafts read as no comment, range i
   assert.deepEqual(loadStore(storage).drafts[0].comments, []);
   assert.equal(fmtRange(8, 13.5, 4), 'Mesure 3, temps 1 à mesure 4, temps 2,5');
   assert.equal(fmtRange(0, 3, 3), 'Mesure 1, temps 1 à mesure 2, temps 1');
+});
+
+/* ---------- Motifs and blocks ---------- */
+
+// Motif "Appel": strings 4 and 5 (rows 4 and 5), 2 beats. Block 1 at beat 8, block 2 at beat 12 one row higher.
+function withBlocks() {
+  return {
+    ...draft(),
+    motifs: [{ id: 'm-1', name: 'Appel', length: 2, notes: [{ id: 1, string: 4, beat: 0, length: 0.5 }, { id: 2, string: 5, beat: 1, length: 0.5 }] }],
+    blocks: [{ id: 1, motif: 'm-1', beat: 8, shift: 0 }, { id: 2, motif: 'm-1', beat: 12, shift: 1 }],
+  };
+}
+const blockNotes = (d) => expand(d, tuning).notes.filter((n) => n.from).map((n) => [n.id, n.string, n.beat]);
+
+// Pushes the command, checks the label, undoes and checks that the draft is the same object again.
+function undoable(d, c, label) {
+  const h = createHistory(d);
+  assert.ok(h.push(c));
+  assert.equal(h.undoLabel, label);
+  const after = h.draft;
+  h.undo();
+  assert.equal(h.draft, d);
+  return after;
+}
+
+test('expand: free notes and block notes with ids, shift and from; out of the strings dropped', () => {
+  const d = withBlocks();
+  const x = expand(d, tuning);
+  assert.deepEqual(x.motifs, []);
+  assert.deepEqual(x.blocks, []);
+  assert.deepEqual(x.notes.slice(0, 4), d.notes);
+  assert.deepEqual(x.notes[4], { id: 1001001, string: 4, beat: 8, length: 0.5, from: { block: 1, note: 1 } });
+  assert.deepEqual(blockNotes(d), [[1001001, 4, 8], [1001002, 5, 9], [1002001, 5, 12], [1002002, 6, 13]]);
+  const top = { ...d, blocks: [{ id: 3, motif: 'm-1', beat: 0, shift: 10 }] }; // rows 14 and 15: string 16 is the last
+  assert.deepEqual(blockNotes(top), [[1003001, 14, 0], [1003002, 15, 1]]);
+  assert.deepEqual(blockNotes({ ...d, blocks: [{ id: 3, motif: 'm-1', beat: 0, shift: 11 }] }), [[1003001, 15, 0]]);
+});
+
+test('songEnd counts the motif length and the last note of each block; blockSpan and blocksIn', () => {
+  const d = withBlocks();
+  assert.equal(songEnd(d), 14); // block 2: 12 + 2
+  const long = { ...d, motifs: [{ ...d.motifs[0], length: 1 }] };
+  assert.equal(songEnd(long), 13.5); // block 2: last note ends at 12 + 1.5
+  assert.deepEqual(blockSpan(d, d.blocks[0]), { start: 8, end: 10 });
+  assert.deepEqual(blocksIn(d, 9, 12).map((b) => b.id), [1]);
+  assert.deepEqual(blocksIn(d, 0, 20).map((b) => b.id), [1, 2]);
+});
+
+test('draftToLesson and validate read the blocks as notes', () => {
+  const d = withBlocks();
+  assert.equal(draftToLesson(d, tuning).notes.length, 8);
+  assert.deepEqual(draftToLesson(d, tuning), draftToLesson(expand(d, tuning), tuning));
+  assert.deepEqual(validate({ ...d, notes: [] }, tuning).errors, []);
+  const bad = { ...d, motifs: [{ ...d.motifs[0], name: ' ' }], blocks: [...d.blocks, { id: 3, motif: 'm-9', beat: 0, shift: 0 }] };
+  assert.deepEqual(validate(bad, tuning).errors, [
+    { field: 'motif-m-1', text: 'Donnez un nom au motif 1.' },
+    { field: 'block-3', text: "Le bloc du temps 0 pose un motif qui n'existe pas." },
+  ]);
+  const big = { ...d, motifs: [{ ...d.motifs[0], notes: Array.from({ length: 1000 }, (_, k) => ({ id: k + 1, string: 4, beat: k, length: 1 })) }] };
+  assert.deepEqual(validate(big, tuning).errors.map((e) => e.text), ['Le motif « Appel » a plus de 999 notes.']);
+  const out = { ...d, blocks: [{ id: 3, motif: 'm-1', beat: 6, shift: 11 }] };
+  assert.deepEqual(validate(out, tuning).warnings, [{ ids: [1003001], beat: 6, block: 3,
+    text: 'Notes de bloc hors des cordes au temps 6 : le décalage retire une note du motif « Appel ».' }]);
+});
+
+test('repeatNotes: copies at span * k, new ids, no change for count 1', () => {
+  const d = draft();
+  const after = undoable(d, repeatNotes([1, 3], 3, 4), 'répéter 2 notes');
+  assert.deepEqual(after.notes.slice(4).map((n) => [n.id, n.string, n.beat]), [[5, 1, 6], [6, 5, 7], [7, 1, 10], [8, 5, 11]]);
+  assert.equal(repeatNotes([1, 3], 1, 4).apply(d), d);
+  assert.equal(repeatNotes([99], 2, 4).apply(d), d);
+});
+
+test('repeatBlocks: linked copies at motif length * k', () => {
+  const d = withBlocks();
+  const after = undoable(d, repeatBlocks([1], 3), 'répéter le bloc');
+  assert.deepEqual(after.blocks.slice(2), [{ id: 3, motif: 'm-1', beat: 10, shift: 0 }, { id: 4, motif: 'm-1', beat: 12, shift: 0 }]);
+  assert.equal(repeatBlocks([1, 2], 2).label, 'répéter 2 blocs');
+  assert.equal(repeatBlocks([1], 1).apply(d), d);
+});
+
+test('shiftBlocks and moveBlocks: shift in rows, beat 0 or later, refuse when a block leaves the strings', () => {
+  const d = withBlocks();
+  const up = undoable(d, shiftBlocks([1], 1, tuning), "décaler le bloc d'une corde");
+  assert.deepEqual(up.blocks[0], { id: 1, motif: 'm-1', beat: 8, shift: 1 });
+  assert.equal(shiftBlocks([1, 2], -1, tuning).label, "décaler 2 blocs d'une corde");
+  const high = { ...d, blocks: [{ id: 1, motif: 'm-1', beat: 8, shift: 10 }] };
+  assert.equal(shiftBlocks([1], 1, tuning).apply(high).blocks[0].shift, 11); // one note stays
+  const higher = shiftBlocks([1], 1, tuning).apply(high);
+  assert.equal(shiftBlocks([1], 1, tuning).apply(higher), higher); // both notes would leave
+  const moved = undoable(d, moveBlocks([1, 2], -20, -1, tuning), 'déplacer 2 blocs');
+  assert.deepEqual(moved.blocks.map((b) => [b.beat, b.shift]), [[0, -1], [4, 0]]);
+  assert.equal(moveBlocks([1], 0, 0, tuning).apply(d), d);
+});
+
+test('removeBlocks, makeMotif, placeMotif, detachBlock', () => {
+  const d = withBlocks();
+  assert.deepEqual(undoable(d, removeBlocks([2]), 'supprimer le bloc').blocks.map((b) => b.id), [1]);
+  assert.equal(removeBlocks([9]).apply(d), d);
+
+  const made = undoable(d, makeMotif([1, 3], 'Montée', 2, 2), 'créer le motif « Montée »');
+  assert.deepEqual(made.notes.map((n) => n.id), [2, 4]);
+  assert.deepEqual(made.motifs[1], { id: 'm-2', name: 'Montée', length: 2,
+    notes: [{ id: 1, string: 1, beat: 0, length: 1 }, { id: 2, string: 5, beat: 1, length: 0.5 }] });
+  assert.deepEqual(made.blocks[2], { id: 3, motif: 'm-2', beat: 2, shift: 0 });
+  assert.equal(makeMotif([99], 'X', 0, 2).apply(d), d);
+
+  const c = placeMotif('m-1', 16, 2);
+  assert.deepEqual(undoable(d, c, 'poser le motif « Appel »').blocks[2], { id: 3, motif: 'm-1', beat: 16, shift: 2 });
+  assert.equal(placeMotif('m-9', 0).apply(d), d);
+
+  const free = undoable(d, detachBlock(2, tuning), 'détacher le bloc');
+  assert.deepEqual(free.blocks.map((b) => b.id), [1]);
+  assert.deepEqual(free.notes.slice(4), [{ id: 5, string: 5, beat: 12, length: 0.5 }, { id: 6, string: 6, beat: 13, length: 0.5 }]);
+  assert.deepEqual(expand(free, tuning).notes.map((n) => [n.string, n.beat]).sort(), expand(d, tuning).notes.map((n) => [n.string, n.beat]).sort());
+  assert.equal(detachBlock(9, tuning).apply(d), d);
+});
+
+test('templates: motifFromTemplate, addTemplate, removeTemplate, kept by loadStore and saveStore', () => {
+  const d = withBlocks(), t = { id: 't-1', name: 'Appel', length: 2, notes: d.motifs[0].notes };
+  const after = undoable(d, motifFromTemplate(t, 4), 'poser le modèle « Appel »');
+  assert.deepEqual(after.motifs[1], { id: 'm-2', name: 'Appel 2', length: 2, notes: t.notes });
+  assert.deepEqual(after.blocks[2], { id: 3, motif: 'm-2', beat: 4, shift: 0 });
+  assert.equal(motifFromTemplate(t, 0).apply(after).motifs[2].name, 'Appel 3');
+
+  let store = addTemplate({ drafts: [], open: null }, d.motifs[0]);
+  store = addTemplate(store, { ...d.motifs[0], name: 'Écho' });
+  assert.deepEqual(store.templates.map((x) => [x.id, x.name]), [['t-1', 'Appel'], ['t-2', 'Écho']]);
+  assert.deepEqual(removeTemplate(store, 't-1').templates.map((x) => x.id), ['t-2']);
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  saveStore({ ...store, drafts: [d], templates: [...store.templates, { id: 't-9', name: 'Vide', length: 0, notes: [] }, null] }, storage);
+  const back = loadStore(storage);
+  assert.deepEqual(back.templates, store.templates);
+  assert.deepEqual(back.drafts[0], d);
+  const { motifs, blocks, ...old } = draft();
+  saveStore({ drafts: [old] }, storage);
+  assert.deepEqual([loadStore(storage).drafts[0].motifs, loadStore(storage).drafts[0].blocks], [[], []]);
+});
+
+test('renameMotif and removeMotif (with its blocks)', () => {
+  const d = withBlocks();
+  assert.equal(undoable(d, renameMotif('m-1', 'Écho'), 'renommer le motif').motifs[0].name, 'Écho');
+  assert.equal(renameMotif('m-1', 'Appel').apply(d), d);
+  const gone = undoable(d, removeMotif('m-1'), 'supprimer le motif « Appel »');
+  assert.deepEqual([gone.motifs, gone.blocks], [[], []]);
+  assert.equal(removeMotif('m-9').apply(d), d);
+});
+
+test('inMotif: addNotes, moveNotes and removeNotes change every block of the motif', () => {
+  const d = withBlocks();
+  // Block 2 is one row higher: string 7 there is string 6 in the motif. Beat 13.5 there is 1.5 in the motif.
+  const add = undoable(d, inMotif(addNotes([{ string: 7, beat: 13.5, length: 1 }]), 2, tuning), 'ajouter une note');
+  assert.deepEqual(add.motifs[0].notes[2], { id: 3, string: 6, beat: 1.5, length: 1 });
+  assert.equal(add.motifs[0].length, 2.5);
+  assert.deepEqual(blockNotes(add).filter(([id]) => id % 1000 === 3), [[1001003, 6, 9.5], [1002003, 7, 13.5]]);
+
+  const move = undoable(d, inMotif(moveNotes([1], 0.5, 2, tuning), 1, tuning), 'déplacer une note');
+  assert.deepEqual(move.motifs[0].notes[0], { id: 1, string: 6, beat: 0.5, length: 0.5 });
+  assert.deepEqual(blockNotes(move)[2], [1002001, 7, 12.5]);
+  const early = inMotif(moveNotes([1, 2], -20, 0, tuning), 2, tuning).apply(d);
+  assert.deepEqual(early.motifs[0].notes.map((n) => n.beat), [0, 0]); // a relative beat under 0 goes to 0
+
+  const rm = undoable(d, inMotif(removeNotes([2]), 1, tuning), 'supprimer une note');
+  assert.deepEqual(blockNotes(rm), [[1001001, 4, 8], [1002001, 5, 12]]);
+  assert.equal(inMotif(removeNotes([9]), 1, tuning).apply(d), d);
+  assert.equal(inMotif(removeNotes([1]), 9, tuning).apply(d), d);
+
+  // A note out of the strings in this block stays in the motif; a new note takes the smallest free id.
+  const top = { ...d, blocks: [{ id: 3, motif: 'm-1', beat: 0, shift: 11 }] }; // note 2 is out of the strings
+  const t = inMotif(removeNotes([1]), 3, tuning).apply(top);
+  assert.deepEqual(t.motifs[0].notes, [d.motifs[0].notes[1]]);
+  const t2 = inMotif(addNotes([{ string: 15, beat: 1, length: 1 }]), 3, tuning).apply(t);
+  assert.deepEqual(t2.motifs[0].notes.map((n) => [n.id, n.string]), [[1, 4], [2, 5]]);
+});
+
+test('repriseSection: free notes become a motif, later content moves, a reprise block and section', () => {
+  const d = { ...draft(), comments: [{ startBeat: 4, endBeat: 6, text: 'Fin' }, { startBeat: 0, endBeat: 2, text: 'Début' }] };
+  const after = undoable(d, repriseSection(0), 'reprendre le passage « Début »');
+  assert.deepEqual(after.motifs, [{ id: 'm-1', name: 'Début', length: 4, notes: [
+    { id: 1, string: 1, beat: 2, length: 1 }, { id: 2, string: 3, beat: 2, length: 1 }, { id: 3, string: 5, beat: 3, length: 0.5 }] }]);
+  assert.deepEqual(after.blocks, [{ id: 1, motif: 'm-1', beat: 0, shift: 0 }, { id: 2, motif: 'm-1', beat: 4, shift: 0 }]);
+  assert.deepEqual(after.notes, [{ id: 4, string: 15, beat: 8, length: 1 }]);
+  assert.deepEqual(after.sections, [{ name: 'Début', startBeat: 0, endBeat: 4 }, { name: 'Début (reprise)', startBeat: 4, endBeat: 8 },
+    { name: 'Fin', startBeat: 8, endBeat: 10 }]);
+  assert.deepEqual(after.comments, [{ startBeat: 8, endBeat: 10, text: 'Fin' }, { startBeat: 0, endBeat: 2, text: 'Début' }]);
+  assert.deepEqual(validate(after, tuning).errors, []);
+  // A second reprise copies the block of the section, no new motif.
+  const again = repriseSection(0).apply(after);
+  assert.equal(again.motifs.length, 1);
+  assert.deepEqual(again.blocks.map((b) => b.beat), [0, 8, 4]);
+  assert.equal(repriseSection(5).apply(d), d);
+});
+
+test('moveSection: A B C to B A C with notes, blocks, comments; content before the first section stays', () => {
+  const d = {
+    ...draft(),
+    sections: [{ name: 'A', startBeat: 1, endBeat: 3 }, { name: 'B', startBeat: 4, endBeat: 6 }, { name: 'C', startBeat: 6, endBeat: 7 }],
+    notes: [{ id: 1, string: 0, beat: 0, length: 1 }, { id: 2, string: 1, beat: 1, length: 1 }, { id: 3, string: 2, beat: 4, length: 1 },
+      { id: 4, string: 3, beat: 6, length: 3 }],
+    comments: [{ startBeat: 4.5, endBeat: 5, text: 'B' }],
+    motifs: withBlocks().motifs,
+    blocks: [{ id: 1, motif: 'm-1', beat: 2, shift: 0 }],
+  };
+  // Segments: A [1, 4), B [4, 6), C [6, 9) (the song ends at 9). New order B A C from beat 1.
+  const after = undoable(d, moveSection(0, 1), 'déplacer le passage « A »');
+  assert.deepEqual(after.sections, [{ name: 'B', startBeat: 1, endBeat: 3 }, { name: 'A', startBeat: 3, endBeat: 5 }, { name: 'C', startBeat: 6, endBeat: 7 }]);
+  assert.deepEqual(after.notes.map((n) => n.beat), [0, 3, 1, 6]);
+  assert.deepEqual(after.blocks[0].beat, 4);
+  assert.deepEqual(after.comments, [{ startBeat: 1.5, endBeat: 2, text: 'B' }]);
+  assert.equal(moveSection(1, 1).apply(d), d);
+  assert.equal(moveSection(0, 3).apply(d), d);
+});
+
+test('arpeggioNotes: each figure, sizes 3 and 4, tones out of the strings dropped', () => {
+  const strings = (o) => arpeggioNotes({ root: 1, step: 0.5, beats: 4, ...o }, tuning).map((n) => n.string);
+  // Root string 1 (do 4): chord rows 1, 3, 5 and 8 (do 5).
+  assert.deepEqual(strings({ size: 3, figure: 'up' }), [1, 3, 5, 1, 3, 5, 1, 3]);
+  assert.deepEqual(strings({ size: 3, figure: 'down' }), [5, 3, 1, 5, 3, 1, 5, 3]);
+  assert.deepEqual(strings({ size: 3, figure: 'updown' }), [1, 3, 5, 3, 1, 3, 5, 3]);
+  assert.deepEqual(strings({ size: 3, figure: 'alberti' }), [1, 5, 3, 5, 1, 5, 3, 5]);
+  assert.deepEqual(strings({ size: 4, figure: 'up' }), [1, 3, 5, 8, 1, 3, 5, 8]);
+  assert.deepEqual(strings({ size: 4, figure: 'updown' }), [1, 3, 5, 8, 5, 3, 1, 3]);
+  assert.deepEqual(strings({ size: 4, figure: 'alberti' }), [1, 8, 3, 8, 5, 8, 1, 8]);
+  assert.deepEqual(strings({ size: 4, figure: 'up', root: 10 }), [10, 12, 14, 10, 12, 14, 10, 12]); // row 17 is out
+  const third = arpeggioNotes({ root: 1, size: 3, figure: 'up', step: 1 / 3, beats: 1 }, tuning);
+  assert.deepEqual(third, [{ id: 1, string: 1, beat: 0, length: 0.333333 }, { id: 2, string: 3, beat: 0.333333, length: 0.333333 },
+    { id: 3, string: 5, beat: 0.666667, length: 0.333333 }]);
+});
+
+test('addArpeggio: a motif named after the root and one block', () => {
+  const d = draft(), opts = { root: 1, size: 3, figure: 'up', step: 0.25, beats: 2 };
+  const after = undoable(d, addArpeggio(opts, 8, tuning), 'ajouter un arpège');
+  assert.deepEqual(after.motifs[0], { id: 'm-1', name: 'Arpège do 4', length: 2, notes: arpeggioNotes(opts, tuning) });
+  assert.deepEqual(after.blocks, [{ id: 1, motif: 'm-1', beat: 8, shift: 0 }]);
+  assert.equal(expand(after, tuning).notes.length, 4 + 8);
+});
+
+test('chordsToArpeggio: each chord fills until the next start, single notes stay', () => {
+  const d = { ...draft(), notes: [
+    { id: 1, string: 5, beat: 0, length: 2 }, { id: 2, string: 1, beat: 0.03, length: 1 }, { id: 3, string: 3, beat: 0, length: 1 },
+    { id: 4, string: 7, beat: 2, length: 1 },
+    { id: 5, string: 2, beat: 3, length: 1 }, { id: 6, string: 6, beat: 3, length: 1 },
+  ] };
+  const after = undoable(d, chordsToArpeggio([1, 2, 3, 4, 5, 6], 'up', 0.5, tuning), 'arpéger 2 accords');
+  assert.deepEqual(after.notes.map((n) => [n.id, n.string, n.beat, n.length]), [
+    [4, 7, 2, 1],
+    [5, 1, 0, 0.5], [6, 3, 0.5, 0.5], [7, 5, 1, 0.5], [8, 1, 1.5, 0.5], // first chord: until the single note at 2
+    [9, 2, 3, 0.5], [10, 6, 3.5, 0.5], // last chord: its longest note, 1 beat
+  ]);
+  assert.equal(chordsToArpeggio([4, 5], 'up', 0.5, tuning).apply(d), d);
+});
+
+test('inMotif keeps the label that a command sets in apply', () => {
+  const d = { ...withBlocks(), motifs: [{ id: 'm-1', name: 'Accords', length: 2,
+    notes: [{ id: 1, string: 1, beat: 0, length: 2 }, { id: 2, string: 3, beat: 0, length: 2 }] }] };
+  const after = undoable(d, inMotif(chordsToArpeggio([1, 2], 'up', 0.5, tuning), 1, tuning), 'arpéger un accord');
+  assert.deepEqual(after.motifs[0].notes.map((n) => [n.id, n.string, n.beat]), [[1, 1, 0], [2, 3, 0.5], [3, 1, 1], [4, 3, 1.5]]);
 });
