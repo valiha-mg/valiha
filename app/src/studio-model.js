@@ -580,6 +580,8 @@ export function moveSection(k, to) {
 /* ---------- Arpeggios ---------- */
 
 export const FIGURES = ['up', 'down', 'updown', 'alberti'];
+export const ARP_STEPS = [1 / 2, 1 / 3, 1 / 4]; // Beats: "Croches", "Triolets", "Doubles".
+export const ARP_BARS = [1, 2, 4]; // Measures of the arpeggio panel.
 
 // One turn of a figure over tones low to high: up c0 c1 c2, down c2 c1 c0, updown c0 c1 c2 c1,
 // alberti c0 c2 c1 c2 (4 tones: c0 c3 c1 c3 c2 c3).
@@ -739,16 +741,22 @@ export function draftToLesson(d, tuning) {
 
 /* ---------- Storage ---------- */
 
-// Options of the page: tool, grid step, snap to grid, strum spread in ms, and the two parts of the right column
-// (learner preview, lesson panel) from 1280 px. Invalid values give the default.
+// Options of the page: tool, grid step, snap to grid, strum spread in ms, the two parts of the right column
+// (learner preview, lesson panel) from 1280 px, and the last choices of the arpeggio panel. Invalid values give the default.
 export function readView(v) {
-  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null };
+  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, arrival: null,
+    arp: { size: 3, figure: 'up', step: 1 / 2, bars: 1 } };
   if (TOOLS.includes(v?.tool)) view.tool = v.tool;
   if (GRIDS.includes(v?.grid)) view.grid = v.grid;
   if (typeof v?.snap === 'boolean') view.snap = v.snap;
   if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;
   for (const k of ['preview', 'panel']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
   if (ARRIVALS.includes(v?.arrival)) view.arrival = v.arrival; // null: the arrival of the learner settings.
+  const a = v?.arp;
+  if (a?.size === 4) view.arp.size = 4;
+  if (FIGURES.includes(a?.figure)) view.arp.figure = a.figure;
+  if (ARP_STEPS.includes(a?.step)) view.arp.step = a.step;
+  if (ARP_BARS.includes(a?.bars)) view.arp.bars = a.bars;
   return view;
 }
 

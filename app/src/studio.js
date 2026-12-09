@@ -7,11 +7,14 @@ import { createRing } from './ring.js';
 import { createRadial } from './radial.js';
 import { firstGroup, CHORD } from './score.js';
 import { isTextField } from './input.js';
-import { createRoll } from './studio-roll.js';
+import { createRoll, chain, selText, repeatSpan, movedIndex } from './studio-roll.js';
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
-  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder, ARRIVALS,
+  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder, ARRIVALS, clean, fmtBeat,
+  expand, blockSpan, repeatNotes, repeatBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock, renameMotif,
+  removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio, addTemplate,
+  removeTemplate, MOTIF_MAX,
 } from './studio-model.js';
 import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
@@ -49,6 +52,31 @@ const draft = () => hist?.draft ?? null;
 const EMPTY = newDraft(0); // What the roll reads when no draft is open.
 const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1)); // Unique draft keys.
 const lesson = () => (lessonMemo ??= draftToLesson(draft(), tuning));
+// The notes of a draft as the learner gets them: the free notes and the notes of the blocks (expand).
+const notesOf = (d) => (tuning ? expand(d, tuning).notes : d.notes);
+let fullD = null, fullV = null;
+const full = () => {
+  const d = draft();
+  if (d !== fullD) { fullD = d; fullV = d && expand(d, tuning); }
+  return fullV;
+};
+// Motif edit mode: the block whose motif the roll edits, or null. The roll then edits cur(): the motif notes seen at
+// the place of this block, with the motif note ids. Each command goes through inMotif (run), so that all the blocks
+// of the motif follow.
+let motifEdit = null, curD = null, curB = null, curV = null;
+function cur() {
+  const d = draft();
+  if (!d || motifEdit === null) return d;
+  if (d !== curD || motifEdit !== curB) {
+    curD = d;
+    curB = motifEdit;
+    curV = { ...d, notes: full().notes.filter((n) => n.from?.block === motifEdit)
+      .map((n) => ({ id: n.from.note, string: n.string, beat: n.beat, length: n.length })) };
+  }
+  return curV;
+}
+const blocksOf = (d) => d?.blocks ?? [];
+const motifsOf = (d) => d?.motifs ?? [];
 
 /* ---------- Theme and canvas colours ---------- */
 // C: the page tokens (roll, radial notes of the preview). O: the paper tokens of the overview strip (studio.css).
@@ -156,7 +184,10 @@ function openDraft(uid) {
   const d = store.drafts.find((x) => x.uid === uid) ?? null, prev = store.open;
   stopCapture();
   stop();
+  closeArp();
   if (editing) $('notepop').hidePopover();
+  if (naming) $('namepop').hidePopover();
+  motifEdit = null;
   lastTake = [];
   ghost = null;
   hist = d ? createHistory(d) : null;
@@ -224,6 +255,8 @@ function commit(cmd) {
   changed();
   return true;
 }
+// A command of the roll: in motif edit mode it changes the motif of the open block.
+const run = (cmd) => commit(motifEdit === null ? cmd : inMotif(cmd, motifEdit, tuning));
 function changed() {
   ghost = null;
   if (editing) $('notepop').hidePopover(); // Its comment index may change.
@@ -242,6 +275,7 @@ function refresh() {
   checks = d ? validate(d, tuning) : { errors: [], warnings: [] };
   warnIds = new Set(checks.warnings.flatMap((w) => w.ids));
   if (d && section >= d.sections.length) section = -1;
+  if (motifEdit !== null && !blocksOf(d).some((b) => b.id === motifEdit)) motifEdit = null; // Undo took its block away.
   renderList();
   renderHeader();
   renderNarrow();
@@ -251,7 +285,11 @@ function refresh() {
   renderComments();
   renderOverview();
   renderToolbar();
+  renderMotifs();
+  renderBanner();
+  shownBar = ''; // Names and counts of the floating bars may change.
   roll.invalidate();
+  roll.refreshHint();
 }
 
 function renderHeader() {
@@ -267,7 +305,7 @@ function renderHeader() {
   setDisabled($('exportbtn'), !d, "Ouvrez ou créez une leçon pour l'exporter.", 'Exporter la leçon');
   setDisabled($('previewbtn'), !d, "Ouvrez ou créez une leçon pour voir l'aperçu élève.", 'Aperçu élève');
   setDisabled($('panelbtn'), !d, 'Ouvrez ou créez une leçon pour la régler.', 'Réglages de la leçon');
-  setDisabled($('trybtn'), !d?.notes.length, d ? 'Ajoutez au moins une note pour essayer la leçon.' : "Ouvrez ou créez une leçon pour l'essayer.", "Essayer dans l'appli élève");
+  setDisabled($('trybtn'), !full()?.notes.length, d ? 'Ajoutez au moins une note pour essayer la leçon.' : "Ouvrez ou créez une leçon pour l'essayer.", "Essayer dans l'appli élève");
 }
 
 function renderList() {
@@ -280,30 +318,32 @@ function renderList() {
   const open = draft()?.uid;
   $('draftlist').replaceChildren(...list.map((d) => {
     const date = new Date(d.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    const title = d.title.trim() || 'Sans titre', meta = `${plural(d.notes.length, 'note')}, ${date}`;
+    const notes = notesOf(d), title = d.title.trim() || 'Sans titre', meta = `${plural(notes.length, 'note')}, ${date}`;
     const btn = h('button', { type: 'button', className: 'st-open', title: `${title}\n${meta}`, onclick: () => { if (d.uid !== open) openDraft(d.uid); } },
-      thumb(d), h('b', { textContent: title }), h('small', { textContent: meta }));
+      thumb(d, notes, Math.max(4, ...notes.map((n) => n.beat + n.length))), h('b', { textContent: title }), h('small', { textContent: meta }));
     if (d.uid === open) btn.setAttribute('aria-current', 'true');
     return h('li', { className: `st-item${d.uid === open ? ' now' : ''}` }, btn, h('span', { className: 'st-itembtns' },
       ibtn('copy', 'Dupliquer le brouillon', () => duplicateDraft(d.uid)),
       ibtn('trash', 'Supprimer le brouillon', () => askDelete(d.uid))));
   }));
 }
-// A small picture of the notes of a draft: one line per note, high strings at the top, in the colour of its hand.
-// Kept per draft object: a saved change gives a new object.
+// A small picture of notes (a draft, a motif, a template): one line per note, high strings at the top, in the colour
+// of its hand, `end` beats wide. Kept per object (key): a saved change gives a new object.
 const thumbs = new WeakMap();
-function thumb(d) {
-  if (!thumbs.has(d)) {
-    const end = Math.max(4, ...d.notes.map((n) => n.beat + n.length)), S = tuning?.strings ?? [], { rank } = pitchOrder({ strings: S });
+function thumb(key, notes, end) {
+  if (!thumbs.has(key)) {
+    const S = tuning?.strings ?? [], { rank } = pitchOrder({ strings: S });
     const x = (b) => (2 + (b / end) * 36).toFixed(1), top = Math.max(1, S.length - 1);
     const t = document.createElement('template');
-    t.innerHTML = `<svg class="st-thumb" viewBox="0 0 40 28" aria-hidden="true">${d.notes.filter((n) => S[n.string]).map((n) =>
+    t.innerHTML = `<svg class="st-thumb" viewBox="0 0 40 28" aria-hidden="true">${notes.filter((n) => S[n.string]).map((n) =>
       `<rect class="${S[n.string].hand}" x="${x(n.beat)}" y="${(2.5 + ((top - rank[n.string]) / top) * 22).toFixed(1)}" width="${Math.max(1, (n.length / end) * 36).toFixed(1)}" height="1.6" rx=".8"/>`).join('')}</svg>`;
     if (!tuning) return t.content.firstChild; // The strings are not loaded yet: an empty picture, not kept.
-    thumbs.set(d, t.content.firstChild);
+    thumbs.set(key, t.content.firstChild);
   }
-  return thumbs.get(d).cloneNode(true);
+  return thumbs.get(key).cloneNode(true);
 }
+// A motif or a template: its notes over its length.
+const motifThumb = (m) => thumb(m, m.notes, Math.max(m.length, ...m.notes.map((n) => n.beat + n.length)));
 $('draftsearch').addEventListener('input', renderList);
 
 function renderNarrow() {
@@ -311,7 +351,7 @@ function renderNarrow() {
   $('narrowdraft').hidden = !d;
   if (!d) return;
   $('nd-title').textContent = d.title.trim() || 'Sans titre';
-  $('nd-meta').textContent = `${plural(d.notes.length, 'note')}, ${plural(d.sections.length, 'passage')}, ${d.bpm} bpm`;
+  $('nd-meta').textContent = `${plural(notesOf(d).length, 'note')}, ${plural(d.sections.length, 'passage')}, ${d.bpm} bpm`;
   $('nd-instruction').textContent = d.instruction;
 }
 
@@ -324,7 +364,7 @@ function renderToolbar() {
 function renderPlay() {
   if (!hist) return;
   setIcon($('play'), playing ? 'pause' : 'play');
-  setDisabled($('play'), !draft().notes.length || mode !== 'off',
+  setDisabled($('play'), !full().notes.length || mode !== 'off',
     mode !== 'off' ? 'Arrêtez la saisie au valiha pour écouter.' : 'Ajoutez des notes pour écouter la leçon.', playing ? 'Pause' : 'Écouter');
 }
 function renderZoom() {
@@ -391,7 +431,7 @@ function selectTab(name) {
   }
 }
 for (const t of TABS) $(`tab-${t}`).onclick = () => selectTab(t);
-document.querySelector('.st-tabs').addEventListener('keydown', (e) => {
+document.querySelector('[role="tablist"].st-tabs').addEventListener('keydown', (e) => {
   const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
   if (!d) return;
   e.preventDefault();
@@ -430,12 +470,20 @@ function renderSections() {
     const on = section === k;
     const loopBtn = ibtn('loop', on ? 'Arrêter la boucle sur ce passage' : 'Lire ce passage en boucle', () => selectSection(on ? -1 : k));
     loopBtn.setAttribute('aria-pressed', String(on));
+    const L = s.endBeat - s.startBeat, prev = d.sections[k - 1], next = d.sections[k + 1], nm = (x, j) => x.name.trim() || `Passage ${j + 1}`;
+    const acts = h('div', { className: 'st-secacts' },
+      textBtn('copyplus', 'Reprendre', !(L > 0), "La fin du passage doit venir après son début.",
+        `Reprendre : ses notes deviennent un motif, et une copie liée se pose juste après. La suite du morceau se décale de ${fmtBeat(L)} temps.`, () => reprise(k)),
+      textBtn('up', 'Monter', !prev, 'Ce passage est déjà le premier.',
+        `Monter : le passage et ses notes passent avant « ${prev ? nm(prev, k - 1) : ''} ».`, () => moveSec(k, k - 1)),
+      textBtn('down', 'Descendre', !next, 'Ce passage est déjà le dernier.',
+        `Descendre : le passage et ses notes passent après « ${next ? nm(next, k + 1) : ''} ».`, () => moveSec(k, k + 1)));
     const li = h('li', { className: `st-sec${on ? ' now' : ''}` }, name,
       num('startBeat', s.startBeat, `Début du passage ${k + 1}, en temps`), num('endBeat', s.endBeat, `Fin du passage ${k + 1}, en temps`),
       loopBtn, ibtn('trash', 'Supprimer le passage', () => {
         section = section === k ? -1 : section > k ? section - 1 : section;
         commit(setSections(d.sections.filter((_, j) => j !== k)));
-      }));
+      }), acts);
     li.dataset.k = k;
     return li;
   }));
@@ -460,6 +508,26 @@ $('seclist').addEventListener('change', (e) => {
   }
   commit(setSections(next));
 });
+
+// A small button with an icon and a short text. off: inactive, and the tooltip says why.
+function textBtn(id, text, off, why, label, fn) {
+  const b = h('button', { type: 'button', className: 'btn st-sbtn', onclick: () => { if (!off) fn(); } }, icon(id), h('span', { textContent: text }));
+  b.setAttribute('aria-label', text); // The text can hide in a narrow column (studio.css): the name stays.
+  setDisabled(b, off, why, label);
+  return b;
+}
+// "Reprendre": a linked repeat of passage k right after it (a new passage after it). The loop follows its passage.
+function reprise(k) {
+  const was = section;
+  if (section > k) section++;
+  if (!commit(repriseSection(k))) section = was;
+}
+// The passage order (Monter, Descendre, drag of a chapter in the overview). The loop follows its passage.
+function moveSec(k, to) {
+  const was = section;
+  section = section < 0 ? -1 : movedIndex(section, k, to);
+  if (!commit(moveSection(k, to))) section = was;
+}
 
 $('addsection').onclick = () => {
   const d = draft(), start = Math.max(0, ...d.sections.map((s) => s.endBeat));
@@ -542,14 +610,19 @@ function renderComments() {
 function playRange() {
   const d = draft(), s = d.sections[section];
   if (s) return { start: s.startBeat, end: s.endBeat };
-  const r = loop && roll.selection.length ? notesRange(d, roll.selection) : null;
+  const r = loop ? selRange() : null;
   return r ?? { start: 0, end: songEnd(d) + d.bpm / 60 };
 }
-const loopRange = () => (section >= 0 || (loop && roll.selection.length) ? playRange() : null);
+const loopRange = () => (section >= 0 || (loop && selRange()) ? playRange() : null);
+// From the first start to the last end of the selected notes and blocks, or null.
+function selRange() {
+  const d = draft(), r = notesRange(cur(), roll.selection), set = new Set(roll.blocks);
+  const all = [...(r ? [r] : []), ...blocksOf(d).filter((b) => set.has(b.id)).map((b) => blockSpan(d, b))];
+  return all.length ? { start: Math.min(...all.map((x) => x.start)), end: Math.max(...all.map((x) => x.end)) } : null;
+}
 
 function togglePlay() {
-  const d = draft();
-  if (!d?.notes.length || mode !== 'off') return;
+  if (!full()?.notes.length || mode !== 'off') return;
   if (playing) return stop();
   const r = playRange();
   if (playhead < r.start || playhead >= r.end) playhead = r.start;
@@ -569,7 +642,7 @@ function stop() {
 function advance(dt) {
   const d = draft(), r = playRange();
   let next = playhead + (dt * d.bpm) / 60;
-  for (const n of d.notes) {
+  for (const n of full().notes) {
     if (n.beat < playhead || n.beat >= next || n.beat < r.start || n.beat >= r.end) continue;
     audio.pluck(tuning.strings[n.string].midi);
     roll.light(n.string);
@@ -593,6 +666,7 @@ function frame(ts) {
     if (take) runTake(ts);
     if (ghost && ts > ghost.until) { ghost = null; roll.invalidate(); }
     renderTools();
+    renderBar();
     roll.draw(ts);
     const l = lesson(), t = (playhead * 60) / draft().bpm;
     overview.draw(t, l, l.sections[section] ?? null, () => null);
@@ -678,17 +752,46 @@ const place = (a, b) => ({ left: pct(clamp01(a)), width: pct(Math.max(0, clamp01
 function renderOverview() {
   const d = draft(), l = lesson(), at = (beat) => (beat * l.beat) / l.duration;
   $('chapters').replaceChildren(...d.sections.map((s, k) => {
-    const on = section === k, b = h('button', { type: 'button', textContent: s.name, onclick: () => selectSection(on ? -1 : k) });
-    b.title = on ? `Arrêter la boucle sur ce passage : ${s.name}` : `Lire ce passage en boucle : ${s.name}`;
+    const on = section === k, b = h('button', { type: 'button', textContent: s.name, onclick: () => { if (!chapMoved) selectSection(on ? -1 : k); } });
+    b.title = `${on ? `Arrêter la boucle sur ce passage : ${s.name}` : `Lire ce passage en boucle : ${s.name}`}. Glissez pour le déplacer.`;
     b.setAttribute('aria-pressed', String(on));
+    b.onpointerdown = (e) => chapDrag(e, k);
     Object.assign(b.style, place(at(s.startBeat), at(s.endBeat)));
     return b;
-  }));
+  }), $('chapdrop'));
   $('ovmarks').replaceChildren($('ovview'), ...d.comments.map((c) => {
     const i = h('i', { className: 'st-ovc' });
     Object.assign(i.style, place(at(c.startBeat), at(c.endBeat)));
     return i;
   }));
+}
+// A chapter dragged along the strip goes to the nearest passage edge (moveSection, one command). A line shows where.
+let chapMoved = false;
+function chapDrag(e, k) {
+  if (e.button !== 0 || !hist) return;
+  const btn = e.currentTarget, x0 = e.clientX, d = draft(), l = lesson(), at = (beat) => (beat * l.beat) / l.duration;
+  const edges = [...d.sections.map((s) => at(s.startBeat)), at(d.sections.at(-1).endBeat)], mark = $('chapdrop');
+  let to = k, moving = false;
+  btn.setPointerCapture(e.pointerId);
+  btn.onpointermove = (m) => {
+    if (!moving && Math.abs(m.clientX - x0) < 4) return;
+    moving = true;
+    btn.classList.add('drag');
+    const r = $('chapters').getBoundingClientRect(), f = (m.clientX - r.left) / r.width;
+    const j = edges.reduce((best, x, i) => (Math.abs(x - f) < Math.abs(edges[best] - f) ? i : best), 0);
+    to = j > k ? j - 1 : j;
+    mark.hidden = to === k;
+    mark.style.left = pct(clamp01(edges[j]));
+  };
+  btn.onpointerup = btn.onpointercancel = (u) => {
+    btn.onpointermove = btn.onpointerup = btn.onpointercancel = null;
+    btn.classList.remove('drag');
+    mark.hidden = true;
+    if (!moving) return;
+    chapMoved = true; // The click that follows the drag does not loop the passage.
+    setTimeout(() => { chapMoved = false; });
+    if (u.type !== 'pointercancel' && to !== k) moveSec(k, to);
+  };
 }
 // ponytail: roll.span ({ start, end } in beats) and roll.scrollTo(beat) come from studio-roll.js; with no such API
 // the frame stays hidden and a drag does not move the roll.
@@ -730,8 +833,8 @@ let pointer = null;
 $('roll').addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; });
 $('roll').addEventListener('pointerleave', () => { pointer = null; });
 function renderPos() {
-  const d = draft(), at = pointer && roll.at?.(pointer.x, pointer.y), n = roll.selection.length;
-  let text = n === 1 ? '1 note sélectionnée' : n ? `${n} notes sélectionnées` : '';
+  const d = draft(), at = pointer && roll.at?.(pointer.x, pointer.y);
+  let text = selText(roll.selection.length, roll.blocks.length);
   if (at) {
     const s = tuning.strings[at.string], g = view.snap ? view.grid : 1 / 16, b = barBeat(Math.floor(at.beat / g + 1e-9) * g, d.beatsPerBar);
     text = `Corde ${at.string + 1} (${s.name} ${s.octave}), ${b}`;
@@ -824,11 +927,18 @@ $('checks').onclick = () => {
   const w = checks.warnings.find((x) => x.beat > playhead + 1e-6) ?? checks.warnings[0];
   if (!w) return;
   playhead = w.beat;
-  roll.select(w.ids);
+  selectFound(w);
   roll.reveal(w.beat);
   $('roll').focus();
   $('hint').textContent = w.text;
 };
+// Selects the notes of a warning ({ ids, block }): a free note as a note, a block note as its block.
+function selectFound(item) {
+  if (motifEdit !== null) endMotif();
+  const set = new Set(item.ids), ex = full().notes.filter((n) => set.has(n.id));
+  const bids = new Set([...ex.filter((n) => n.from).map((n) => n.from.block), ...(item.block ? [item.block] : [])]);
+  roll.select(ex.filter((n) => !n.from).map((n) => n.id), [...bids]);
+}
 
 /* ---------- Entry by the valiha (microphone) ---------- */
 // The teacher plays the real valiha and hear.js finds the strings. "Pas à pas": each onset group becomes notes at
@@ -860,8 +970,14 @@ function renderCapture() {
   b.setAttribute('aria-label', label);
   dot.hidden = !mic;
   if (!mic) { micLevel = 0; dot.style.opacity = ''; }
-  $('hint').textContent = !on ? rollHint : CAPTURE_HINTS[!mic ? 'wait' : mode === 'step' ? 'step' : take?.counting ? 'count' : 'take'];
+  renderHint();
   if (hist) { renderPlay(); roll.invalidate(); }
+}
+// The hint of the status line: the entry by the valiha, else the arpeggio panel, else the roll.
+const ARP_HINT = "Aperçu de l'arpège à la tête de lecture. Cliquez sur la règle pour le placer ailleurs, puis « Ajouter ».";
+function renderHint() {
+  $('hint').textContent = mode !== 'off' ? CAPTURE_HINTS[!mic ? 'wait' : mode === 'step' ? 'step' : take?.counting ? 'count' : 'take']
+    : arpOpen ? ARP_HINT : rollHint;
 }
 
 function showCaptureMenu(btn) {
@@ -885,6 +1001,8 @@ function startCapture(next) {
   if (!hist || !wide.matches) return;
   if (MIC_OFF) return toast(MIC_OFF);
   stop();
+  closeArp();
+  if (motifEdit !== null) endMotif(); // The entry writes free notes.
   if (take) finishTake();
   mode = next;
   pending = [];
@@ -1038,30 +1156,42 @@ addEventListener('keydown', (e) => {
 
 // "Nettoyer": the selection, else the notes of the last take that still exist.
 function cleanIds() {
-  if (roll.selection.length) return roll.selection;
+  if (roll.selection.length || motifEdit !== null) return roll.selection;
   const ids = new Set(draft()?.notes.map((n) => n.id));
   return lastTake.filter((id) => ids.has(id));
 }
 function cleanUp() {
-  const ids = cleanIds(), set = new Set(ids), before = draft()?.notes.filter((n) => set.has(n.id));
-  if (ids.length && commit(cleanNotes(ids, view.snap ? view.grid : 0, tuning))) ghost = { notes: before, until: performance.now() + 4000 };
+  const ids = cleanIds(), set = new Set(ids), before = cur()?.notes.filter((n) => set.has(n.id));
+  if (ids.length && run(cleanNotes(ids, view.snap ? view.grid : 0, tuning))) ghost = { notes: before, until: performance.now() + 4000 };
 }
 // "Commenter": the range of the selection, else the passage that loops.
 const COMMENT_WHY = 'Sélectionnez des notes ou choisissez un passage.';
 function commentTarget() {
-  const d = draft(), s = d.sections[section];
-  return notesRange(d, roll.selection) ?? (s ? { start: s.startBeat, end: s.endBeat } : null);
+  const s = draft().sections[section];
+  return selRange() ?? (s ? { start: s.startBeat, end: s.endBeat } : null);
 }
-// "Nettoyer" and "Commenter" follow the selection of the roll: checked at each frame.
+// The buttons that follow the selection of the roll ("Nettoyer", "Commenter", the motif group): checked at each frame.
+const PICK_WHY = 'Sélectionnez des notes ou des blocs.';
+const REPEAT_WHY = 'Sélectionnez des notes ou des blocs, ou choisissez un passage.';
 let shownTools = '';
 function renderTools() {
-  const cleanOff = !cleanIds().length, sel = roll.selection.length > 0, comOff = !commentTarget();
-  const clean = cleanOff ? CLEAN_WHY : sel ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
+  const cleanOff = !cleanIds().length, sel = roll.selection.length + roll.blocks.length > 0, comOff = !commentTarget();
+  const cleanTxt = cleanOff ? CLEAN_WHY : roll.selection.length ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
   const com = comOff ? COMMENT_WHY : sel ? 'Commenter la sélection' : 'Commenter le passage';
-  if (`${clean}|${com}` === shownTools) return;
-  shownTools = `${clean}|${com}`;
-  setDisabled($('cleanbtn'), cleanOff, CLEAN_WHY, clean);
+  const rep = repeatTarget(), why = motifWhy();
+  const key = [cleanTxt, com, rep ? (rep.passage ? 'p' : 's') : '', sel, why, arpOpen && `${roll.selection.join()}|${motifEdit}`].join('|');
+  if (key === shownTools) return;
+  shownTools = key;
+  setDisabled($('cleanbtn'), cleanOff, CLEAN_WHY, cleanTxt);
   setDisabled($('commentbtn'), comOff, COMMENT_WHY, com);
+  // The name of a labelled button starts with its visible text, also when it is inactive.
+  const lead = (text, w) => `${text} : ${w[0].toLowerCase()}${w.slice(1)}`;
+  setDisabled($('repeatbtn'), !rep, lead('Répéter', REPEAT_WHY), rep?.passage ? 'Répéter le passage choisi : copies liées après lui' : 'Répéter la sélection : copies après elle');
+  setDisabled($('shiftup'), !sel, PICK_WHY, "Décaler vers l'aigu : une corde plus haut, dans la gamme (Alt+↑)");
+  setDisabled($('shiftdown'), !sel, PICK_WHY, 'Décaler vers le grave : une corde plus bas, dans la gamme (Alt+↓)');
+  setDisabled($('motifbtn'), Boolean(why), why && lead('Créer un motif', why), 'Créer un motif avec les notes choisies : écrit une fois, posé partout');
+  setDisabled($('mcreate'), Boolean(why), why, 'Créer un motif avec les notes choisies : écrit une fois, posé partout');
+  if (arpOpen) renderArpChords();
 }
 $('capturebtn').onclick = (e) => showCaptureMenu(e.currentTarget);
 $('cleanbtn').onclick = (e) => { if (!disabled(e.currentTarget)) cleanUp(); };
@@ -1070,6 +1200,375 @@ $('commentbtn').onclick = (e) => {
   const r = commentTarget();
   commentRange(r.start, r.end);
 };
+
+/* ---------- Motifs and blocks ---------- */
+// A motif is written once and placed many times (blocks). See docs/studio.md, "Motifs and blocks".
+const here = () => snap(playhead, view.snap ? view.grid : 0); // Where "Poser" and "Ajouter" put a block.
+
+// "Créer un motif": why it is inactive, or ''.
+function motifWhy() {
+  if (motifEdit !== null) return 'Terminez la modification du motif pour en créer un autre.';
+  if (!roll.selection.length) return 'Sélectionnez les notes du motif.';
+  return roll.selection.length > MOTIF_MAX ? `Un motif garde ${MOTIF_MAX} notes au plus.` : '';
+}
+// The selected free notes become a motif and one block. Start: the first start, down to the grid step.
+function createMotif(anchor) {
+  if (motifWhy()) return;
+  const d = draft(), ids = roll.selection, r = notesRange(d, ids), g = view.grid, start = clean(Math.floor(clean(r.start / g)) * g);
+  let n = motifsOf(d).length + 1;
+  while (motifsOf(d).some((m) => m.name === `Motif ${n}`)) n++;
+  askName(anchor, 'Nom du motif', `Motif ${n}`, (name) => roll.run(makeMotif(ids, name, start, repeatSpan(start, r.end, g))));
+}
+
+// Name popover (#namepop, the component of the comment editor): Enter saves, Escape cancels.
+let naming = null; // (name) => void while the popover is open.
+function askName(anchor, title, value, done) {
+  $('namepoptitle').textContent = title;
+  $('nametext').value = value;
+  naming = done;
+  renderName();
+  const r = anchor.getBoundingClientRect();
+  openMenu($('namepop'), r.left, r.bottom + 4);
+  $('nametext').focus();
+  $('nametext').select();
+}
+function renderName() { setDisabled($('namesave'), !$('nametext').value.trim(), 'Écrivez un nom.', 'Enregistrer'); }
+function saveName() {
+  const v = $('nametext').value.trim(), done = naming;
+  if (!v || !done) return;
+  $('namepop').hidePopover();
+  done(v);
+}
+$('nametext').addEventListener('input', renderName);
+$('nametext').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
+$('namesave').onclick = saveName;
+$('namecancel').onclick = () => $('namepop').hidePopover();
+$('namepop').addEventListener('toggle', (e) => { if (e.newState !== 'open') naming = null; });
+const askRename = (m, anchor) => askName(anchor, 'Renommer le motif', m.name, (v) => commit(renameMotif(m.id, v)));
+
+// "Répéter": the selection, else the free notes and the blocks that start in the passage that loops.
+function repeatTarget() {
+  const d = cur();
+  if (!d) return null;
+  if (roll.selection.length || roll.blocks.length) return { ids: roll.selection, bids: roll.blocks };
+  const s = motifEdit === null ? d.sections[section] : null;
+  if (!s || !(s.endBeat > s.startBeat)) return null;
+  const inside = (b) => b > s.startBeat - 1e-6 && b < s.endBeat - 1e-6;
+  const t = { ids: d.notes.filter((n) => inside(n.beat)).map((n) => n.id), bids: blocksOf(d).filter((b) => inside(b.beat)).map((b) => b.id), passage: s };
+  return t.ids.length || t.bids.length ? t : null;
+}
+// count: occurrences in all (2 = one copy), or 'fill': as many as fit up to the end of the passage of the selection.
+// Returns the command, or { why } when it cannot run.
+function repeatCmd(count) {
+  const t = repeatTarget(), d = cur();
+  if (!t) return { why: REPEAT_WHY };
+  if (t.passage) {
+    if (count === 'fill') return { why: 'Sélectionnez des notes ou des blocs dans un passage.' };
+    // Copies L beats apart (L: the passage length): the free notes, and a linked block for each block.
+    const L = t.passage.endBeat - t.passage.startBeat, c = chain(t.ids.length && repeatNotes(t.ids, count, L),
+      ...blocksOf(d).filter((b) => t.bids.includes(b.id)).flatMap((b) => Array.from({ length: count - 1 }, (_, k) => placeMotif(b.motif, b.beat + L * (k + 1), b.shift))));
+    return { label: `répéter le passage « ${t.passage.name.trim() || `Passage ${section + 1}`} »`, apply: c.apply };
+  }
+  const r = notesRange(d, t.ids), span = r && repeatSpan(r.start, r.end, view.grid), blocks = blocksOf(d).filter((b) => t.bids.includes(b.id));
+  if (count !== 'fill') return chain(r && repeatNotes(t.ids, count, span), blocks.length && repeatBlocks(t.bids, count));
+  const first = Math.min(r?.start ?? Infinity, ...blocks.map((b) => b.beat));
+  const s = d.sections.find((x) => first > x.startBeat - 1e-6 && first < x.endBeat - 1e-6) ?? d.sections[section];
+  if (!s) return { why: 'Sélectionnez des notes ou des blocs dans un passage.' };
+  const fits = (from, len) => Math.floor(clean((s.endBeat - from) / len) + 1e-9);
+  const c = chain(r && fits(r.start, span) > 1 && repeatNotes(t.ids, fits(r.start, span), span),
+    ...blocks.map((b) => { const len = motifsOf(d).find((m) => m.id === b.motif)?.length; return len && fits(b.beat, len) > 1 && repeatBlocks([b.id], fits(b.beat, len)); }));
+  return c.apply(d) === d ? { why: "Le passage n'a pas la place pour une copie de plus." } : c;
+}
+function showRepeatMenu(btn) {
+  if (disabled(btn)) return;
+  const m = $('repeatmenu'), item = (label, count) => {
+    const c = repeatCmd(count);
+    return menuItem(m, label, '', Boolean(c.why), c.why, () => roll.run(c, true));
+  };
+  m.replaceChildren(item('×2', 2), item('×4', 4), item('×8', 8), h('hr'), item("Jusqu'à la fin du passage", 'fill'));
+  openMenuAt(m, btn);
+}
+
+// Left column: the motifs of the open draft and the templates of the device.
+let dragMotif = null, drop = null; // drop: { motif, beat } while a motif row is dragged over the roll.
+function renderMotifs() {
+  const d = draft(), bad = new Map(checks.errors.filter((e) => e.field.startsWith('motif-')).map((e) => [e.field, e.text]));
+  $('nomotifs').hidden = motifsOf(d).length > 0;
+  $('motiflist').replaceChildren(...motifsOf(d).map((m) => {
+    const n = blocksOf(d).filter((b) => b.motif === m.id).length, why = bad.get(`motif-${m.id}`), name = m.name.trim() || 'Sans nom';
+    const count = h('small', { textContent: n ? plural(n, 'bloc') : 'Aucun bloc' });
+    if (why) count.prepend(icon('alert'));
+    // Name, count and the icon buttons; under them the picture and the two main actions as text.
+    const li = h('li', { className: 'st-motif', draggable: true },
+      h('div', { className: 'st-mhead', title: why ?? `${name}\nGlissez-le sur la grille pour poser un bloc.` }, h('b', { textContent: name }), count,
+        h('span', { className: 'st-mbtns' },
+          ibtn('bookmark', 'Enregistrer comme modèle pour toutes vos leçons', () => saveTemplate(m)),
+          ibtn('rename', 'Renommer', (e) => askRename(m, e.currentTarget)),
+          ibtn('trash', 'Supprimer le motif et ses blocs', () => deleteMotif(m)))),
+      h('div', { className: 'st-mrow' }, motifThumb(m),
+        smallBtn('Poser', 'Poser un bloc à la tête de lecture', () => placeAt(placeMotif(m.id, here()))),
+        smallBtn('Modifier', 'Modifier le motif : tous ses blocs suivent', () => editFromList(m))));
+    li.classList.toggle('now', blocksOf(d).some((b) => b.id === motifEdit && b.motif === m.id));
+    li.dataset.motif = m.id;
+    li.ondragstart = (e) => { dragMotif = m.id; e.dataTransfer.setData('text/plain', m.name); e.dataTransfer.effectAllowed = 'copy'; };
+    li.ondragend = () => { dragMotif = drop = null; roll.invalidate(); };
+    return li;
+  }));
+  const tpls = store.templates ?? [];
+  $('notpls').hidden = tpls.length > 0;
+  $('tpllist').replaceChildren(...tpls.map((t) => h('li', { className: 'st-motif st-tpl' },
+    h('div', { className: 'st-mhead', title: t.name }, h('b', { textContent: t.name }), h('small', { textContent: plural(t.notes.length, 'note') }),
+      h('span', { className: 'st-mbtns' }, ibtn('trash', 'Supprimer le modèle', () => deleteTemplate(t)))),
+    h('div', { className: 'st-mrow' }, motifThumb(t),
+      smallBtn('Poser', 'Poser le modèle à la tête de lecture : il devient un motif de cette leçon', () => placeAt(motifFromTemplate(t, here())))))));
+}
+// A small text button with a tooltip.
+const smallBtn = (text, title, onclick) => h('button', { type: 'button', className: 'btn st-sbtn', textContent: text, title, onclick });
+// A block command from the column or a drop: back to the lesson first, then the new block is selected.
+function placeAt(cmd) {
+  if (motifEdit !== null) endMotif();
+  if (roll.run(cmd)) $('roll').focus();
+}
+// "Modifier": the motif edit mode on its first block; with no block, one at the playhead first.
+function editFromList(m) {
+  const first = () => blocksOf(draft()).filter((b) => b.motif === m.id).sort((a, b) => a.beat - b.beat)[0];
+  if (!first()) placeAt(placeMotif(m.id, here()));
+  if (first()) editMotif(first().id);
+}
+function deleteMotif(m) {
+  const gone = blocksOf(draft()).filter((b) => b.motif === m.id);
+  if (!commit(removeMotif(m.id))) return;
+  toast(gone.length ? `Motif supprimé avec ${gone.length === 1 ? 'son bloc' : `ses ${gone.length} blocs`}.` : 'Motif supprimé.', () => commit({
+    label: `rétablir le motif « ${m.name} »`,
+    apply: (d) => {
+      if (motifsOf(d).some((x) => x.id === m.id)) return d;
+      let id = blocksOf(d).reduce((a, b) => Math.max(a, b.id), 0);
+      return { ...d, motifs: [...motifsOf(d), m], blocks: [...blocksOf(d), ...gone.map((b) => ({ ...b, id: ++id }))] };
+    },
+  }));
+}
+function saveTemplate(m) {
+  store = addTemplate(store, m);
+  saveNow();
+  renderMotifs();
+  toast('Modèle enregistré.');
+}
+function deleteTemplate(t) {
+  const i = store.templates.indexOf(t);
+  store = removeTemplate(store, t.id);
+  saveNow();
+  renderMotifs();
+  toast('Modèle supprimé.', () => {
+    store.templates.splice(Math.min(i, store.templates.length), 0, t);
+    saveNow();
+    renderMotifs();
+  });
+}
+
+// Motif edit mode: the roll edits the motif of one block, everything else is dimmed. "Terminer" or Escape ends it.
+function editMotif(id) {
+  if (!blocksOf(draft()).some((b) => b.id === id) || !wide.matches) return;
+  stopCapture();
+  motifEdit = id;
+  roll.select([]);
+  refresh();
+  roll.reveal(blocksOf(draft()).find((b) => b.id === id).beat);
+  $('roll').focus();
+}
+function endMotif() {
+  const id = motifEdit;
+  if (id === null) return;
+  motifEdit = null;
+  refresh();
+  roll.select([], blocksOf(draft()).some((b) => b.id === id) ? [id] : []);
+}
+function renderBanner() {
+  const d = draft(), b = motifEdit !== null && blocksOf(d).find((x) => x.id === motifEdit), m = b && motifsOf(d).find((x) => x.id === b.motif);
+  $('motifbanner').hidden = !m;
+  if (!m) return;
+  const n = blocksOf(d).filter((x) => x.motif === m.id).length;
+  $('motifbannertxt').textContent = `Motif « ${m.name} » : vos changements s'appliquent à ${n === 1 ? 'son bloc' : `ses ${n} blocs`}.`;
+}
+$('motifdone').onclick = () => { endMotif(); $('roll').focus(); };
+
+// Floating bars (DOM, in the roll box), placed at each frame when their frame moves: over the selected blocks, else
+// over 2 selected notes or more.
+let shownBar = '';
+function renderBar() {
+  const b = roll.blockBox(), r = b ?? roll.noteBox(), chords = !b && r && hasChords(), why = motifWhy();
+  const key = r ? `${b ? 'b' : 'n'}|${Math.round(r.x0)}|${Math.round(r.y0)}|${Math.round(r.y1)}|${roll.blocks.join()}|${chords}|${why}` : '';
+  if (key === shownBar) return;
+  shownBar = key;
+  $('blockbar').hidden = !b;
+  $('notebar').hidden = !r || Boolean(b);
+  if (b) {
+    const d = draft(), n = roll.blocks.length, sel = blocksOf(d).filter((x) => roll.blocks.includes(x.id)), ms = [...new Set(sel.map((x) => x.motif))];
+    const m = ms.length === 1 && motifsOf(d).find((x) => x.id === ms[0]), all = m ? blocksOf(d).filter((x) => x.motif === m.id).length : 0;
+    $('bb-name').textContent = m ? m.name : plural(n, 'bloc');
+    $('bb-count').textContent = m ? (all === 1 ? '1 bloc' : `${all} blocs liés`) : plural(ms.length, 'motif');
+    setDisabled($('bb-edit'), n !== 1, 'Choisissez un seul bloc pour modifier son motif.', 'Modifier le motif : tous ses blocs suivent (double-clic)');
+    setDisabled($('bb-detach'), false, '', n === 1 ? 'Détacher : le bloc devient des notes libres' : `Détacher : les ${n} blocs deviennent des notes libres`);
+    placeBar($('blockbar'), b);
+  } else if (r) {
+    setDisabled($('nb-motif'), Boolean(why), why, 'Créer un motif avec ces notes : écrit une fois, posé partout');
+    $('nb-arp').hidden = !chords;
+    placeBar($('notebar'), r);
+  }
+}
+// Above the frame r, else under it, else at the top of the rows; inside the roll box.
+function placeBar(bar, r) {
+  const w = bar.offsetWidth, ht = bar.offsetHeight, W = bar.parentElement.clientWidth;
+  let top = r.y0 - ht - 6;
+  if (top < 0) top = r.y1 + 6;
+  if (top + ht > r.height) top = r.top + 4;
+  bar.style.left = `${Math.max(4, Math.min(r.x0, W - w - 4))}px`;
+  bar.style.top = `${top}px`;
+}
+// True when the selected notes have a chord (2 notes or more that start together). Kept per selection and draft.
+let chordMemo = { d: null, key: '', v: false };
+function hasChords() {
+  const d = cur(), key = roll.selection.join();
+  if (chordMemo.d !== d || chordMemo.key !== key) chordMemo = { d, key, v: chordsToArpeggio(roll.selection, 'up', 0.5, tuning).apply(d) !== d };
+  return chordMemo.v;
+}
+$('nb-motif').onclick = (e) => { if (!disabled(e.currentTarget)) createMotif(e.currentTarget); };
+$('nb-repeat').onclick = (e) => showRepeatMenu(e.currentTarget);
+$('nb-up').onclick = () => roll.actions.shift(1);
+$('nb-down').onclick = () => roll.actions.shift(-1);
+$('nb-arp').onclick = () => { if (!arpOpen) openArp(); $('arpchords').focus(); };
+$('mcreate').onclick = (e) => { if (!disabled(e.currentTarget)) createMotif(e.currentTarget); };
+$('marp').onclick = () => { if (arpOpen) closeArp(); else openArp(); };
+$('bb-edit').onclick = (e) => { if (!disabled(e.currentTarget)) editMotif(roll.blocks[0]); };
+$('bb-repeat').onclick = (e) => showRepeatMenu(e.currentTarget);
+$('bb-up').onclick = () => roll.actions.shift(1);
+$('bb-down').onclick = () => roll.actions.shift(-1);
+$('bb-detach').onclick = () => {
+  const ids = roll.blocks, c = chain(...ids.map((id) => detachBlock(id, tuning)));
+  if (roll.run({ label: ids.length === 1 ? 'détacher le bloc' : `détacher ${ids.length} blocs`, apply: c.apply })) $('roll').focus();
+};
+$('bb-del').onclick = () => { roll.actions.remove(); $('roll').focus(); };
+
+// A motif row dropped on the roll: a block at the beat under the pointer (snapped). The roll shows it before the drop.
+$('roll').addEventListener('dragover', (e) => {
+  if (!dragMotif || !hist) return;
+  const p = roll.at(e.clientX, e.clientY);
+  const next = p && { motif: dragMotif, beat: Math.max(0, snap(p.beat, view.snap ? view.grid : 0)) };
+  if (next) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
+  if (next?.beat !== drop?.beat) { drop = next; roll.invalidate(); }
+});
+$('roll').addEventListener('dragleave', () => { drop = null; roll.invalidate(); });
+$('roll').addEventListener('drop', (e) => {
+  if (!drop) return;
+  e.preventDefault();
+  const { motif, beat } = drop;
+  dragMotif = drop = null;
+  placeAt(placeMotif(motif, beat));
+});
+// Notes drawn as a preview in the roll: the arpeggio of the panel at the playhead, or the motif dragged over the roll.
+function phantom() {
+  if (arpOpen) return arpNotes().map((n) => ({ ...n, beat: n.beat + here() }));
+  const m = drop && motifsOf(draft()).find((x) => x.id === drop.motif);
+  return m ? m.notes.map((n) => ({ ...n, beat: n.beat + drop.beat })) : null;
+}
+
+/* ---------- Arpeggio panel ---------- */
+// A popover over the left column (manual: a click on the roll does not close it), so that the roll shows the result
+// at the playhead. The last choices stay in view.arp; the root string in this page only.
+let arpOpen = false, arpRoot = -1, listenTimers = [];
+const arpOpts = () => ({ root: arpRoot, size: view.arp.size, figure: view.arp.figure, step: view.arp.step, beats: view.arp.bars * draft().beatsPerBar });
+const arpNotes = () => arpeggioNotes(arpOpts(), tuning);
+function openArp() {
+  if (!hist || !wide.matches) return;
+  const { rank } = pitchOrder(tuning), low = cur().notes.filter((n) => roll.selection.includes(n.id)).sort((a, b) => rank[a.string] - rank[b.string])[0];
+  if (low) arpRoot = low.string;
+  arpOpen = true;
+  const s = roll.span; // The playhead in view, clear of the panel.
+  if (playhead < s.start + (s.end - s.start) * 0.12 || playhead > s.end - 1) roll.scrollTo(playhead - (s.end - s.start) * 0.15);
+  const pop = $('arppop'), r = $('roll').getBoundingClientRect();
+  pop.showPopover();
+  pop.style.left = '8px';
+  pop.style.top = `${Math.max(8, Math.min(r.top + 4, innerHeight - pop.offsetHeight - 8))}px`;
+  for (const id of ['arpbtn', 'marp']) $(id).setAttribute('aria-expanded', 'true');
+  renderArp();
+  renderHint();
+  $('arproot').focus();
+}
+function closeArp() {
+  if (!arpOpen) return;
+  arpOpen = false;
+  stopListen();
+  $('arppop').hidePopover();
+  for (const id of ['arpbtn', 'marp']) $(id).setAttribute('aria-expanded', 'false');
+  renderHint();
+  roll.invalidate();
+}
+function renderArp() {
+  for (const g of $('arppop').querySelectorAll('[data-key]')) {
+    for (const b of g.children) {
+      const on = String(view.arp[g.dataset.key]) === b.dataset.v;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+  }
+  $('arproot').value = String(arpRoot);
+  setDisabled($('arpadd'), false, '', motifEdit === null ? "Ajouter l'arpège à la tête de lecture, comme un motif" : "Ajouter l'arpège au motif, à la tête de lecture");
+  renderArpChords();
+  roll.invalidate();
+}
+// "Arpéger les accords choisis": active when the chosen free notes have a chord (2 notes or more that start together).
+function renderArpChords() {
+  const why = !roll.selection.length ? 'Sélectionnez des accords plaqués : des notes qui commencent ensemble.'
+    : !hasChords() ? "La sélection n'a pas d'accord plaqué : il faut au moins deux notes qui commencent ensemble." : '';
+  setDisabled($('arpchords'), Boolean(why), why, 'Arpéger les accords choisis : chaque accord devient la figure, au rythme choisi');
+}
+for (const g of $('arppop').querySelectorAll('[data-key]')) {
+  const pick = (b) => {
+    const v = g.dataset.key === 'figure' ? b.dataset.v : Number(b.dataset.v);
+    setView({ arp: { ...view.arp, [g.dataset.key]: v } });
+    renderArp();
+  };
+  for (const b of g.children) b.onclick = () => pick(b);
+  g.onkeydown = (e) => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const list = [...g.children], i = list.findIndex((b) => b.getAttribute('aria-checked') === 'true'), next = list[(i + d + list.length) % list.length];
+    pick(next);
+    next.focus();
+  };
+}
+$('arproot').onchange = (e) => { arpRoot = Number(e.target.value); renderArp(); };
+$('arpbtn').onclick = (e) => { if (arpOpen) closeArp(); else if (!disabled(e.currentTarget)) openArp(); };
+$('arpclose').onclick = () => { closeArp(); $('arpbtn').focus(); };
+$('arppop').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeArp(); $('arpbtn').focus(); } });
+function stopListen() { listenTimers.forEach(clearTimeout); listenTimers = []; }
+// "Écouter": the arpeggio once, at the bpm of the draft.
+$('arplisten').onclick = () => {
+  stopListen();
+  audio.unlock(tuning.strings.map((s) => s.midi));
+  const spb = 60 / draft().bpm;
+  listenTimers = arpNotes().map((n) => setTimeout(() => { audio.pluck(tuning.strings[n.string].midi); roll.light(n.string); lightRing(n.string); }, n.beat * spb * 1000));
+};
+// "Ajouter": a new motif and its block at the playhead, selected. In motif edit mode: the notes go into the motif.
+$('arpadd').onclick = () => {
+  const beat = here();
+  const done = motifEdit === null ? roll.run(addArpeggio(arpOpts(), beat, tuning))
+    : roll.run(addNotes(arpNotes().map((n) => ({ string: n.string, beat: n.beat + beat, length: n.length })), 'ajouter un arpège'));
+  if (!done) return;
+  closeArp();
+  $('roll').focus();
+};
+$('arpchords').onclick = (e) => {
+  if (disabled(e.currentTarget) || !roll.run(chordsToArpeggio(roll.selection, view.arp.figure, view.arp.step, tuning))) return;
+  closeArp();
+  $('roll').focus();
+};
+
+/* ---------- Motif toolbar group ---------- */
+$('repeatbtn').onclick = (e) => showRepeatMenu(e.currentTarget);
+$('shiftup').onclick = (e) => { if (!disabled(e.currentTarget)) roll.actions.shift(1); };
+$('shiftdown').onclick = (e) => { if (!disabled(e.currentTarget)) roll.actions.shift(-1); };
+$('motifbtn').onclick = (e) => { if (!disabled(e.currentTarget)) createMotif(e.currentTarget); };
 
 /* ---------- Menus ---------- */
 function openMenu(menu, x, y) {
@@ -1111,21 +1610,25 @@ const strumItems = (m) => {
 };
 // at.section: the section under a right click in the section band, else -1 (then the section that loops, if any).
 function showRollMenu(x, y, at = { section: -1 }) {
-  const m = $('ctxmenu'), none = !roll.selection.length, A = roll.actions, pick = 'Sélectionnez des notes.';
-  const d = draft(), s = d.sections[at.section >= 0 ? at.section : section], r = notesRange(d, roll.selection);
+  const m = $('ctxmenu'), notes = !roll.selection.length, none = notes && !roll.blocks.length, A = roll.actions, pick = 'Sélectionnez des notes.';
+  const d = draft(), k = at.section >= 0 ? at.section : section, s = d.sections[k], r = selRange(), why = motifWhy();
   m.replaceChildren(
-    menuItem(m, 'Couper', 'Ctrl+X', none, pick, A.cut),
-    menuItem(m, 'Copier', 'Ctrl+C', none, pick, A.copy),
+    menuItem(m, 'Couper', 'Ctrl+X', none, PICK_WHY, A.cut),
+    menuItem(m, 'Copier', 'Ctrl+C', none, PICK_WHY, A.copy),
     menuItem(m, 'Coller', 'Ctrl+V', !roll.hasClip, 'Copiez des notes avant de coller.', A.paste),
-    menuItem(m, 'Dupliquer', 'Ctrl+D', none, pick, A.duplicate),
-    menuItem(m, 'Supprimer', 'Suppr', none, pick, A.remove),
+    menuItem(m, 'Dupliquer', 'Ctrl+D', none, PICK_WHY, A.duplicate),
+    menuItem(m, 'Supprimer', 'Suppr', none, PICK_WHY, A.remove),
     h('hr'),
-    menuItem(m, 'Aligner sur la grille', 'Q', none, pick, A.quantize),
+    menuItem(m, 'Aligner sur la grille', 'Q', notes, pick, A.quantize),
     menuItem(m, 'Nettoyer', 'N', !cleanIds().length, CLEAN_WHY, cleanUp),
     ...strumItems(m),
+    menuItem(m, 'Créer un motif', '', Boolean(why), why, () => createMotif($('motifbtn'))),
+    menuItem(m, 'Modifier le motif', '', roll.blocks.length !== 1, 'Faites un clic droit sur un bloc.', () => editMotif(roll.blocks[0])),
     h('hr'),
     menuItem(m, 'Commenter le passage', '', !s, 'Faites un clic droit sur un passage de la bande pour le commenter.', () => commentRange(s.startBeat, s.endBeat)),
-    menuItem(m, 'Commenter la sélection', '', none, pick, () => commentRange(r.start, r.end)),
+    menuItem(m, 'Commenter la sélection', '', none, PICK_WHY, () => commentRange(r.start, r.end)),
+    menuItem(m, 'Reprendre le passage', '', !s || !(s.endBeat > s.startBeat) || motifEdit !== null,
+      motifEdit !== null ? 'Terminez la modification du motif.' : 'Faites un clic droit sur un passage de la bande pour le reprendre.', () => reprise(k)),
     h('hr'),
     menuItem(m, 'Annuler', 'Ctrl+Z', !hist.canUndo, 'Rien à annuler', undo),
     menuItem(m, 'Rétablir', 'Ctrl+Y', !hist.canRedo, 'Rien à rétablir', redo),
@@ -1295,7 +1798,7 @@ function goTo(item) {
   $('dlg-export').close();
   if (item.ids) {
     playhead = item.beat;
-    roll.select(item.ids);
+    selectFound(item);
     roll.reveal(item.beat);
     $('roll').focus();
     $('hint').textContent = item.text;
@@ -1303,6 +1806,16 @@ function goTo(item) {
   }
   const k = item.field;
   if (k === 'notes') return $('roll').focus();
+  if (k.startsWith('block-')) {
+    const b = blocksOf(draft()).find((x) => x.id === Number(k.slice(6)));
+    if (motifEdit !== null) endMotif();
+    if (b) { playhead = b.beat; roll.select([], [b.id]); roll.reveal(b.beat); }
+    return $('roll').focus();
+  }
+  if (k.startsWith('motif-')) {
+    const m = motifsOf(draft()).find((x) => x.id === k.slice(6)), row = $('motiflist').querySelector(`[data-motif="${CSS.escape(k.slice(6))}"]`);
+    return m && askRename(m, row ?? $('motiflist'));
+  }
   if (k.startsWith('comment-')) {
     selectTab('comments');
     return editComment(Number(k.slice(8)));
@@ -1332,7 +1845,7 @@ function openExport() {
     return h('li', { className: bad ? 'bad' : '' }, canGo ? h('button', { type: 'button', onclick: () => goTo(it) }, ...body) : h('span', {}, ...body));
   }));
   $('exportbtns').hidden = bad;
-  const n = d.notes.length;
+  const n = full().notes.length;
   setDisabled($('x-share'), !n, 'Ajoutez au moins une note pour partager la leçon.', 'Copier le lien de partage');
   // Made now: navigator.share needs the click, and the link takes a moment.
   shareLink = n ? Promise.resolve().then(() => { const f = previewFiles(d); return shareUrl(f.meta, f.midi, new URL('index.html', location.href)); }) : null;
@@ -1411,6 +1924,7 @@ addEventListener('drop', (e) => {
 
 /* ---------- Global keys and sound ---------- */
 addEventListener('keydown', (e) => {
+  if (arpOpen && e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.preventDefault(); closeArp(); return; }
   if (!hist || !wide.matches || e.target === $('roll') || isTextField(e.target) || document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
@@ -1433,10 +1947,21 @@ async function start() {
     return;
   }
   $('f-tuning').textContent = tuning.name;
+  $('arproot').append(...pitchOrder(tuning).order.map((i) => {
+    const st = tuning.strings[i];
+    return h('option', { value: i, textContent: `${st.name} ${st.octave}, corde ${i + 1}` });
+  }));
+  arpRoot = tuning.strings.findIndex((st) => st.name === 'do' && st.octave === 4);
+  if (arpRoot < 0) arpRoot = pitchOrder(tuning).order[0];
   roll = createRoll($('roll'), {
     tuning, C,
-    draft: () => hist?.draft ?? EMPTY,
-    run: commit,
+    draft: () => cur() ?? EMPTY,
+    base: () => hist?.draft ?? EMPTY,
+    editing: () => motifEdit,
+    editMotif,
+    endMotif: () => { endMotif(); $('roll').focus(); },
+    phantom,
+    run,
     grid: () => view.grid,
     snap: () => view.snap,
     tool: () => view.tool,
@@ -1450,7 +1975,7 @@ async function start() {
     loopRange,
     warnIds: () => warnIds,
     pluck: (i) => { audio.pluck(tuning.strings[i].midi); lightRing(i); roll.light(i); },
-    hint: (t) => { rollHint = t; if (mode === 'off') $('hint').textContent = t; },
+    hint: (t) => { rollHint = t; renderHint(); },
     menu: showRollMenu,
     undo, redo,
     play: togglePlay,

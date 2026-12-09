@@ -54,7 +54,7 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-search { display: flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); }
 .st-search:focus-within { outline: 2px solid var(--bamboo); outline-offset: 1px; }
 .studio .st-search input { flex: 1; height: 30px; padding: 0; border: 0; background: none; outline: none; }
-.st-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; gap: 2px; }
+.st-list { flex: 1 1 0; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; gap: 2px; }
 .st-item { position: relative; border-radius: 8px; }
 .st-item:hover, .st-item.now { background: var(--surface-2); }
 .st-open { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; align-items: center; width: 100%; min-width: 0; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
@@ -69,6 +69,32 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-item .ibtn { width: 26px; height: 26px; border-color: transparent; background: none; color: var(--muted); }
 .st-item .ibtn svg.i { width: 15px; height: 15px; }
 .st-item .ibtn:hover { color: var(--fg); background: var(--surface); }
+/* Motifs of the open draft and templates, just under the drafts: the drafts list takes its content height, half of the
+   column at most; the motifs take the rest. Each list scrolls alone. The buttons of a motif are always visible. */
+.st-drafts #draftlist { flex: 0 1 auto; max-height: 50%; }
+.nodraft #draftlist { flex: 1 1 0; max-height: none; }
+.st-mtools { flex: none; display: flex; flex-wrap: wrap; gap: 4px; }
+.st-motifs .st-mtools .btn { flex: 1 1 auto; }
+.st-motifs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.st-motifs .label { flex: none; margin: 0; }
+.st-mlist { flex: 1 1 auto; }
+.st-mlist:empty { flex: none; } /* The empty text and the models follow the header. */
+.st-mlist.st-tpls { flex: 0 1 auto; max-height: 40%; }
+.st-motif { display: grid; gap: 4px; min-width: 0; padding: 6px; border-radius: 8px; cursor: grab; }
+.st-motif:hover, .st-motif.now { background: var(--surface-2); }
+.st-tpl { cursor: default; }
+/* Row 1: name and count, the icon buttons on the right. Row 2: the picture and "Poser", "Modifier" as text. */
+.st-mhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; align-items: center; min-width: 0; }
+.st-mhead b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.st-mhead small { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.st-mhead small svg.i { width: 13px; height: 13px; color: var(--danger); }
+.st-mbtns { grid-column: 2; grid-row: 1 / 3; display: flex; gap: 1px; }
+.st-mbtns .ibtn { width: 24px; height: 24px; border-color: transparent; background: none; color: var(--muted); }
+.st-mbtns .ibtn svg.i { width: 15px; height: 15px; }
+.st-mbtns .ibtn:hover { color: var(--fg); background: var(--surface); }
+.st-mrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.st-mrow .st-thumb { flex: none; margin-right: 2px; }
+.nodraft .st-motifs { display: none; }
 
 /* Centre: overview, toolbar, roll, status line */
 .st-main { grid-area: main; min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--ov-h) var(--tb-h) minmax(0, 1fr) var(--status-h); }
@@ -82,6 +108,9 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
   color: var(--muted); font: 700 11px/18px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; box-shadow: inset 1px 0 0 var(--line); }
 .st-chap button:hover { color: var(--fg); }
 .st-chap button[aria-pressed="true"] { color: var(--fg); box-shadow: inset 1px 0 0 var(--fg), inset 0 -2px 0 var(--fg); }
+.st-chap button.drag { opacity: .5; cursor: grabbing; }
+/* Where a dragged chapter goes: a line across the chapters and the strip. */
+.st-chapdrop { position: absolute; top: -2px; height: 56px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--fg); pointer-events: none; z-index: 1; }
 .st-ovstrip {
   --fg: var(--paper-ink); --muted: var(--paper-dim); --bamboo: var(--bamboo-ink);
   --note-do: var(--ink-do); --note-sol: var(--ink-sol); --note-re: var(--ink-re); --note-la: var(--ink-la);
@@ -108,25 +137,50 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-play svg.i { width: 16px; height: 16px; fill: currentColor; }
 .st-field-inline { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .st-toolbar select { max-width: 132px; height: 30px; padding: 0 6px; font-size: 13px; }
-/* Narrow roll: the grid label hides, then the buttons get smaller, then the separators go, so that no control is cut. */
-@container (max-width: 900px) {
+/* The motif group: "Répéter", "Créer un motif" and "Arpège" show their text when the toolbar is wide. */
+.st-lbl span { display: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.st-toolbar .ibtn[aria-expanded="true"] { background: var(--fg); color: var(--surface); }
+@container (min-width: 1280px) {
+  .st-toolbar .ibtn.st-lbl { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
+  .st-lbl span { display: inline; }
+}
+/* Narrow roll: the grid label hides, then the motif texts, then the buttons get smaller, then the separators go, so
+   that no control is cut. From 900 to 999 px of window the toolbar takes two rows (see the end of this file). */
+@container (max-width: 1359px) {
   .st-gridlabel { display: none; }
   .st-toolbar .st-sep { margin: 0 3px; }
 }
-@container (max-width: 860px) {
+@container (max-width: 1049px) {
   .st-toolbar .ibtn { width: 28px; height: 28px; }
   .st-toolbar .st-group .ibtn { width: 26px; height: 26px; }
   .st-toolbar .st-play, .st-toolbar .st-play:hover { width: 32px; height: 32px; }
   .st-toolbar select { max-width: 112px; }
 }
-@container (max-width: 760px) {
-  .st-toolbar .ibtn:not(.st-play) { width: 26px; height: 26px; }
+@container (max-width: 929px) {
+  .st-toolbar .ibtn:not(.st-play) { width: 25px; height: 26px; }
+  .st-toolbar .st-group .ibtn { width: 23px; }
+  .st-toolbar .st-play, .st-toolbar .st-play:hover { width: 28px; height: 28px; }
+  .st-toolbar select { max-width: 100px; }
   .st-toolbar .st-sep { display: none; }
 }
 /* Entry by the valiha: the dot shows the input level (still under reduced motion). */
 .st-capture { position: relative; }
 .st-capture .dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--left); }
 .st-roll { position: relative; min-height: 0; }
+/* Motif edit mode: a banner over the section band (left: the bridge column of the roll, 88 px). */
+.st-banner { position: absolute; top: 24px; left: 88px; right: 0; z-index: 2; height: 28px; display: flex; align-items: center; gap: 12px;
+  padding: 0 4px 0 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 13px; font-weight: 600; }
+.st-banner span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-banner .btn { flex: none; height: 22px; padding: 0 10px; font-size: 12px; }
+/* Floating bar over the selected blocks, in the style of the comment editor. */
+.st-blockbar { position: absolute; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; max-width: calc(100% - 8px); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--fg) 45%, transparent); }
+.st-blockbar .btn { height: 28px; padding: 0 8px; gap: 5px; font-size: 12px; }
+.st-blockbar svg.i { width: 15px; height: 15px; }
+/* Block bar: the full name of the motif and its count of linked blocks. */
+.st-barname { display: grid; padding: 0 8px 0 4px; line-height: 1.2; white-space: nowrap; }
+.st-barname b { font-size: 12px; font-weight: 600; }
+.st-barname small { color: var(--muted); font-size: 11px; }
 .st-roll canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .st-status { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .st-hint { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -183,11 +237,19 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-readonly b { color: var(--fg); font-weight: 600; }
 .st-sections { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: start; gap: 6px; }
 .st-seclist, .st-comlist { flex: 0 1 auto; min-height: 0; width: 100%; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; }
-.st-seclist { gap: 6px; }
+.st-seclist { gap: 6px 0; }
+.st-sec:not(.head) + .st-sec { padding-top: 8px; border-top: 1px solid var(--line); }
 .st-sec { display: grid; grid-template-columns: minmax(0, 1fr) 58px 58px 28px 28px; gap: 6px; align-items: center; }
 .st-sec.head { color: var(--muted); font-size: 12px; font-weight: 600; }
 .st-sec .ibtn { width: 28px; height: 28px; border-color: transparent; background: none; }
 .st-sec .ibtn:hover { background: var(--surface-2); }
+.st-secacts { grid-column: 1 / -1; display: flex; gap: 4px; }
+/* Small button with a short text (passages, motifs): one line, it does not shrink. */
+.studio .st-sbtn { flex: none; height: 26px; padding: 0 7px; gap: 4px; font-size: 12px; }
+.st-sbtn svg.i { width: 13px; height: 13px; }
+/* Passage actions on one line: in a narrow column "Monter" and "Descendre" keep their arrow and their tooltip. */
+.st-secacts { container-type: inline-size; }
+@container (max-width: 300px) { .st-secacts .st-sbtn:not(:first-child) span { display: none; } }
 .st-sec .ibtn svg.i { width: 16px; height: 16px; }
 .st-sec.now input[name="name"] { border-color: var(--bamboo); }
 .st-sections > .btn { flex: none; height: 32px; font-size: 13px; }
@@ -220,8 +282,8 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; font-size: 13px; align-items: baseline; }
 .st-keys dt { white-space: nowrap; }
 .st-keys dd { margin: 0; color: var(--muted); }
-.st-keys-capture { grid-column: 1 / -1; }
 .st-keys-capture .label { margin: 0 0 6px; }
+.st-keys-help { display: grid; gap: 4px; margin: 0; padding-left: 16px; color: var(--muted); font-size: 13px; }
 .studio kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); font: 500 11px var(--font-mono); }
 .st-menu kbd { padding: 0; border: 0; background: none; }
 
@@ -252,6 +314,17 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-pathlist button { display: grid; grid-template-columns: 32px 1fr; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
 .st-pathlist button:hover { background: var(--surface-2); }
 .st-pathlist span { color: var(--muted); font: 700 12px var(--font-display); }
+
+/* Name of a motif and arpeggio panel: popovers of the comment editor component (style.css, .notepop). No scroll. */
+.st-namepop { width: min(280px, calc(100vw - 16px)); }
+.st-namepop input { width: 100%; }
+.st-arp { width: min(340px, calc(100vw - 16px)); }
+.st-arpf { display: grid; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.st-arp .st-tabs { flex: none; }
+.st-arp .st-tabs [role="radio"] { height: 26px; padding: 0 6px; font-size: 12px; }
+.st-arp .btn { height: 32px; font-size: 13px; }
+.st-arp hr { height: 1px; margin: 2px 0; border: 0; background: var(--line); }
+.st-arp svg.i { width: 16px; height: 16px; }
 
 .st-toast {
   position: fixed; left: 50%; bottom: 20px; z-index: 20; transform: translateX(-50%);
@@ -287,11 +360,17 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
   .st-checks { padding: 0 10px; }
   #importbtn { width: 36px; padding: 0; }
 }
+/* 900 to 999 px: the toolbar takes two rows, so that the motif group fits. */
+@media (min-width: 900px) and (max-width: 999px) {
+  .st-app { --tb-h: 68px; }
+  .st-toolbar { flex-wrap: wrap; align-content: center; row-gap: 4px; }
+}
 @media (max-width: 899px) {
   .st-app, .st-app:is(.pv-on, .ls-on):not(.nodraft) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px auto minmax(0, 1fr); grid-template-areas: "top" "narrow" "drafts"; }
   .st-narrow { display: grid; }
-  .st-main, .st-side, .st-empty, .st-wide, .st-doc, .st-checks, .st-itembtns, .nodraft .st-empty { display: none !important; }
+  .st-main, .st-side, .st-empty, .st-wide, .st-doc, .st-checks, .st-itembtns, .st-motifs, .nodraft .st-empty { display: none !important; }
   .st-drafts { border-right: 0; }
+  .st-drafts #draftlist { flex: 1 1 0; max-height: none; }
   .st-top { gap: 8px; padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) {

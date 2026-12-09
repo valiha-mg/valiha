@@ -102,3 +102,5 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | reprise | reprise | A linked repeat of a passage right after it: its notes become a motif, the copy is a block, a new passage "<nom> (reprise)" covers it. |
 | shift by one string | décaler d'une corde | Move notes or a block one row in pitch order. The strings follow a scale, so the figure stays in the scale. |
 | arpeggio | arpège | The notes of a chord one after the other in a figure (`up`, `down`, `updown`, `alberti`). The studio makes one as a motif (`addArpeggio`) or from chosen chords (`chordsToArpeggio`). |
+| motif edit mode | modifier le motif | The roll edits the motif of one block: the other notes are dimmed, a banner says "Motif « nom » : vos changements s'appliquent à ses n blocs." with "Terminer". Each change shows in all the blocks of the motif. |
+| figure | figure | The order of the notes of an arpeggio: "Montée" (`up`), "Descente" (`down`), "Aller-retour" (`updown`), "Basse alternée" (`alberti`). |

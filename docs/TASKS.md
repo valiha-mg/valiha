@@ -145,3 +145,15 @@ Open:
    si 4, fa 5, si 5): the click filter ignores them for 80 ms. Headphones
    avoid it. The learner app has the same filter with 500 ms.
 4. Later, when the use asks for it: loop overdub, foot pedal keys.
+
+## Motifs, repeat and arpeggios (Donovan, 2026-12-09)
+
+Done: "Répéter" and "Décaler d'une corde", linked motifs placed as blocks
+(edit once for all, detach, shift per block, models shared by all drafts),
+passage reprise and order (buttons and drag of the chapters), arpeggio panel
+(figure, rhythm, length, chords to arpeggios). Every action has a visible
+labelled button (selection bar, block bar, "Motifs" column). Contract:
+`docs/studio.md`.
+
+Open: the typical valiha calls as starter models, when Donovan sends 2 or 3
+calls (recording or strings).

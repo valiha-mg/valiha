@@ -2,8 +2,8 @@
 // beats. Each string rests on its bridge in the header column; the notes sit on their string as capsules.
 // The roll edits the draft only through commands (o.run), so that each gesture is one undo step.
 import {
-  MIN_LENGTH, TOOLS, pitchOrder, snap, clean, songEnd, nextId, notesRange, addNotes, removeNotes, moveNotes, resizeNotes,
-  setSections, copyNotes, paste, duplicate, quantize, strum,
+  MIN_LENGTH, TOOLS, pitchOrder, snap, clean, songEnd, notesRange, addNotes, removeNotes, moveNotes, resizeNotes,
+  setSections, duplicate, quantize, strum, expand, blockSpan, moveBlocks, shiftBlocks, removeBlocks, repeatBlocks, placeMotif,
 } from './studio-model.js';
 import { rgb, rgba, hash, soft } from './radial.js';
 
@@ -17,6 +17,9 @@ const MAX_FX = 8; // Live flashes at most: on a dense passage the oldest flash s
 const WAVE = 90, HZ = 8, STEP = 4; // Half wavelength of the vibration (px), its frequency (Hz), px between its points.
 const CATCH = 1 / 16; // Beats before the playhead that a jump (play, loop, seek) still counts as crossed.
 const PLAYED = 0.3; // Mix with white of the part of a note before the playhead, during playback.
+const TAGH = 14; // px, height of the name tag of a block, on the top line of its frame.
+// Colour mark of a motif in the name tag of its blocks: the note colours, by the place of the motif in the draft.
+const MARKS = ['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`);
 // Guarded: the tests import this module in Node, where there is no matchMedia.
 const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
 const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -34,9 +37,79 @@ export const HINTS = {
   pin: 'Cliquez pour modifier le commentaire.',
   secedge: 'Glissez le bord pour changer le passage.',
   head: 'Cliquez une corde pour l\'entendre.',
+  blockHover: 'Cliquez pour choisir le bloc, glissez pour le déplacer, double-cliquez pour modifier son motif.',
+  block: 'Bloc choisi : glissez pour le déplacer, double-cliquez pour modifier son motif. Alt+↑ ou Alt+↓ le décale d\'une corde.',
+  edit: (name) => `Motif « ${name} » : double-cliquez pour ajouter une note, tous ses blocs suivent. Échap pour terminer.`,
 };
 
-let clipboard = []; // Shared by all drafts of the page.
+let clipboard = null; // Shared by all drafts of the page (copyClip).
+
+// "2 notes et le bloc": the notes and blocks that a command changes, for its label.
+export function what(n, b) {
+  return [n && (n === 1 ? 'une note' : `${n} notes`), b && (b === 1 ? 'le bloc' : `${b} blocs`)].filter(Boolean).join(' et ');
+}
+
+// "2 notes et 1 bloc sélectionnés": the selection, for the status line. '' when nothing is selected.
+export function selText(n, b) {
+  const parts = [n && (n === 1 ? '1 note' : `${n} notes`), b && (b === 1 ? '1 bloc' : `${b} blocs`)].filter(Boolean);
+  if (!parts.length) return '';
+  return `${parts.join(' et ')} ${b ? 'sélectionné' : 'sélectionnée'}${n + b > 1 ? 's' : ''}`;
+}
+
+// Runs the commands one after the other as one command (one undo step). A falsy item is skipped. The label joins the
+// labels of the commands that change the draft; createHistory reads it after apply.
+export function chain(...cmds) {
+  let label = '';
+  return {
+    get label() { return label; },
+    apply(d) {
+      const done = [];
+      for (const c of cmds.filter(Boolean)) {
+        const next = c.apply(d);
+        if (next !== d) { done.push(c.label); d = next; }
+      }
+      label = done.join(' et ');
+      return d;
+    },
+  };
+}
+
+// The place of item i of a list after item k moves to place `to` (the loop follows its passage).
+export const movedIndex = (i, k, to) => (i === k ? to : k < i && i <= to ? i - 1 : to <= i && i < k ? i + 1 : i);
+
+// The span of a repeat: from start to end, rounded up to the grid step, one step at least.
+export const repeatSpan = (start, end, grid) => clean(Math.max(1, Math.ceil(clean((end - start) / grid) - 1e-9)) * grid);
+
+// Clipboard: the chosen free notes and blocks, beats from the first start, or null. A block keeps its motif and shift
+// (a linked copy in the same draft) and its notes (plain notes in another draft, or when its motif is gone).
+export function copyClip(d, ids, bids, tuning) {
+  const set = new Set(ids), bset = new Set(bids);
+  const notes = d.notes.filter((n) => set.has(n.id)), blocks = (d.blocks ?? []).filter((b) => bset.has(b.id));
+  if (!notes.length && !blocks.length) return null;
+  const start = Math.min(...notes.map((n) => n.beat), ...blocks.map((b) => b.beat));
+  const ex = blocks.length ? expand(d, tuning).notes : [];
+  const rel = (n, at) => ({ string: n.string, beat: clean(n.beat - at), length: n.length });
+  return {
+    uid: d.uid,
+    notes: notes.map((n) => rel(n, start)),
+    blocks: blocks.map((b) => ({ motif: b.motif, beat: clean(b.beat - start), shift: b.shift,
+      notes: ex.filter((n) => n.from?.block === b.id).map((n) => rel(n, b.beat)) })),
+  };
+}
+
+// Pastes a copy at beat `at` as one command. In the draft `uid` of the copy, a block whose motif exists comes back as
+// a linked block; else its notes go in as free notes. uid null (motif edit mode): plain notes only.
+export function pasteClip(clip, at, uid) {
+  const c = { label: 'coller', apply(d) {
+    const keep = clip.blocks.filter((b) => uid === clip.uid && (d.motifs ?? []).some((m) => m.id === b.motif));
+    const notes = [...clip.notes, ...clip.blocks.filter((b) => !keep.includes(b)).flatMap((b) => b.notes.map((n) => ({ ...n, beat: n.beat + b.beat })))];
+    c.label = `coller ${what(notes.length, keep.length)}`;
+    let x = notes.length ? addNotes(notes.map((n) => ({ ...n, beat: n.beat + at }))).apply(d) : d;
+    for (const b of keep) x = placeMotif(b.motif, at + b.beat, b.shift).apply(x);
+    return x;
+  } };
+  return c;
+}
 
 // Time factor of a plucked string: a damped standing wave, 1 at the pluck, 0 from VIBRATE ms. age: ms since the pluck.
 // The roll multiplies it by the amplitude and by sin(k x) along the string, so that both ends of the string stay still.
@@ -53,14 +126,17 @@ export function vibration(age) {
   pluck(stringIndex), hint(text), menu(clientX, clientY, { section }), undo(), redo(), play(), view() (zoom changed),
   preview() -> draft to draw instead of the draft (live take) | null, cursor() -> { beat, length } (step entry) | null,
   ghost() -> notes drawn as dashed outlines (before "Nettoyer") | null, clean(),
-  editComment(k) (click on a comment pin), commentRange() -> { start, end } of the open comment editor | null
+  editComment(k) (click on a comment pin), commentRange() -> { start, end } of the open comment editor | null,
+  base() -> the draft with its motifs and blocks (draft() is the motif seen in place in motif edit mode),
+  editing() -> the block id of the motif edit mode | null, editMotif(blockId), endMotif(),
+  phantom() -> notes drawn as a preview of a result (arpeggio, motif dropped on the roll) | null
 } */
 export function createRoll(canvas, o) {
   const ctx = canvas.getContext('2d');
   const S = o.tuning.strings, { order, rank } = pitchOrder(o.tuning), N = order.length;
   let W = 0, H = 0, rowH = 24, ppb = ZOOM.start, scroll = 0;
-  let sel = new Set(), drag = null, dirty = true, hint = '', cursorRow = Math.floor(N / 2), lastLength = 0;
-  let lastClick = { t: 0, x: 0, y: 0 }, lastHead = -1, hoverPin = -1, pinClick = -1;
+  let sel = new Set(), bsel = new Set(), drag = null, dirty = true, hint = '', cursorRow = Math.floor(N / 2), lastLength = 0;
+  let lastClick = { t: 0, x: 0, y: 0, kind: '' }, lastHead = -1, hoverPin = -1, pinClick = -1;
   const flash = S.map(() => -1e4); // Frame time of the last light(i) of each string: glow on its bridge.
   const plucked = S.map(() => -1e4); // Frame time of the last pluck of each string (playhead or light): vibration.
   const fx = Array.from({ length: MAX_FX }, () => ({ n: null, t: -1e4 })); // Ring of live flashes, no allocation.
@@ -86,7 +162,9 @@ export function createRoll(canvas, o) {
   const step = (e) => (o.snap() !== Boolean(e?.altKey) ? o.grid() : 0);
   // Start of a new note: the grid step under the pointer, or the free beat.
   const cell = (beat, g) => Math.max(0, g > 0 ? Math.floor(clean(beat / g)) * g : snap(beat, 0));
-  const maxScroll = () => Math.max(0, Math.max(songEnd(o.draft()), o.playhead()) + 16 - (W - HEAD) / ppb);
+  const base = () => o.base?.() ?? o.draft();
+  const editing = () => o.editing?.() ?? null;
+  const maxScroll = () => Math.max(0, Math.max(songEnd(base()), o.playhead()) + 16 - (W - HEAD) / ppb);
   const setScroll = (b) => { scroll = Math.min(maxScroll(), Math.max(0, b)); dirty = true; };
 
   function noteAt(x, y) {
@@ -97,6 +175,47 @@ export function createRoll(canvas, o) {
     }
     return null;
   }
+
+  // The blocks of a draft with their notes, span, rows, motif name and colour mark. Kept for the last draft object.
+  let geoD = null, geoV = [];
+  function geo(d) {
+    if (d === geoD) return geoV;
+    const by = new Map(), motifs = d.motifs ?? [];
+    for (const n of (d.blocks ?? []).length ? expand(d, o.tuning).notes : []) {
+      if (n.from) by.set(n.from.block, [...(by.get(n.from.block) ?? []), n]);
+    }
+    geoV = (d.blocks ?? []).map((b) => {
+      const notes = by.get(b.id) ?? [], rows = notes.map((n) => rank[n.string]), k = motifs.findIndex((m) => m.id === b.motif);
+      return { b, notes, span: blockSpan(d, b), lo: rows.length ? Math.min(...rows) : 0, hi: rows.length ? Math.max(...rows) : N - 1,
+        name: motifs[k]?.name ?? '', mark: Math.max(0, k), tw: TAGH };
+    });
+    geoD = d;
+    return geoV;
+  }
+  // Frame of a block in px: the span of the block over the rows of its notes; ty: top of its name tag.
+  function box(g) {
+    const x0 = xOf(g.span.start), x1 = xOf(g.span.end), y0 = yOf(g.hi) + 2, y1 = yOf(g.lo) + rowH - 2;
+    return { x0, x1, y0, y1, ty: Math.max(TOP + 1, y0 - TAGH / 2) };
+  }
+  // Frame of the open block in motif edit mode: its place and the motif notes as they are now (notes: the view).
+  function openBox(g, notes) {
+    const rows = notes.map((n) => rank[n.string]);
+    return box({ ...g, span: { start: g.b.beat, end: Math.max(g.span.end, ...notes.map((n) => n.beat + n.length)) },
+      lo: rows.length ? Math.min(...rows) : g.lo, hi: rows.length ? Math.max(...rows) : g.hi });
+  }
+  // Block under (x, y): its frame or its name tag, the last one drawn first. Not in motif edit mode.
+  function blockAt(x, y) {
+    if (editing() !== null) return null;
+    const list = geo(o.draft());
+    for (let k = list.length - 1; k >= 0; k--) {
+      const g = list[k], f = box(g);
+      if (x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1) return g;
+      if (x >= f.x0 && x <= f.x0 + g.tw && y >= f.ty && y <= f.ty + TAGH) return g;
+    }
+    return null;
+  }
+  // The note of a block under (x, y), to pluck it.
+  const blockNoteAt = (g, x, y) => g.notes.find((n) => x >= xOf(n.beat) && x <= xOf(n.beat + n.length) && rowAt(y) === rank[n.string]);
 
   // Section under x in the band: { k, edge: 'start' | 'end' | null }. The nearest edge wins.
   function sectionAt(x) {
@@ -127,13 +246,27 @@ export function createRoll(canvas, o) {
   }
 
   function setHint(text) { if (text !== hint) { hint = text; o.hint(text); } }
-  const idleHint = () => (o.tool() === 'select' ? HINTS.idle : HINTS[o.tool()]);
-  function selectionHint() {
-    const n = sel.size;
-    setHint(n ? `${n === 1 ? '1 note sélectionnée' : `${n} notes sélectionnées`}. Flèches pour déplacer, Suppr pour supprimer.` : idleHint());
+  function idleHint() {
+    const id = editing();
+    if (id !== null) return HINTS.edit(geo(base()).find((g) => g.b.id === id)?.name ?? '');
+    return o.tool() === 'select' ? HINTS.idle : HINTS[o.tool()];
   }
-  function select(ids) { sel = new Set(ids); dirty = true; selectionHint(); }
+  function selectionHint() {
+    const n = sel.size, b = bsel.size;
+    if (!n && !b) return setHint(idleHint());
+    setHint(!n && b === 1 ? HINTS.block : `${selText(n, b)}. Flèches pour déplacer, Suppr pour supprimer.`);
+  }
+  function select(ids, bids = []) { sel = new Set(ids); bsel = new Set(editing() === null ? bids : []); dirty = true; selectionHint(); }
   const selected = () => o.draft().notes.filter((n) => sel.has(n.id));
+  // Runs a command, then selects what it adds (notes and blocks found by id). keep: the selection stays too.
+  function run(cmd, keep = false) {
+    const d0 = o.draft(), n0 = new Set(d0.notes.map((n) => n.id)), b0 = new Set((d0.blocks ?? []).map((b) => b.id));
+    if (!o.run(cmd)) return false;
+    const d = o.draft(), ns = d.notes.filter((n) => !n0.has(n.id)).map((n) => n.id);
+    const bs = editing() === null ? (d.blocks ?? []).filter((b) => !b0.has(b.id)).map((b) => b.id) : [];
+    select(keep ? [...sel, ...ns] : ns, keep ? [...bsel, ...bs] : bs);
+    return true;
+  }
 
   function reveal(beat) {
     const x = xOf(beat);
@@ -149,37 +282,48 @@ export function createRoll(canvas, o) {
 
   /* ---------- Edit actions ---------- */
   function add(string, beat, e) {
-    const id = nextId(o.draft());
-    if (o.run(addNotes([{ string, beat: cell(beat, step(e)), length: lastLength || o.grid() }]))) {
-      select([id]);
+    if (run(addNotes([{ string, beat: cell(beat, step(e)), length: lastLength || o.grid() }]))) {
       o.pluck(string);
       cursorRow = rank[string];
     }
   }
-  function moveBy(dBeat, dRow) {
-    const ids = [...sel];
-    if (!ids.length || !o.run(moveNotes(ids, dBeat, dRow, o.tuning))) return;
-    const first = selected()[0];
+  // The selected notes and blocks move as one group, one command. dRow plucks the first string that moves.
+  function moveBy(dBeat, dRow, label) {
+    const ids = [...sel], bids = [...bsel];
+    let c = chain(ids.length && moveNotes(ids, dBeat, dRow, o.tuning), bids.length && (dBeat ? moveBlocks(bids, dBeat, dRow, o.tuning) : shiftBlocks(bids, dRow, o.tuning)));
+    if (label && ids.length && !bids.length) c = { label: `décaler ${what(ids.length, 0)} d'une corde`, apply: c.apply };
+    if ((!ids.length && !bids.length) || !o.run(c)) return;
+    const first = selected()[0] ?? geo(o.draft()).find((g) => bsel.has(g.b.id))?.notes[0];
     if (dRow && first) { o.pluck(first.string); cursorRow = rank[first.string]; }
-    reveal(notesRange(o.draft(), ids).start);
+    reveal(Math.min(notesRange(o.draft(), ids)?.start ?? Infinity, ...(o.draft().blocks ?? []).filter((b) => bsel.has(b.id)).map((b) => b.beat)));
   }
   const actions = {
-    copy() { if (sel.size) clipboard = copyNotes(o.draft(), [...sel]); },
-    cut() { if (!sel.size) return; clipboard = copyNotes(o.draft(), [...sel]); o.run(removeNotes([...sel], `couper ${sel.size === 1 ? 'une note' : `${sel.size} notes`}`)); select([]); },
+    copy() { clipboard = copyClip(o.draft(), [...sel], [...bsel], o.tuning) ?? clipboard; },
+    cut() {
+      const clip = copyClip(o.draft(), [...sel], [...bsel], o.tuning);
+      if (!clip) return;
+      clipboard = clip;
+      const c = chain(removeNotes([...sel]), removeBlocks([...bsel]));
+      if (o.run({ label: `couper ${what(sel.size, bsel.size)}`, apply: c.apply })) select([]);
+    },
     paste() {
-      if (!clipboard.length) return;
-      const id = nextId(o.draft()), at = snap(o.playhead(), step());
-      if (o.run(paste(clipboard, at))) { select(clipboard.map((_, k) => id + k)); reveal(at); }
+      if (!clipboard) return;
+      const at = snap(o.playhead(), step());
+      if (run(pasteClip(clipboard, at, editing() === null ? o.draft().uid : null))) reveal(at);
     },
+    // Notes: a copy right after the selection. Blocks: a linked copy right after each one.
     duplicate() {
-      if (!sel.size) return;
-      const id = nextId(o.draft()), n = sel.size;
-      if (o.run(duplicate([...sel]))) { select(Array.from({ length: n }, (_, k) => id + k)); reveal(notesRange(o.draft(), [...sel]).start); }
+      if (!sel.size && !bsel.size) return;
+      if (!run(chain(sel.size && duplicate([...sel]), bsel.size && repeatBlocks([...bsel], 2)))) return;
+      const r = notesRange(o.draft(), [...sel]);
+      if (r) reveal(r.start);
     },
-    remove() { if (sel.size && o.run(removeNotes([...sel]))) select([]); },
+    remove() { if ((sel.size || bsel.size) && o.run(chain(removeNotes([...sel]), removeBlocks([...bsel])))) select([]); },
     quantize() { if (sel.size) o.run(quantize([...sel], o.grid())); },
     strum(direction) { if (sel.size > 1) o.run(strum([...sel], direction, o.strumBeats(), o.tuning)); },
-    selectAll() { select(o.draft().notes.map((n) => n.id)); },
+    // "Décaler vers l'aigu" (1) or "vers le grave" (-1): one string in pitch order, notes and blocks.
+    shift(dir) { moveBy(0, dir, true); },
+    selectAll() { select(o.draft().notes.map((n) => n.id), editing() === null ? (o.draft().blocks ?? []).map((b) => b.id) : []); },
   };
 
   /* ---------- Pointer ---------- */
@@ -201,6 +345,7 @@ export function createRoll(canvas, o) {
       drag.kind = 'seek';
       o.seek(Math.max(0, snap(beatAt(p.x), step(e))));
     } else if (p.y < TOP) {
+      if (editing() !== null) { drag = null; return; } // The banner of the motif edit mode lies over the band.
       const hit = sectionAt(p.x), pin = pinAt(p.x, p.y);
       if (pin >= 0) Object.assign(drag, { kind: 'pin', k: pin });
       else if (hit?.edge) Object.assign(drag, { kind: 'edge', ...hit });
@@ -217,8 +362,22 @@ export function createRoll(canvas, o) {
       pluckRow(row);
       newNotes();
     } else {
-      const hit = noteAt(p.x, p.y);
-      if (!hit && o.tool() === 'pencil') {
+      const hit = noteAt(p.x, p.y), blk = hit ? null : blockAt(p.x, p.y);
+      if (blk) {
+        // A block: its note or its frame chooses the whole block. Shift toggles it; a drag moves the selection.
+        const note = blockNoteAt(blk, p.x, p.y);
+        if (note) { o.pluck(note.string); cursorRow = rank[note.string]; }
+        if (e.shiftKey) {
+          const next = new Set(bsel);
+          if (!next.delete(blk.b.id)) next.add(blk.b.id);
+          select(sel, next);
+          drag = null;
+        } else {
+          const was = bsel.has(blk.b.id);
+          if (!was) select([], [blk.b.id]);
+          Object.assign(drag, { kind: 'move', block: blk.b, ids: [...sel], bids: [...bsel], was });
+        }
+      } else if (!hit && o.tool() === 'pencil') {
         // Pencil tool: a new note at the pointer, the drag sets its length.
         const string = order[rowAt(p.y)];
         Object.assign(drag, { kind: 'draw', beat: cell(beatAt(p.x), step(e)), length: lastLength || o.grid(), rows: [rank[string]] });
@@ -226,16 +385,16 @@ export function createRoll(canvas, o) {
         cursorRow = rank[string];
         newNotes();
       } else if (!hit) {
-        Object.assign(drag, { kind: 'marquee', base: e.shiftKey ? new Set(sel) : new Set() });
+        Object.assign(drag, { kind: 'marquee', base: e.shiftKey ? new Set(sel) : new Set(), bbase: e.shiftKey ? new Set(bsel) : new Set() });
       } else if (e.shiftKey) {
         const next = new Set(sel);
         if (!next.delete(hit.note.id)) next.add(hit.note.id);
-        select(next);
+        select(next, bsel);
         drag = null;
       } else {
         const was = sel.has(hit.note.id);
         if (!was) select([hit.note.id]);
-        Object.assign(drag, { kind: hit.edge ? 'resize' : 'move', anchor: hit.note, ids: [...sel], was, string: hit.note.string });
+        Object.assign(drag, { kind: hit.edge ? 'resize' : 'move', anchor: hit.note, ids: [...sel], bids: [...bsel], was, string: hit.note.string });
         o.pluck(hit.note.string);
         cursorRow = rank[hit.note.string];
       }
@@ -272,11 +431,12 @@ export function createRoll(canvas, o) {
     if (drag.kind === 'seek') {
       o.seek(Math.max(0, snap(beatAt(p.x), g)));
     } else if (drag.kind === 'move') {
-      const a = drag.anchor, db = snap(a.beat + beatAt(p.x) - beatAt(drag.x0), g) - a.beat;
-      drag.cmd = moveNotes(drag.ids, db, rowAt(p.y) - rowAt(drag.y0), o.tuning);
+      // The notes and the blocks of the selection move as one group: beat (snapped on the grabbed item) and rows.
+      const a = drag.anchor ?? drag.block, db = snap(a.beat + beatAt(p.x) - beatAt(drag.x0), g) - a.beat, dr = rowAt(p.y) - rowAt(drag.y0);
+      drag.cmd = chain(drag.ids.length && moveNotes(drag.ids, db, dr, o.tuning), drag.bids.length && moveBlocks(drag.bids, db, dr, o.tuning));
       drag.preview = drag.cmd.apply(d);
-      const s = drag.preview.notes.find((n) => n.id === a.id).string;
-      if (s !== drag.string) { drag.string = s; o.pluck(s); }
+      const s = drag.anchor && drag.preview.notes.find((n) => n.id === a.id).string;
+      if (s !== undefined && s !== drag.string) { drag.string = s; o.pluck(s); }
     } else if (drag.kind === 'draw') {
       drag.length = lastLength = clean(Math.max(drag.beat + (g || MIN_LENGTH), snap(beatAt(p.x), g)) - drag.beat);
       newNotes();
@@ -293,12 +453,19 @@ export function createRoll(canvas, o) {
     } else if (drag.kind === 'marquee') {
       const x0 = Math.min(drag.x0, p.x), x1 = Math.max(drag.x0, p.x), y0 = Math.min(drag.y0, p.y), y1 = Math.max(drag.y0, p.y);
       drag.rect = [x0, y0, x1 - x0, y1 - y0];
-      const ids = new Set(drag.base);
+      const ids = new Set(drag.base), bids = new Set(drag.bbase);
       for (const n of d.notes) {
         const nx = xOf(n.beat), ny = yOf(rank[n.string]);
         if (nx < x1 && xOf(n.beat + n.length) > x0 && ny < y1 && ny + rowH > y0) ids.add(n.id);
       }
+      if (editing() === null) {
+        for (const b of geo(d)) {
+          const f = box(b);
+          if (f.x0 < x1 && f.x1 > x0 && f.y0 < y1 && f.y1 > y0) bids.add(b.b.id);
+        }
+      }
       sel = ids;
+      bsel = bids;
     } else if (drag.kind === 'newsection' || drag.kind === 'edge') {
       sectionDrag(d, p);
     }
@@ -326,7 +493,7 @@ export function createRoll(canvas, o) {
   }
 
   function hover(p) {
-    const pin = pinAt(p.x, p.y);
+    const pin = editing() === null ? pinAt(p.x, p.y) : -1;
     if (pin !== hoverPin) { hoverPin = pin; dirty = true; }
     if (pin >= 0) { canvas.style.cursor = 'pointer'; return setHint(HINTS.pin); }
     if (p.y < RULER) { canvas.style.cursor = 'pointer'; return setHint(HINTS.ruler); }
@@ -338,9 +505,10 @@ export function createRoll(canvas, o) {
     if (p.x < HEAD) { canvas.style.cursor = 'pointer'; return setHint(HINTS.head); }
     const tool = o.tool();
     if (tool === 'strum') { canvas.style.cursor = 'ns-resize'; return setHint(HINTS.strum); }
-    const hit = noteAt(p.x, p.y);
-    canvas.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'grab') : tool === 'pencil' ? 'crosshair' : 'default';
+    const hit = noteAt(p.x, p.y), blk = hit ? null : blockAt(p.x, p.y);
+    canvas.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'grab') : blk ? 'grab' : tool === 'pencil' ? 'crosshair' : 'default';
     if (hit) setHint(hit.edge ? HINTS.edge : tool === 'pencil' ? HINTS.pencilNote : HINTS.note);
+    else if (blk && !bsel.has(blk.b.id)) setHint(HINTS.blockHover);
     else selectionHint();
   }
 
@@ -353,28 +521,27 @@ export function createRoll(canvas, o) {
     dirty = true;
     if (e.type === 'pointercancel') return;
     if (g.kind === 'draw' || g.kind === 'strumdraw') {
-      const id = nextId(o.draft());
-      if (o.run(g.cmd)) select(g.rows.map((_, k) => id + k));
+      run(g.cmd);
       return;
     }
     if (!g.moved) {
+      // Second click near the first one on empty space or on a block, within DOUBLE ms: a double click (or tap).
+      const p = point(e), now = performance.now(), kind = g.block ? 'block' : g.kind, counts = kind === 'marquee' || kind === 'block';
+      const twice = counts && lastClick.kind === kind && now - lastClick.t < DOUBLE && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) < 8;
+      if (counts) lastClick = twice ? { t: 0, x: 0, y: 0, kind: '' } : { t: now, x: p.x, y: p.y, kind };
       if (g.kind === 'marquee') {
-        const now = performance.now(), p = point(e);
-        if (now - lastClick.t < DOUBLE && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) < 8) {
-          lastClick.t = 0;
-          add(order[rowAt(p.y)], beatAt(p.x), e);
-        } else {
-          lastClick = { t: now, x: p.x, y: p.y };
-          if (!g.shift) select([]);
-        }
+        if (twice) add(order[rowAt(p.y)], beatAt(p.x), e);
+        else if (!g.shift) select([]);
+      } else if (g.kind === 'move' && g.block && twice) {
+        o.editMotif?.(g.block.id);
       } else if (g.kind === 'pin') {
         pinClick = g.k; // The editor opens on the click that follows, after the browser closes the open popovers.
       } else if (g.kind === 'section') {
         o.selectSection(o.section() === g.k ? -1 : g.k);
       } else if (g.kind === 'newsection') {
         o.selectSection(-1);
-      } else if ((g.kind === 'move' || g.kind === 'resize') && g.was && sel.size > 1) {
-        select([g.anchor.id]); // A click on a note of a group selects this note only.
+      } else if ((g.kind === 'move' || g.kind === 'resize') && g.was && sel.size + bsel.size > 1) {
+        if (g.block) select([], [g.block.id]); else select([g.anchor.id]); // A click in a group selects this item only.
       }
       return;
     }
@@ -385,7 +552,7 @@ export function createRoll(canvas, o) {
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('pointerleave', () => {
     if (hoverPin >= 0) { hoverPin = -1; dirty = true; }
-    if (!drag) setHint(sel.size ? hint : idleHint());
+    if (!drag) setHint(sel.size || bsel.size ? hint : idleHint());
   });
   canvas.addEventListener('click', () => {
     const k = pinClick;
@@ -396,9 +563,10 @@ export function createRoll(canvas, o) {
   // The menu gets the section under the pointer when the right click is in the section band (-1 elsewhere).
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    const p = point(e), hit = p.y >= TOP && p.x >= HEAD ? noteAt(p.x, p.y) : null;
+    const p = point(e), hit = p.y >= TOP && p.x >= HEAD ? noteAt(p.x, p.y) : null, blk = !hit && p.y >= TOP && p.x >= HEAD ? blockAt(p.x, p.y) : null;
     if (hit && o.tool() === 'pencil') { o.run(removeNotes([hit.note.id])); return; }
     if (hit && !sel.has(hit.note.id)) select([hit.note.id]);
+    if (blk && !bsel.has(blk.b.id)) select([], [blk.b.id]);
     o.menu(e.clientX, e.clientY, { section: p.y >= RULER && p.y < TOP ? sectionAt(p.x)?.k ?? -1 : -1 });
   });
 
@@ -421,24 +589,29 @@ export function createRoll(canvas, o) {
     else if (mod && key === 'v') actions.paste();
     else if (mod && key === 'd') actions.duplicate();
     else if (mod) return;
+    else if (e.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) actions.shift(key === 'ArrowUp' ? 1 : -1);
     else if (key === 'Delete' || key === 'Backspace') actions.remove();
     else if (digit) o.setView({ tool: TOOLS[digit - 1] });
     else if (key === 'g') o.setView({ snap: !o.snap() });
     else if (key === 'q') actions.quantize();
     else if (key === 'n') o.clean();
     else if (key === 's') actions.strum(e.shiftKey ? 'down' : 'up');
-    else if (key === 'Escape') { if (!sel.size) return; select([]); }
+    else if (key === 'Escape') {
+      if (sel.size || bsel.size) select([]);
+      else if (editing() !== null) o.endMotif?.();
+      else return;
+    }
     else if (key === ' ') o.play();
     else if (key === 'Home') { o.seek(0); setScroll(0); }
     else if (key === 'Enter') { add(order[cursorRow], o.playhead()); reveal(o.playhead()); }
     else if (key === 'ArrowLeft' || key === 'ArrowRight') {
       const dir = key === 'ArrowLeft' ? -1 : 1;
-      if (!sel.size) { const b = Math.max(0, snap(o.playhead() + dir * g, g)); o.seek(b); reveal(b); }
-      else if (e.shiftKey) o.run(resizeNotes([...sel], dir * g));
+      if (!sel.size && !bsel.size) { const b = Math.max(0, snap(o.playhead() + dir * g, g)); o.seek(b); reveal(b); }
+      else if (e.shiftKey) { if (sel.size) o.run(resizeNotes([...sel], dir * g)); }
       else moveBy(dir * g, 0);
     } else if (key === 'ArrowUp' || key === 'ArrowDown') {
       const dir = key === 'ArrowUp' ? 1 : -1;
-      if (sel.size) moveBy(0, dir);
+      if (sel.size || bsel.size) moveBy(0, dir);
       else { cursorRow = Math.min(N - 1, Math.max(0, cursorRow + dir)); pluckRow(cursorRow); }
     } else return;
     e.preventDefault();
@@ -449,6 +622,21 @@ export function createRoll(canvas, o) {
   canvas.addEventListener('blur', () => { dirty = true; });
 
   /* ---------- Drawing ---------- */
+  // The text cut to max px with an ellipsis (with the current font). Kept per text and width.
+  const fitted = new Map();
+  function fitText(t, max) {
+    const k = `${t}|${Math.round(max)}`;
+    if (!fitted.has(k)) {
+      let v = t;
+      if (ctx.measureText(v).width > max) {
+        while (v && ctx.measureText(`${v}…`).width > max) v = v.slice(0, -1);
+        v = v ? `${v.trimEnd()}…` : '';
+      }
+      if (fitted.size > 400) fitted.clear();
+      fitted.set(k, v);
+    }
+    return fitted.get(k);
+  }
   const mid = (row) => Math.round(yOf(row) + rowH / 2) + 0.5; // y of the string of a row, on a pixel centre.
   const capsule = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 
@@ -514,12 +702,19 @@ export function createRoll(canvas, o) {
     lastHead = head;
     wasPlaying = playing;
     const C = o.C, d = drag?.preview ?? o.preview() ?? o.draft(), g = o.grid(), bar = d.beatsPerBar, motion = !still?.matches;
+    // Blocks. Motif edit mode: d is the motif seen in place (editable); the rest of the draft is dimmed behind it, the
+    // blocks of the same motif less than the others.
+    const edit = editing(), blocks = geo(edit === null ? d : base()), open = edit === null ? null : blocks.find((x) => x.b.id === edit);
+    const kin = new Set(open ? blocks.filter((x) => x.b.motif === open.b.motif).map((x) => x.b.id) : []);
+    const back = edit === null ? blocks.flatMap((x) => x.notes) : [...base().notes, ...blocks.filter((x) => x !== open).flatMap((x) => x.notes)];
+    const dim = (n) => (edit === null ? 1 : n.from && kin.has(n.from.block) ? 0.5 : 0.22);
+    const openIds = new Map(open?.notes.map((n) => [n.from.note, n.id])); // Motif note id -> expanded id (warnings).
     if (playing) { const x = xOf(head); if (x > W - 24 || x < HEAD) setScroll(head - 0.5); }
     if (playing && motion) {
       // Beats crossed since the last frame. A jump back or the start of playback counts the last CATCH beats, inside
       // the loop range: the notes that the studio plays.
       const from = prev >= 0 ? prev : Math.max(head - CATCH, o.loopRange()?.start ?? 0);
-      for (const n of d.notes) {
+      for (const n of [...d.notes, ...back]) {
         if (n.beat < from || n.beat >= head) continue;
         const x = xOf(n.beat);
         if (x >= HEAD && x <= W) pluckedBy(n, now);
@@ -568,6 +763,15 @@ export function createRoll(canvas, o) {
       ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
 
+    // Blocks: a light bamboo area over the rows and the span of their notes (the open block a little more).
+    for (const x of blocks) {
+      const f = x === open ? openBox(x, d.notes) : box(x);
+      if (f.x1 < HEAD || f.x0 > W) continue;
+      ctx.fillStyle = C.bamboo; ctx.globalAlpha = x === open ? 0.14 : edit === null ? 0.09 : 0.04;
+      capsule(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, 5); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     // Strings: a thin bamboo line over a fine shade line (light by day, dark by night). Low strings are thicker.
     // A string plucked by the playhead vibrates as a damped standing wave between the bridge and the right edge.
     const amp = Math.min(2.5, rowH * 0.07), k = (Math.PI * Math.max(1, Math.round((W - HEAD) / WAVE))) / (W - HEAD);
@@ -582,18 +786,52 @@ export function createRoll(canvas, o) {
     // playback, the part of each note before the playhead is lighter (played).
     const lite = playing ? { left: rgba(C.left, 1, PLAYED), right: rgba(C.right, 1, PLAYED) } : null;
     ctx.font = `600 ${h > 14 ? 12 : 10.5}px "Source Serif 4", serif`; ctx.textAlign = 'left';
-    for (const n of d.notes) {
+    // a: opacity (dimmed in motif edit mode), on: selected, warned: dashed outline.
+    const note = (n, a, on, warned) => {
       const x0 = xOf(n.beat), x1 = xOf(n.beat + n.length);
-      if (x1 < HEAD || x0 > W) continue;
+      if (x1 < HEAD || x0 > W) return;
       const s = S[n.string], y = mid(rank[n.string]) - rad, w = Math.max(6, x1 - x0 - 1.5), r = Math.min(rad, w / 2);
+      ctx.globalAlpha = a;
       ctx.fillStyle = C[s.hand]; capsule(x0, y, w, h, r); ctx.fill();
       if (lite && head > n.beat) {
         const pw = Math.min(w, (head - n.beat) * ppb);
         ctx.fillStyle = lite[s.hand]; capsule(x0, y, pw, h, Math.min(r, pw / 2)); ctx.fill();
       }
       if (w >= 24) { ctx.fillStyle = C['on-accent']; ctx.fillText(s.name, x0 + Math.max(6, h * 0.42), y + rad + 0.5); }
-      if (sel.has(n.id)) { ctx.strokeStyle = C.fg; ctx.lineWidth = 2; capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); }
-      else if (warn.has(n.id)) { ctx.strokeStyle = C.bamboo; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); ctx.setLineDash([]); }
+      if (on) { ctx.strokeStyle = C.fg; ctx.lineWidth = 2; capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); }
+      else if (warned) { ctx.strokeStyle = C.bamboo; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.globalAlpha = 1;
+    };
+    for (const n of back) note(n, dim(n), false, edit === null && warn.has(n.id));
+    for (const n of d.notes) note(n, 1, sel.has(n.id), warn.has(edit === null ? n.id : openIds.get(n.id)));
+    // Frame of each block and its name tag: the motif name, the shift ("+2"), a dot in the colour of the motif (the
+    // linked blocks share it). Selected or open: outline in ink.
+    ctx.font = '600 10.5px "Source Serif 4", serif';
+    for (const x of blocks) {
+      const f = x === open ? openBox(x, d.notes) : box(x), on = x === open || bsel.has(x.b.id);
+      if (f.x1 < HEAD || f.x0 > W) continue;
+      const a = edit === null || x === open ? 1 : kin.has(x.b.id) ? 0.5 : 0.25;
+      ctx.globalAlpha = on ? a : a * 0.6; ctx.strokeStyle = on ? C.fg : C.bamboo; ctx.lineWidth = on ? 2 : 1;
+      capsule(f.x0 + 0.5, f.y0 + 0.5, f.x1 - f.x0 - 1, f.y1 - f.y0 - 1, 5); ctx.stroke();
+      const label = x.name + (x.b.shift ? ` ${x.b.shift > 0 ? '+' : '-'}${Math.abs(x.b.shift)}` : '');
+      x.tw = Math.max(TAGH, Math.min(ctx.measureText(label).width + 24, f.x1 - f.x0 - 2));
+      ctx.globalAlpha = a; ctx.fillStyle = C['surface-2']; capsule(f.x0 + 1, f.ty, x.tw, TAGH, 4); ctx.fill();
+      ctx.strokeStyle = on ? C.fg : C.bamboo; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = C[MARKS[x.mark % MARKS.length]]; ctx.beginPath(); ctx.arc(f.x0 + 9, f.ty + TAGH / 2, 3.5, 0, 2 * Math.PI); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.rect(f.x0 + 1, f.ty, x.tw - 3, TAGH); ctx.clip();
+      ctx.fillStyle = C.fg; ctx.fillText(fitText(label, x.tw - 21), f.x0 + 16, f.ty + TAGH / 2 + 0.5); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    // Preview of a result (arpeggio panel, motif dropped on the roll): light capsules with a dashed outline.
+    const phantom = o.phantom?.();
+    if (phantom) {
+      ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+      for (const n of phantom) {
+        const x0 = xOf(n.beat), w = Math.max(6, n.length * ppb - 1.5), y = mid(rank[n.string]) - rad, r = Math.min(rad, w / 2);
+        ctx.fillStyle = C[S[n.string].hand]; ctx.globalAlpha = 0.35; capsule(x0, y, w, h, r); ctx.fill();
+        ctx.strokeStyle = C.fg; ctx.globalAlpha = 0.7; ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
     // The notes before "Nettoyer", as dashed outlines.
     const ghost = o.ghost();
@@ -648,12 +886,12 @@ export function createRoll(canvas, o) {
       ctx.fillText(name, x0 + 11, RULER + 3 + tagH / 2 + 0.5); ctx.restore();
     });
     // Comment pins: a small speech box right of the start of each comment. Hovered or open: full ink.
-    const open = o.commentRange();
+    const openC = o.commentRange();
     if (shown) { ctx.fillStyle = C.fg; ctx.globalAlpha = 0.5; ctx.fillRect(xOf(shown.start), TOP - 3, (shown.end - shown.start) * ppb, 2); ctx.globalAlpha = 1; }
     d.comments.forEach((c, k) => {
       const x = xOf(c.startBeat), y = RULER + 3;
       if (x + PIN < HEAD || x > W) return;
-      const on = k === hoverPin || (open && open.start === c.startBeat && open.end === c.endBeat);
+      const on = k === hoverPin || (openC && openC.start === c.startBeat && openC.end === c.endBeat);
       ctx.fillStyle = C.fg; ctx.globalAlpha = on ? 1 : 0.65;
       ctx.beginPath(); ctx.roundRect(x + 1, y, PIN, PIN - 2, 2); ctx.moveTo(x + 1, y + PIN - 4); ctx.lineTo(x + 1, y + PIN + 2); ctx.lineTo(x + 6, y + PIN - 2); ctx.fill();
       ctx.fillStyle = C.surface; ctx.fillRect(x + 4, y + 3, PIN - 6, 1); ctx.fillRect(x + 4, y + 6, PIN - 8, 1);
@@ -696,22 +934,44 @@ export function createRoll(canvas, o) {
     actions,
     // Call after each change of the draft: drops the ids that no longer exist.
     invalidate() {
-      const ids = new Set(o.draft().notes.map((n) => n.id));
-      const kept = [...sel].filter((id) => ids.has(id));
-      if (kept.length !== sel.size) select(kept);
+      const d = o.draft(), ids = new Set(d.notes.map((n) => n.id)), bids = new Set(editing() === null ? (d.blocks ?? []).map((b) => b.id) : []);
+      const kept = [...sel].filter((id) => ids.has(id)), bkept = [...bsel].filter((id) => bids.has(id));
+      if (kept.length !== sel.size || bkept.length !== bsel.size) select(kept, bkept);
       dirty = true;
     },
     // A string that sounds (a click on a note or a bridge, a note played, a string heard): glow on its bridge, and
     // the string vibrates (not with reduced motion: draw keeps it still).
     light(i) { const now = performance.now(); flash[i] = plucked[i] = now; fxEnd = Math.max(fxEnd, now + VIBRATE); },
     get selection() { return [...sel]; },
-    get hasClip() { return clipboard.length > 0; },
-    select(ids) { select(ids); },
+    get blocks() { return [...bsel]; }, // The selected blocks (none in motif edit mode).
+    get hasClip() { return clipboard !== null; },
+    select(ids, bids = []) { select(ids, bids); },
+    // Runs a command and selects what it adds (keep: the selection stays too).
+    run,
+    // Frame of the selected blocks in px of the canvas ({ x0, x1, y0, y1 } and top, the top of the rows), cut to the
+    // view; null with no selected block, during a drag, in motif edit mode, or out of view.
+    // Frame of the selected notes (2 or more, no block selected), as blockBox; null during a drag or out of view.
+    noteBox() {
+      const ns = drag || bsel.size ? [] : selected();
+      if (ns.length < 2) return null;
+      const rows = ns.map((n) => rank[n.string]);
+      const r = { x0: Math.max(HEAD, xOf(Math.min(...ns.map((n) => n.beat)))), x1: Math.min(W, xOf(Math.max(...ns.map((n) => n.beat + n.length)))),
+        y0: yOf(Math.max(...rows)), y1: yOf(Math.min(...rows)) + rowH, top: TOP, height: H };
+      return r.x1 > r.x0 ? r : null;
+    },
+    blockBox() {
+      if (drag || editing() !== null || !bsel.size) return null;
+      const fs = geo(o.draft()).filter((g) => bsel.has(g.b.id)).map(box);
+      if (!fs.length) return null;
+      const r = { x0: Math.max(HEAD, Math.min(...fs.map((f) => f.x0))), x1: Math.min(W, Math.max(...fs.map((f) => f.x1))),
+        y0: Math.min(...fs.map((f) => f.ty)), y1: Math.max(...fs.map((f) => f.y1)), top: TOP, height: H };
+      return r.x1 > r.x0 ? r : null;
+    },
     refreshHint() { if (!drag) selectionHint(); },
     zoom(f) { zoomAt(f); },
     canZoom(f) { return f > 1 ? ppb < ZOOM.max : ppb > ZOOM.min; },
     fit() {
-      const end = Math.max(songEnd(o.draft()), ...o.draft().sections.map((s) => s.endBeat), 4) + 1;
+      const end = Math.max(songEnd(base()), ...o.draft().sections.map((s) => s.endBeat), 4) + 1;
       ppb = Math.min(ZOOM.max, Math.max(ZOOM.min, (W - HEAD - 16) / end));
       setScroll(0);
       o.view?.();
@@ -731,6 +991,6 @@ export function createRoll(canvas, o) {
       return { x: r.left + Math.min(W - 16, Math.max(HEAD, xOf(beat))), y: r.top + TOP };
     },
     // A new draft: empty selection, start of the song, default zoom.
-    reset() { sel = new Set(); scroll = 0; ppb = ZOOM.start; drag = null; lastLength = 0; hoverPin = pinClick = -1; dirty = true; selectionHint(); },
+    reset() { sel = new Set(); bsel = new Set(); scroll = 0; ppb = ZOOM.start; drag = null; lastLength = 0; hoverPin = pinClick = -1; dirty = true; selectionHint(); },
   };
 }

@@ -11,8 +11,8 @@ format version 1.1). The studio needs no account and no server.
 |---|---|
 | `app/studio.html` | Page: header, drafts panel, overview, toolbar, roll, status line, right column (learner preview, lesson panel with its tabs), dialogs, menus. |
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` and the ring rules (`.str`, `.rot`, `.handpic`, `.radial`, `.ringhud`) come from `style.css`. Hand palette from `settings.css`. |
-| `app/src/studio.js` | Page logic: drafts, autosave, overview, form, sections tab, comments tab and editor, transport, learner preview, right column, import, export, menus, drop zone. |
-| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, and the pure `vibration`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
+| `app/src/studio.js` | Page logic: drafts, autosave, overview, form, sections tab, comments tab and editor, motifs column, motif edit mode, block bar, arpeggio panel, transport, learner preview, right column, import, export, menus, drop zone. |
+| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
@@ -298,7 +298,7 @@ block beat) and `block` (the block id).
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, arrival }, templates: [template] }`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, null). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, arrival, arp }, templates: [template] }`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, null, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | Read only: theme and hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
@@ -381,6 +381,12 @@ px per beat by default, zoom 16 to 256.
 - Notes: capsules on their string, in hand colour, the note name inside
   when the note is 24 px wide or more. Selected: outline in `--fg`. Warning:
   dashed outline in `--bamboo`. The notes before "Nettoyer": dashed capsules.
+- Blocks: see "Motifs in the studio". The roll draws the notes of
+  `expand(draft)`: free notes and block notes look the same; a block also has
+  its frame and its name tag.
+- Preview of a result (`o.phantom()`: the arpeggio of the panel, a motif
+  dragged over the roll): capsules in hand colour at 35 % with a dashed
+  `--fg` outline.
 - Ruler (bar numbers, ticks, playhead triangle), section band (a thin
   bracket and a name tag per passage; drag to create, drag edges, click to
   loop, comment pins), vertical grid lines only (grid steps dotted, beats,
@@ -434,18 +440,25 @@ opens a menu: "Gratter vers l'aigu", "Gratter vers le grave" (active with 2
 notes or more selected) and the spread between two strings: 20, 40, 60 or
 90 ms (default 40). The roll menu also has "Aligner sur la grille" and the
 two strum commands. The clock is right of the overview strip (section
-"Layout"). Below 900 px of toolbar width the "Grille" label hides, below
-860 px the toolbar buttons are 28 px, below 760 px they are 26 px and the
-separators hide.
+"Layout"). Toolbar width (container query), so that no control is cut: from
+1280 px the motif buttons "Répéter", "Créer un motif" and "Arpège" show their
+text (else icon only, the text in the tooltip); below 1360 px the "Grille"
+label hides and the separators get narrower; below 1050 px the toolbar
+buttons are 28 px; below 930 px they are 25 px wide and the separators hide.
+From 900 to 999 px of window the toolbar takes two rows (68 px high).
 
 Ctrl+wheel zooms, wheel scrolls, two fingers scroll and zoom. Keys (roll
-focused): Enter adds a note at the playhead, arrows move by one grid step or
-one string (playhead and keyboard row when nothing is selected), Shift+arrows
-change the length, Delete, Ctrl+A, C, X, V, D, Z, Y, Ctrl+Shift+Z, Escape,
+focused): Enter adds a note at the playhead, arrows move the selected notes
+and blocks by one grid step or one string (playhead and keyboard row when
+nothing is selected), Shift+arrows change the length of the notes, Alt+Up and
+Alt+Down shift by one string ("Décaler"), Delete, Ctrl+A (notes and blocks),
+C, X, V, D, Z, Y, Ctrl+Shift+Z, Escape (empties the selection, then ends the
+motif edit mode),
 Space, Home, 1, 2, 3 (tool, by key position, so AZERTY needs no Shift), G
 (snap), Q (align the selection to the grid), S (strum up), Shift+S (strum
 down), N ("Nettoyer"). The keyboard help ("Raccourcis du studio") lists them,
-with the keys of the entry by the valiha.
+with the keys of the entry by the valiha and a short help "Motifs et blocs"
+(5 lines: create, place, edit once for all, repeat and shift, models).
 
 ## Comments
 
@@ -492,6 +505,176 @@ is in the range (`docs/learner-app.md`, "Comments").
 - Export: an error of a comment in the export dialog opens the tab and the
   editor of this comment.
 - The preview and the share link carry the comments (`lessonMeta`).
+
+## Motifs in the studio
+
+Rule: every motif action is a visible button with a tooltip. Keys are extra.
+One gesture is one command (`chain` of `studio-roll.js` runs several commands
+as one; its label joins the labels of the commands that change the draft).
+
+### Toolbar group "Motifs"
+
+After "Nettoyer", in this order:
+
+- "Répéter" (`#repeatbtn`, menu `#repeatmenu`: "×2", "×4", "×8", "Jusqu'à la
+  fin du passage"). Target: the selected free notes (`repeatNotes`, span
+  `repeatSpan(first start, last end, grid)`: rounded up to the grid step, one
+  step at least) and the selected blocks (`repeatBlocks`, linked copies). With
+  nothing selected: the passage that loops, its free notes (`repeatNotes`,
+  span = the passage length) and a linked block (`placeMotif`) for each of its
+  blocks, L beats apart; label "répéter le passage « name »". "Jusqu'à la fin
+  du passage": as many copies as fit up to the end of the passage that holds
+  the first selected item (else the passage that loops); per block with its
+  motif length. Inactive items say why ("Sélectionnez des notes ou des blocs,
+  ou choisissez un passage.", "Sélectionnez des notes ou des blocs dans un
+  passage.", "Le passage n'a pas la place pour une copie de plus."). The new
+  copies join the selection.
+- "Décaler vers l'aigu" (`#shiftup`) and "Décaler vers le grave"
+  (`#shiftdown`), Alt+Up and Alt+Down: the selected free notes (`moveNotes`
+  with dRow ±1, label "décaler n notes d'une corde") and blocks
+  (`shiftBlocks`), one command. Inactive with "Sélectionnez des notes ou des
+  blocs.".
+- "Créer un motif" (`#motifbtn`): the selected free notes become a motif and
+  one block (`makeMotif`). Start: the first start, down to the grid step.
+  Span: `repeatSpan(start, last end, grid)`. The name popover (`#namepop`, the
+  `.notepop` component) asks the name, prefilled "Motif n"; Enter saves,
+  Escape cancels. The new block is selected. Inactive in the motif edit mode
+  and with no free note selected.
+- "Arpège" (`#arpbtn`, `aria-expanded`): opens or closes the arpeggio panel.
+
+### Left column
+
+Just under the drafts list, the section "Motifs" of the open draft. The
+drafts list takes its content height, half of the column at most; the motifs
+take the rest. Each list scrolls alone. Hidden with no draft and below
+900 px.
+
+- Header: the label "Motifs" and two text buttons, always visible: "Créer un
+  motif" (`#mcreate`, as the toolbar button, inactive with its reason) and
+  "Arpège" (`#marp`, opens or closes the arpeggio panel).
+- One row per motif (`draggable`). Line 1: the name (ellipsis, full name in
+  the tooltip), "n blocs" or "Aucun bloc", and on the right 3 icon buttons
+  with tooltips: "Enregistrer comme modèle" (`addTemplate`, toast "Modèle
+  enregistré."), "Renommer" (name popover, `renameMotif`), "Supprimer"
+  (`removeMotif`; toast "Motif supprimé avec ses n blocs." with "Annuler", a
+  command that puts the motif and its blocks back). Line 2: a picture of its
+  notes (as the drafts) and two small text buttons: "Poser" (`placeMotif` at
+  the playhead, snapped) and "Modifier" (motif edit mode on its first block;
+  with no block, one is placed at the playhead first). A motif with an error
+  has an alert icon before its count and the error in its tooltip. The row of
+  the motif in edit mode is highlighted.
+- Drag a row onto the roll: the roll shows the motif at the beat under the
+  pointer (snapped); the drop places a block there.
+- "Modèles" (`store.templates`, all drafts), same layout: name, "n notes",
+  the icon button "Supprimer le modèle" (`removeTemplate`, toast with
+  "Annuler"); the picture and the text button "Poser" (`motifFromTemplate` at
+  the playhead).
+- Empty texts: "Choisissez des notes, puis « Créer un motif ». Ou ajoutez un
+  arpège." and "Enregistrez un motif comme modèle pour le réutiliser dans
+  toutes vos leçons.".
+
+A command from the column or a drop ends the motif edit mode first.
+
+### Blocks in the roll
+
+- Frame: a light `--bamboo` area (9 %) over the rows and the span of its notes
+  (`blockSpan`), with a thin `--bamboo` outline; name tag on the top line of
+  the frame (`--surface-2`): a dot in the colour of the motif (the note
+  colours, by the place of the motif in the draft: linked blocks share it),
+  the motif name and the shift ("+2", "-1"). A name that does not fit ends
+  with an ellipsis; the block bar shows it in full.
+- Selection: blocks have their own selection (`roll.blocks`), next to the
+  free notes (`roll.selection`). A click on a block note or its frame (or its
+  tag) selects the block, Shift+click toggles it, a rectangle takes both. A
+  drag moves the selected notes and blocks as one group (beat snapped on the
+  grabbed item, vertical drag = rows: `moveNotes` and `moveBlocks`, one
+  command). Double click on a block: motif edit mode. Delete, cut, copy,
+  paste, duplicate work on both. Duplicate of a block = `repeatBlocks(ids,
+  2)`. The clipboard (`copyClip`) keeps the draft uid: in the same draft a
+  block pastes as a linked block (`pasteClip`), elsewhere (or when its motif
+  is gone) as free notes. Right click on a block selects it; with the pencil
+  it opens the menu (it does not remove the block).
+- Selected block: outline in `--fg`, and the floating bar (`#blockbar`, DOM
+  over the roll, above the frame, below it when there is no room) with, first,
+  the full motif name and "n blocs liés" ("1 bloc" when it is alone; with
+  blocks of several motifs: "n blocs" and "n motifs"), then
+  "Modifier le motif" (one block only), "Répéter" (the repeat menu), "Aigu",
+  "Grave", "Détacher" (`detachBlock`, one command for all the selected
+  blocks; the new free notes are selected), "Supprimer". Hidden during a drag,
+  in the motif edit mode and when the block is out of view.
+- Selected notes: with 2 free notes or more selected, no block selected and
+  no drag, the same kind of bar (`#notebar`, `roll.noteBox()`, same placement)
+  shows "Créer un motif", "Répéter" (the repeat menu), "Aigu", "Grave" and,
+  only when the selection has a chord, "Arpéger les accords" (opens the
+  arpeggio panel with the focus on "Arpéger les accords choisis"). It also
+  shows in the motif edit mode, where "Créer un motif" is inactive with its
+  reason. So the motif actions keep a visible text when the toolbar shows
+  icons only.
+- Roll menu: "Créer un motif", "Modifier le motif" (one block selected) and
+  "Reprendre le passage" (the passage under the right click in the band, else
+  the passage that loops).
+- Hints: "Cliquez pour choisir le bloc, glissez pour le déplacer,
+  double-cliquez pour modifier son motif." (hover), "Bloc choisi : glissez
+  pour le déplacer, double-cliquez pour modifier son motif. Alt+↑ ou Alt+↓ le
+  décale d'une corde." (one block selected), else the count ("2 notes et 1
+  bloc sélectionnés", `selText`).
+
+### Motif edit mode
+
+- Starts with a double click on a block, "Modifier le motif" (bar, menu) or
+  "Modifier" (column). The entry by the valiha stops.
+- The roll edits `cur()`: the motif notes seen at the place of the open block,
+  with the motif note ids (`from.note`). Each command of the roll goes through
+  `inMotif(cmd, blockId, tuning)`: all tools and keys work, and the other
+  blocks of the motif follow at once. Selection ids are motif note ids.
+- Drawing: the open block frame in `--fg`; the free notes and the other
+  blocks dimmed (22 %, the blocks of the same motif 50 %), not editable.
+- Banner over the section band (`#motifbanner`): "Motif « name » : vos
+  changements s'appliquent à ses n blocs." and "Terminer". Escape empties
+  the selection, then ends the mode. Undo that removes the block ends it.
+- Hint: "Motif « name » : double-cliquez pour ajouter une note, tous ses
+  blocs suivent. Échap pour terminer."
+- "Créer un motif" is inactive. "Ajouter" of the arpeggio panel adds the
+  arpeggio notes into the motif.
+
+### Passages
+
+- Tab "Passages": under each row, "Reprendre" (`repriseSection`), "Monter" and
+  "Descendre" (`moveSection` with the neighbour), small buttons with an icon
+  and a text, on one line (no wrap in the 300 px column). Tooltips: "Reprendre : ses notes deviennent un motif, et une
+  copie liée se pose juste après. La suite du morceau se décale de L temps.",
+  "Monter : le passage et ses notes passent avant « name ».", "Descendre :
+  ... après « name »." Inactive for the first or last row and for a passage
+  with no length, with the reason.
+- Overview: a chapter dragged 4 px or more follows the pointer; a line
+  (`#chapdrop`) shows the passage edge where it goes; the drop is one
+  `moveSection`. A click with no drag still loops the passage.
+- The loop follows its passage (`movedIndex`).
+
+### Arpeggio panel
+
+`#arppop`, a manual popover of the `.notepop` component, 340 px wide, at the
+left of the window over the drafts column, top at the roll top: the roll shows
+the result at the playhead. Opening it scrolls the roll so that the playhead
+is clear of the panel. No inner scroll.
+
+- "Accord sur": a select of the strings in pitch order ("do 4, corde 2").
+  Default: the lowest selected note, else the last choice, else do 4.
+- "Notes" ("3 notes", "4 notes avec l'octave"), "Figure" ("Montée",
+  "Descente", "Aller-retour", "Basse alternée": `up`, `down`, `updown`,
+  `alberti`), "Rythme" ("Croches" 1/2, "Triolets" 1/3, "Doubles" 1/4),
+  "Longueur" ("1 mesure", "2 mesures", "4 mesures", `beatsPerBar` of the
+  draft): segmented radio groups, arrows move. Kept in `view.arp`.
+- Live preview: the arpeggio at the playhead (snapped) as preview notes in the
+  roll. Hint: "Aperçu de l'arpège à la tête de lecture. Cliquez sur la règle
+  pour le placer ailleurs, puis « Ajouter »."
+- "Écouter": plays it once at the bpm of the draft. "Ajouter": `addArpeggio`
+  at the playhead, the new block is selected, the panel closes.
+- "Arpéger les accords choisis": `chordsToArpeggio` on the selected free
+  notes with the figure and rhythm of the panel. Inactive with the reason
+  when the selection has no chord.
+- The x button, Escape, the "Arpège" button, the entry by the valiha and
+  opening another draft close it.
 
 ## Entry by the valiha
 
@@ -601,9 +784,9 @@ the toolbar, the roll and the status line; on the right the learner preview
 
 | Part | Size |
 |---|---|
-| Drafts column | 232 px, 196 px up to 1380 px of window |
+| Drafts column | 232 px, 196 px up to 1380 px of window. The drafts list takes its content height (half of the column at most), "Motifs" the rest. |
 | Right column | 340 px, 300 px up to 1380 px of window |
-| Overview, toolbar, status line | 66, 46 and 28 px high; 60, 44 and 26 px up to 820 px of window height |
+| Overview, toolbar, status line | 66, 46 and 28 px high; 60, 44 and 26 px up to 820 px of window height; toolbar 68 px from 900 to 999 px of window (two rows) |
 
 - Header: title of the draft, save state (hidden below 1280 px), "points à
   vérifier" (below 1100 px only the icon and the count, the text stays for
@@ -621,14 +804,16 @@ the toolbar, the roll and the status line; on the right the learner preview
 - Overview: the whole lesson with `createOverview` of `lanes.js` on a strip
   of paper (paper tokens in both themes, as in the learner app), the playhead
   and the chosen passage. Above the strip, the passages as typed chapters
-  (buttons, `aria-pressed`, a click loops the passage or stops the loop).
+  (buttons, `aria-pressed`, a click loops the passage or stops the loop, a
+  drag moves the passage).
   Under the notes, one bamboo mark per comment. A frame shows the visible part
   of the roll (`roll.span`). A click on the strip moves the playhead (snapped
   as the ruler) and centres the roll on it; a drag centres the roll on the
   pointer and keeps the playhead (`roll.scrollTo`). Right of the strip: the
   clock "0:06 / 0:20" (`#clock`).
 - Toolbar, in this order: undo, redo; tools, strum menu; "Saisie au valiha",
-  "Nettoyer"; grid, snap; zoom out, zoom in, "Tout afficher"; "Commenter"
+  "Nettoyer"; "Répéter", "Décaler vers l'aigu", "Décaler vers le grave",
+  "Créer un motif", "Arpège" (see "Motifs in the studio"); grid, snap; zoom out, zoom in, "Tout afficher"; "Commenter"
   (`#commentbtn`: the range of the selection, else the passage that loops;
   inactive with "Sélectionnez des notes ou choisissez un passage."); then on
   the right "Tête de lecture au début" (`#home`), "Écouter" (round), loop,
@@ -636,7 +821,7 @@ the toolbar, the roll and the status line; on the right the learner preview
 - Status line: the hint (`#hint`) on the left; on the right (`#pos`) the
   string and the time under the pointer ("Corde 4 (ré 4), mesure 3, temps 2",
   time on the grid step, 1/16 beat when snap is off, through `roll.at`), else
-  the count of selected notes.
+  the count of selected notes and blocks.
 - Learner preview: a switch under its header ("Tombent", "Extérieur",
   "Intérieur", a radio group, arrows move) sets the arrival of the notes,
   kept in `view.arrival`; with no choice yet, the arrival of the learner
