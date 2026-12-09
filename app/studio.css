@@ -85,8 +85,8 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-preview .label { margin: 0; padding: 0 16px; }
 .st-preview canvas { display: block; width: 100%; height: 100%; }
 
-/* Bottom panel: tabs "Leçon" and "Passages" */
-.st-bottom { grid-area: bottom; min-width: 0; min-height: 0; display: grid; grid-template-columns: 112px minmax(0, 1fr); border-top: 1px solid var(--line); }
+/* Bottom panel: tabs "Leçon", "Passages" and "Commentaires" */
+.st-bottom { grid-area: bottom; min-width: 0; min-height: 0; display: grid; grid-template-columns: 136px minmax(0, 1fr); border-top: 1px solid var(--line); }
 .st-tabs { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--line); }
 .st-tabs [role="tab"] { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-weight: 600; text-align: left; cursor: pointer; }
 .st-tabs [role="tab"]:hover { color: var(--fg); }
@@ -115,6 +115,14 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-sec.head { color: var(--muted); font-size: 12px; font-weight: 600; }
 .st-sec .ibtn { width: 32px; height: 32px; }
 .st-sec.now input[name="name"] { border-color: var(--bamboo); }
+/* Comments: one row per comment (range in bars and beats, text on one line, the full text in the tooltip). A click
+   goes to the comment in the roll and opens its editor. */
+.st-comlist { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.st-com { display: grid; grid-template-columns: 300px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+.st-com:hover { background: var(--surface-2); }
+.st-com span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-com b { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.st-com svg.i { width: 16px; height: 16px; color: var(--danger); }
 
 /* Empty state */
 .st-empty { display: none; grid-row: 2 / 4; grid-column: 2 / 4; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }

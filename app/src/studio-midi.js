@@ -100,8 +100,9 @@ export function draftToMidi(d, tuning, MidiClass = globalThis.Midi) {
   return midi.toArray();
 }
 
-// lesson.json object, keys in the order of FORMAT.md.
+// lesson.json object, keys in the order of FORMAT.md. `comments` only when the draft has one or more (format 1.1).
 export function lessonMeta(d) {
+  const comments = (d.comments ?? []).map((c) => ({ startBeat: c.startBeat, endBeat: c.endBeat, text: c.text.trim() }));
   return {
     id: d.id,
     title: d.title.trim(),
@@ -109,6 +110,7 @@ export function lessonMeta(d) {
     tuning: d.tuning,
     bpm: d.bpm,
     sections: d.sections.map((s) => ({ name: s.name.trim(), startBeat: s.startBeat, endBeat: s.endBeat })),
+    ...(comments.length ? { comments } : {}),
     author: d.author.trim(),
     source: d.source.trim(),
     licence: d.licence,
@@ -133,6 +135,9 @@ export function lessonToDraft(meta, bytes, tuning, MidiClass = globalThis.Midi, 
       author: text(meta.author), source: text(meta.source, base.source),
       sections: (Array.isArray(meta.sections) ? meta.sections : [])
         .map((s) => ({ name: text(s.name), startBeat: Number(s.startBeat) || 0, endBeat: Number(s.endBeat) || 0 })),
+      comments: (Array.isArray(meta.comments) ? meta.comments : [])
+        .map((c) => ({ startBeat: Number(c?.startBeat) || 0, endBeat: Number(c?.endBeat) || 0, text: text(c?.text) }))
+        .sort((a, b) => a.startBeat - b.startBeat),
       notes: notes.map((n, k) => ({ id: k + 1, ...n })),
     },
     dropped: unplayable.reduce((sum, u) => sum + u.count, 0),

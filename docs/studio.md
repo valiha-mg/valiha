@@ -3,7 +3,7 @@
 The studio is the page `app/studio.html` of the same PWA. A teacher writes a
 lesson on the 16 strings, listens to it, sees it as the learner sees it, and
 exports the lesson folder for the library (`valiha-library/FORMAT.md`,
-format version 1). The studio needs no account and no server.
+format version 1.1). The studio needs no account and no server.
 
 ## Files
 
@@ -11,15 +11,15 @@ format version 1). The studio needs no account and no server.
 |---|---|
 | `app/studio.html` | Page: header, drafts panel, toolbar, roll, form tabs, preview panel, dialogs, menus. |
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` come from `style.css`. Hand palette from `settings.css`. |
-| `app/src/studio.js` | Page logic: drafts, autosave, form, sections tab, transport, preview, import, export, menus, drop zone. |
+| `app/src/studio.js` | Page logic: drafts, autosave, form, sections tab, comments tab and editor, transport, preview, import, export, menus, drop zone. |
 | `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`). |
-| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, validation, `draftToLesson`, storage. |
+| `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, validation, `draftToLesson`, `fmtRange`, storage. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `bestShift`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
 | `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js` | `npm test`. |
 
-Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`),
+Read only reuse: `tuning.js`, `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MAX`, `readComments`),
 `audio.js` (`createAudio`, `unlock`, `pluck`, `click`; the metronome button
 hides when `click` is missing),
 `lanes.js` (`createLanes`, 4-argument `draw`), `input.js` (`isTextField`),
@@ -39,6 +39,7 @@ tuning), not MIDI numbers.
   id: 'mon-exercice', title: '', instruction: '', bpm: 72, beatsPerBar: 4,
   tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
   sections: [{ name: 'Montée', startBeat: 0, endBeat: 8 }],
+  comments: [{ startBeat: 8, endBeat: 12, text: 'Main gauche plus légère ici.' }],
   notes: [{ id: 1, string: 4, beat: 2, length: 0.5 }],
   updated: '2026-12-07T21:30:00.000Z'
 }
@@ -49,8 +50,13 @@ the teacher changes it. `beatsPerBar` is 2, 3, 4 or 6 ("Temps par mesure").
 It is not in `lesson.json`: it goes into the time signature of `song.mid`.
 
 A new draft (`newDraft`) has an empty id, title and instruction, `bpm` 72,
-`beatsPerBar` 4, no section and no note. The studio fills the author from
-the most recent draft.
+`beatsPerBar` 4, no section, no comment and no note. The studio fills the
+author from the most recent draft. A draft saved before the comments (no
+`comments` field, or not an array) reads as `comments: []` (`loadStore`).
+
+`comments` (format 1.1): the comments of the teacher on time ranges, in
+beats, sorted by `startBeat`. Two comments can overlap. A comment is never on
+one note. UI word: "commentaire" (a "note" is a musical note).
 
 ## Commands and history
 
@@ -69,6 +75,7 @@ undo restores the previous state exactly. One gesture is one command.
 | `strum(ids, direction, spreadBeats, tuning)` | gratter ... See "Strum". |
 | `setMeta(key, value)` | modifier le titre, l'identifiant, ... |
 | `setSections(list)` | modifier les passages (sorted by start) |
+| `setComments(list)` | modifier les commentaires (sorted by start, beats cleaned). One save or one delete of the editor is one command. |
 | `paste(clip, atBeat)`, `duplicate(ids)` | coller ..., dupliquer ... |
 | `cleanNotes(ids, grid, tuning)` | nettoyer ... `cleanTake` on the chosen notes. See "Entry by the valiha". |
 | `addNotes(notes, label)` of a take | enregistrer une note / enregistrer n notes |
@@ -95,12 +102,22 @@ converts the spread from ms with the bpm of the draft:
 export: empty title, bad id (`^[a-z0-9]+(-[a-z0-9]+)*$`, 40 characters),
 bpm not an integer in 30 to 240, instruction over 160 characters, empty
 author or source, no note, section with no name, start not before end, end
-after the lesson end (last note end plus 1 second), overlap. Warnings do not
+after the lesson end (last note end plus 1 second), overlap; comment with no
+text ("Écrivez le texte du commentaire k."), text over 200 characters after
+trim ("Le commentaire k dépasse 200 caractères."), start not before end ("La
+fin du commentaire k doit venir après son début."), end after the lesson end
+("Le commentaire k finit après la fin du morceau."). The field of a comment
+error is `comment-<k>`. Warnings do not
 block: more than 2 notes of one hand at one beat, first note before beat 1,
 two notes that overlap on one string. Each warning has `ids` and `beat`.
 
 `draftToLesson(draft, tuning)` returns the shape of `parseLesson`, so that
-`createLanes` draws the draft as the learner app does.
+`createLanes` draws the draft as the learner app does. Its `comments` come
+from `readComments` of `lesson.js`: in seconds, invalid ones skipped.
+
+`fmtRange(startBeat, endBeat, beatsPerBar)`: a range in bars and beats, both
+from 1, for the comments tab and the editor. Example with 4 beats per bar,
+8 to 13.5: "Mesure 3, temps 1 à mesure 4, temps 2,5".
 
 ## Storage keys
 
@@ -130,8 +147,10 @@ draft, else the most recent one).
 ## Export
 
 - `lessonJson(draft)`: keys in the order of FORMAT.md (`id, title,
-  instruction, tuning, bpm, sections, author, source, licence`), 2-space
-  indent, final newline. Text fields are trimmed.
+  instruction, tuning, bpm, sections, comments, author, source, licence`),
+  2-space indent, final newline. Text fields are trimmed. `comments` is there
+  only when the draft has one or more (a lesson with no comment stays a
+  version 1 file).
 - `draftToMidi(draft, tuning)`: one tempo (`bpm`), time signature
   `[beatsPerBar, 4]` at tick 0, one track, `ticks = round(beat * 480)`,
   velocity 0.8.
@@ -159,9 +178,10 @@ draft, else the most recent one).
   alignment, notes with no string (drop or replace by the nearest string),
   tempo change and merge warnings. Creates a new draft.
 - Lesson folder: select `lesson.json` and `song.mid` together, or drop them.
-  `lessonToDraft` builds a draft. The test suite checks that the 10 starter
+  `lessonToDraft` builds a draft, comments included (sorted by start; a
+  version 1 file gives no comment). The test suite checks that the 10 starter
   lessons go from folder to draft to folder with the same notes, sections and
-  tempo.
+  tempo, and that a folder with comments gives the same `lesson.json` again.
 - Lesson of the path ("Partir d'une leçon du parcours"): copies a starter
   lesson into a new draft. The draft keeps the id of the lesson, so that a
   fixed lesson exports to the same folder. The lesson of the path does not
@@ -173,8 +193,8 @@ Rows: the strings in pitch order, high at the top, hand colour at 7 %, name
 with octave and string number in the header column. Row height fills the
 canvas (no vertical scroll). Time: 64 px per beat by default, zoom 16 to 256.
 Ruler (bar numbers, playhead), section band (drag to create, drag edges, click
-to loop), grid lines, notes in hand colour, selected outline in `--fg`,
-warning outline dashed in `--bamboo`.
+to loop, comment pins), grid lines, notes in hand colour, selected outline in
+`--fg`, warning outline dashed in `--bamboo`.
 
 Grid ("Grille"): 1, 1/2, 1/4, 1/8 or 1/16 beat, and the triplets
 ("Triolets") 1/3, 1/6 or 1/12 beat. The grid lines show each step that is
@@ -218,6 +238,48 @@ Space, Home, 1, 2, 3 (tool, by key position, so AZERTY needs no Shift), G
 (snap), Q (align the selection to the grid), S (strum up), Shift+S (strum
 down), N ("Nettoyer"). The keyboard help ("Raccourcis du studio") lists them,
 with the keys of the entry by the valiha.
+
+## Comments
+
+A comment is a short text of the teacher on a time range: a section or any
+range, never one note. The learner app shows it on the sheet while the time
+is in the range (`docs/learner-app.md`, "Comments").
+
+- Roll: each comment is a pin on the section band, a small speech box of
+  12 px just right of its start (`--fg`, 65 % opacity). Hover or the open
+  editor shows the pin in full ink and its range lightly: a 6 % `--fg` band
+  over the rows and a line at the bottom of the section band. Hint on a pin:
+  "Cliquez pour modifier le commentaire.". A click on a pin opens the editor
+  (on the `click` event, after the browser closes the open popovers). A pin
+  wins over the section under it; the start edge of a section at the same beat
+  stays draggable from its left side.
+- Roll menu (right click): "Commenter le passage" (the section under the
+  right click in the band, else the section that loops; inactive with
+  "Faites un clic droit sur un passage de la bande pour le commenter.") and
+  "Commenter la sélection" (from the first start to the last end of the
+  selected notes; inactive with "Sélectionnez des notes."). A range that has a
+  comment opens it; else the editor makes a new one.
+- Editor (`#notepop`, popover `.notepop` of `style.css`, the same component
+  as in the learner app, no scroll): the label "Commentaire" and the count
+  "n / 200", the range (`fmtRange`), a textarea of 3 lines (`maxlength`
+  200), a trash button "Supprimer" (only for a comment that exists), "Annuler"
+  and "Enregistrer" (inactive with an empty text: "Écrivez un commentaire.").
+  It opens under the pin, the roll scrolls to the pin first. "Enregistrer":
+  the trimmed text, one command `setComments`. "Supprimer": one command, then
+  the toast "Commentaire supprimé" with "Annuler" (one command that puts the
+  list back). Escape or a click outside closes it with no change. Opening
+  another draft closes it.
+- Tab "Commentaires" (third tab of the form, after "Leçon" and "Passages",
+  same panel rules as "Passages"): one row per comment, the range in bars and
+  beats (`fmtRange`) and the text on one line (the full text in the
+  tooltip). A row with an error has an alert icon, and the tooltip gives the
+  error. A click moves the playhead to the start, scrolls the roll to the pin
+  and opens the editor. Empty: "Aucun commentaire. Faites un clic droit sur un
+  passage de la bande ou sur des notes sélectionnées, puis choisissez
+  « Commenter »." Up, Down, Left and Right move between the 3 tabs.
+- Export: an error of a comment in the export dialog opens the tab and the
+  editor of this comment.
+- The preview and the share link carry the comments (`lessonMeta`).
 
 ## Entry by the valiha
 
@@ -320,7 +382,7 @@ is taken as a strum group and keeps its spread. Use "Aligner sur la grille"
 ## Layout
 
 No page scroll. Header 56 px, drafts 260 px, toolbar 44 px, form panel
-188 px, learner preview 320 px (open by default from 1280 px; below 1180 px
+188 px (tab column 136 px), learner preview 320 px (open by default from 1280 px; below 1180 px
 it covers the right part of the roll, `min(300px, 45%)` wide). Below 900 px: a message says that the
 studio needs a computer or a landscape tablet; the drafts open read only and
 the export works.

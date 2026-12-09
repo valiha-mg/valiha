@@ -1,5 +1,5 @@
 // Teacher studio page: drafts, editor, playback, learner preview, import, export, autosave.
-import { loadTuning, loadPath } from './lesson.js';
+import { loadTuning, loadPath, COMMENT_MAX } from './lesson.js';
 import { stringForMidi } from './tuning.js';
 import { createAudio } from './audio.js';
 import { createLanes } from './lanes.js';
@@ -8,7 +8,7 @@ import { createRoll } from './studio-roll.js';
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
-  addNotes, removeNotes, cleanNotes, nextId, snap,
+  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange,
 } from './studio-model.js';
 import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
@@ -145,6 +145,7 @@ function openDraft(uid) {
   const d = store.drafts.find((x) => x.uid === uid) ?? null, prev = store.open;
   stopCapture();
   stop();
+  if (editing) $('notepop').hidePopover();
   lastTake = [];
   ghost = null;
   hist = d ? createHistory(d) : null;
@@ -214,6 +215,7 @@ function commit(cmd) {
 }
 function changed() {
   ghost = null;
+  if (editing) $('notepop').hidePopover(); // Its comment index may change.
   putDraft(hist.draft);
   scheduleSave();
   refresh();
@@ -235,6 +237,7 @@ function refresh() {
   if (!d) return;
   renderForm();
   renderSections();
+  renderComments();
   renderToolbar();
   roll.invalidate();
 }
@@ -346,20 +349,22 @@ $('panel-lesson').addEventListener('focusout', (e) => {
 field('instruction').addEventListener('input', renderCount);
 
 /* ---------- Tabs ---------- */
+const TABS = ['lesson', 'sections', 'comments'];
 function selectTab(name) {
-  for (const t of ['lesson', 'sections']) {
+  for (const t of TABS) {
     const on = t === name, tab = $(`tab-${t}`);
     tab.setAttribute('aria-selected', String(on));
     tab.tabIndex = on ? 0 : -1;
     $(`panel-${t}`).hidden = !on;
   }
 }
-$('tab-lesson').onclick = () => selectTab('lesson');
-$('tab-sections').onclick = () => selectTab('sections');
+for (const t of TABS) $(`tab-${t}`).onclick = () => selectTab(t);
 document.querySelector('.st-tabs').addEventListener('keydown', (e) => {
-  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+  if (!d) return;
   e.preventDefault();
-  const next = $('tab-lesson').getAttribute('aria-selected') === 'true' ? 'sections' : 'lesson';
+  const i = TABS.findIndex((t) => $(`tab-${t}`).getAttribute('aria-selected') === 'true');
+  const next = TABS[(i + d + TABS.length) % TABS.length];
   selectTab(next);
   $(`tab-${next}`).focus();
 });
@@ -430,6 +435,73 @@ $('addsection').onclick = () => {
     rows[rows.length - 1]?.select();
   }
 };
+
+/* ---------- Comments ---------- */
+// The comment editor (#notepop, a popover under the pin of the comment): one command per save or delete.
+// editing: { k: index in draft.comments, -1 for a new comment, startBeat, endBeat } while it is open.
+let editing = null;
+function openComment(k, startBeat, endBeat) {
+  const c = draft().comments[k];
+  editing = { k: c ? k : -1, startBeat: c?.startBeat ?? startBeat, endBeat: c?.endBeat ?? endBeat };
+  $('noterange').textContent = fmtRange(editing.startBeat, editing.endBeat, draft().beatsPerBar);
+  $('notetext').value = c?.text ?? '';
+  $('notedel').hidden = !c;
+  renderNote();
+  roll.reveal(editing.startBeat);
+  const at = roll.pinPoint(editing.startBeat);
+  openMenu($('notepop'), at.x - 8, at.y + 4);
+  $('notetext').focus();
+  roll.invalidate();
+}
+// A range that has a comment opens it; else a new comment on the range.
+function commentRange(start, end) {
+  const k = draft().comments.findIndex((c) => Math.abs(c.startBeat - start) < 1e-6 && Math.abs(c.endBeat - end) < 1e-6);
+  openComment(k, start, end);
+}
+// From the list or an error of the export: the playhead goes to the comment, then the editor opens.
+function editComment(k) {
+  const c = draft().comments[k];
+  if (!c) return;
+  playhead = c.startBeat;
+  openComment(k, c.startBeat, c.endBeat);
+}
+function renderNote() {
+  const n = $('notetext').value.length;
+  $('notecount').textContent = `${n} / ${COMMENT_MAX}`;
+  setDisabled($('notesave'), !$('notetext').value.trim(), 'Écrivez un commentaire.', 'Enregistrer');
+}
+$('notetext').addEventListener('input', renderNote);
+$('notepop').addEventListener('toggle', (e) => {
+  if (e.newState === 'open') return;
+  editing = null;
+  roll?.invalidate();
+});
+$('notecancel').onclick = () => $('notepop').hidePopover();
+$('notesave').onclick = (e) => {
+  const text = $('notetext').value.trim();
+  if (disabled(e.currentTarget) || !editing) return;
+  const { k, startBeat, endBeat } = editing;
+  commit(setComments([...draft().comments.filter((_, j) => j !== k), { startBeat, endBeat, text }]));
+  $('notepop').hidePopover();
+};
+$('notedel').onclick = () => {
+  const old = draft().comments, k = editing?.k ?? -1;
+  $('notepop').hidePopover();
+  if (k >= 0 && commit(setComments(old.filter((_, j) => j !== k)))) toast('Commentaire supprimé', () => commit(setComments(old)));
+};
+
+function renderComments() {
+  const d = draft(), bad = new Map();
+  for (const e of checks.errors) if (e.field.startsWith('comment-') && !bad.has(e.field)) bad.set(e.field, e.text);
+  $('nocomments').hidden = d.comments.length > 0;
+  $('comlist').replaceChildren(...d.comments.map((c, k) => {
+    const why = bad.get(`comment-${k}`), b = h('button', { type: 'button', className: 'st-com', onclick: () => editComment(k) },
+      h('span', { textContent: fmtRange(c.startBeat, c.endBeat, d.beatsPerBar) }), h('b', { textContent: c.text.trim() }));
+    b.title = why ?? c.text.trim();
+    if (why) b.append(icon('alert'));
+    return h('li', {}, b);
+  }));
+}
 
 /* ---------- Playback ---------- */
 // The range that plays: the chosen section, else the chosen notes when the loop is on, else the whole lesson.
@@ -840,8 +912,8 @@ function menuItem(menu, label, key, off, why, fn) {
   const b = h('button', { type: 'button', onclick: () => {
     if (off) return;
     menu.hidePopover();
-    fn();
     $('roll').focus();
+    fn();
   } }, h('span', { textContent: label }), h('kbd', { textContent: key }));
   b.setAttribute('role', 'menuitem');
   if (off) { b.setAttribute('aria-disabled', 'true'); b.title = why; }
@@ -854,8 +926,10 @@ const strumItems = (m) => {
     menuItem(m, 'Gratter vers le grave', 'Maj+S', off, why, () => roll.actions.strum('down')),
   ];
 };
-function showRollMenu(x, y) {
+// at.section: the section under a right click in the section band, else -1 (then the section that loops, if any).
+function showRollMenu(x, y, at = { section: -1 }) {
   const m = $('ctxmenu'), none = !roll.selection.length, A = roll.actions, pick = 'Sélectionnez des notes.';
+  const d = draft(), s = d.sections[at.section >= 0 ? at.section : section], r = notesRange(d, roll.selection);
   m.replaceChildren(
     menuItem(m, 'Couper', 'Ctrl+X', none, pick, A.cut),
     menuItem(m, 'Copier', 'Ctrl+C', none, pick, A.copy),
@@ -866,6 +940,9 @@ function showRollMenu(x, y) {
     menuItem(m, 'Aligner sur la grille', 'Q', none, pick, A.quantize),
     menuItem(m, 'Nettoyer', 'N', !cleanIds().length, CLEAN_WHY, cleanUp),
     ...strumItems(m),
+    h('hr'),
+    menuItem(m, 'Commenter le passage', '', !s, 'Faites un clic droit sur un passage de la bande pour le commenter.', () => commentRange(s.startBeat, s.endBeat)),
+    menuItem(m, 'Commenter la sélection', '', none, pick, () => commentRange(r.start, r.end)),
     h('hr'),
     menuItem(m, 'Annuler', 'Ctrl+Z', !hist.canUndo, 'Rien à annuler', undo),
     menuItem(m, 'Rétablir', 'Ctrl+Y', !hist.canRedo, 'Rien à rétablir', redo),
@@ -1043,6 +1120,10 @@ function goTo(item) {
   }
   const k = item.field;
   if (k === 'notes') return $('roll').focus();
+  if (k.startsWith('comment-')) {
+    selectTab('comments');
+    return editComment(Number(k.slice(8)));
+  }
   if (k === 'sections' || k.startsWith('section-')) {
     selectTab('sections');
     const rows = $('seclist').querySelectorAll('li.st-sec:not(.head) [name="name"]');
@@ -1195,6 +1276,8 @@ async function start() {
     cursor: () => (mode === 'step' && mic ? { beat: playhead, length: entryLength() } : null),
     ghost: () => ghost?.notes ?? null,
     clean: cleanUp,
+    editComment,
+    commentRange: () => (editing ? { start: editing.startBeat, end: editing.endBeat } : null),
   });
   lanes = createLanes($('lanes'), tuning, C, reduce);
   renderView();

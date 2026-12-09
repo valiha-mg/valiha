@@ -56,6 +56,8 @@ try {
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-keep" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/></symbol>
 </svg>
 
@@ -186,11 +188,14 @@ try {
           <h2 id="ltitle">Chargement de la leçon</h2>
           <p class="cons" id="cons"></p>
         </div>
+        <!-- The comment at the playhead: from the lesson ("Commentaire") or from the learner ("Mon commentaire"). A typed
+             note under the instruction, over the top of the lanes: it never moves the lanes or the next string. -->
+        <div class="remarkat"><div class="remark" id="remark" role="note" hidden><p class="k" id="remarkk"></p><p class="t" id="remarktxt"></p></div></div>
         <section class="lanes" aria-label="Cordes déroulées, les notes tombent vers les chevalets">
           <canvas id="lanes"></canvas>
           <div class="judge" id="judge"></div>
           <div class="countin" aria-live="polite"></div>
-          <div class="toast" id="toast" role="status" hidden><b id="toasttxt"></b></div>
+          <div class="toast" id="toast" role="status" hidden><b id="toasttxt"></b><button class="btn" id="toastbtn" type="button" hidden>Annuler</button></div>
         </section>
         <div class="next">
           <p><span class="k">Prochaine corde</span><b id="nextname"></b></p>
@@ -274,8 +279,10 @@ try {
   <footer class="floor">
     <!-- Sections as chapters: "Tout" and the free range on the left, one tag per section over its time on the strip. -->
     <div class="track">
-      <div class="chips" id="chips"></div>
+      <div class="chips" id="chips"><button class="chipx" id="commentbtn" type="button" aria-label="Commenter ce passage" title="Commenter ce passage"><svg class="i"><use href="#i-comment"/></svg></button></div>
       <div class="seclab" id="seclab" role="group" aria-label="Passages"></div>
+      <!-- A mark at the start of each comment, over the chapters (app.js, renderRemarks). -->
+      <div class="remarks" id="remarks" role="group" aria-label="Commentaires"></div>
       <span class="clock" id="clock">0:00 / 0:00</span>
       <div class="ribbon antemoro"><canvas id="map" aria-label="Aperçu de la leçon. Cliquez pour déplacer la tête de lecture."></canvas></div>
     </div>
@@ -325,6 +332,7 @@ try {
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
     <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt (le centre du cercle, si les notes arrivent sur le cercle). Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>
     <p>Les mains à gauche et à droite du cercle montrent les doigts à utiliser, puis le doigt qui joue, à la couleur de la note. Pour les masquer, décochez « Illustration des mains » (onglet Affichage).</p>
+    <p>Un commentaire de l'enseignant s'affiche sur la feuille quand la lecture passe dans son passage. Une marque le signale au-dessus de l'aperçu. Pour écrire votre commentaire, choisissez un passage ou faites une sélection, puis cliquez sur la bulle à droite de « Tout ». Il reste sur cet appareil.</p>
     <p>Autour du cercle, chaque corde qui sonne pousse une vague à la couleur de sa note : do rouge, sol orange, ré jaune, la vert, mi bleu, si indigo, fa violet. Deux notes à la quinte ont des couleurs voisines, deux notes à la tierce des couleurs opposées. Le nom de la note grossit au même moment, selon le volume. Réglez sa « Sensibilité de la membrane » dans Réglages, onglet Affichage.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-keys" aria-labelledby="help-tab-keys" hidden>
@@ -362,6 +370,17 @@ try {
 <div id="inputmenu" class="menu" role="menu" aria-label="Entrée" popover></div>
 <div id="diskmenu" class="menu" role="menu" aria-label="Options du disque" popover></div>
 <div id="moremenu" class="menu" role="menu" aria-label="Autres disques" popover></div>
+<!-- Editor of a comment of the learner (app.js), the same component as in the studio (style.css, .notepop). No scroll. -->
+<div id="notepop" class="notepop" popover aria-labelledby="notepoptitle">
+  <div class="notehead"><p class="label" id="notepoptitle">Mon commentaire</p><span class="notecount" id="notecount">0 / 200</span></div>
+  <p class="noterange" id="noterange"></p>
+  <textarea id="notetext" maxlength="200" rows="3" aria-labelledby="notepoptitle" aria-describedby="noterange notecount"></textarea>
+  <div class="notebtns">
+    <button class="ibtn" id="notedel" type="button" aria-label="Supprimer" title="Supprimer"><svg class="i"><use href="#i-trash"/></svg></button>
+    <button class="btn" id="notecancel" type="button">Annuler</button>
+    <button class="btn primary" id="notesave" type="button">Enregistrer</button>
+  </div>
+</div>
 <input id="diskfile" type="file" accept=".zip,.json,.mid,.midi" multiple hidden>
 
 <!-- Dialog of a disc (app.js, ask): a new disc to add to Mes disques, or a received disc to remove. No scroll. -->

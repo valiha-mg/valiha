@@ -1,5 +1,6 @@
 // Studio model: drafts, edit commands, undo history, clipboard, validation, storage. Pure, no DOM.
 // A draft holds beats (quarter notes) and string indexes, not ticks, seconds or MIDI numbers.
+import { COMMENT_MAX, readComments } from './lesson.js';
 
 export const STORE_KEY = 'valiha.studio.v1';
 export const PREVIEW_KEY = 'valiha.preview.v1';
@@ -25,7 +26,7 @@ export function newDraft(now = Date.now()) {
     uid: `d-${now}`,
     id: '', title: '', instruction: '', bpm: 72, beatsPerBar: 4,
     tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
-    sections: [], notes: [],
+    sections: [], comments: [], notes: [],
     updated: new Date(now).toISOString(),
   };
 }
@@ -253,6 +254,26 @@ export function setSections(list) {
   });
 }
 
+// list: [{ startBeat, endBeat, text }]. Sorted by start; overlap is allowed.
+export function setComments(list) {
+  return cmd('modifier les commentaires', (d) => {
+    const comments = [...list].sort((a, b) => a.startBeat - b.startBeat)
+      .map((c) => ({ startBeat: clean(c.startBeat), endBeat: clean(c.endBeat), text: c.text }));
+    return JSON.stringify(comments) === JSON.stringify(d.comments) ? d : { ...d, comments };
+  });
+}
+
+// "mesure 3, temps 1,5": a beat as bar and beat in the bar, both from 1.
+export function barBeat(beat, perBar) {
+  const bar = Math.floor(clean(beat / perBar) + 1e-9);
+  return `mesure ${bar + 1}, temps ${fmtBeat(beat - bar * perBar + 1)}`;
+}
+// "Mesure 3, temps 1 à mesure 5, temps 1".
+export const fmtRange = (start, end, perBar) => {
+  const a = barBeat(start, perBar);
+  return `${a[0].toUpperCase()}${a.slice(1)} à ${barBeat(end, perBar)}`;
+};
+
 // Grid 0 means free placement: the beat rounds to one tick.
 export const snap = (beat, grid) => {
   const g = grid > 0 ? grid : TICK;
@@ -288,7 +309,7 @@ export function sectionsOverlap(list) {
 /* ---------- Validation ---------- */
 
 // errors block the export: [{ field, text }]. warnings do not: [{ ids, beat, text }], sorted by beat.
-// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'notes' | 'sections' | 'section-<k>'.
+// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'notes' | 'sections' | 'section-<k>' | 'comment-<k>'.
 export function validate(d, tuning) {
   const errors = [], warnings = [];
   const err = (field, text) => errors.push({ field, text });
@@ -309,6 +330,13 @@ export function validate(d, tuning) {
     else if (d.notes.length && s.endBeat > last + 1e-6) err(`section-${k}`, `Le passage « ${name} » finit après la fin du morceau.`);
   });
   if (sectionsOverlap(d.sections)) err('sections', 'Les passages ne doivent pas se chevaucher.');
+  d.comments.forEach((c, k) => {
+    const text = c.text.trim();
+    if (!text) err(`comment-${k}`, `Écrivez le texte du commentaire ${k + 1}.`);
+    else if (text.length > COMMENT_MAX) err(`comment-${k}`, `Le commentaire ${k + 1} dépasse ${COMMENT_MAX} caractères.`);
+    if (!(c.startBeat < c.endBeat)) err(`comment-${k}`, `La fin du commentaire ${k + 1} doit venir après son début.`);
+    else if (d.notes.length && c.endBeat > last + 1e-6) err(`comment-${k}`, `Le commentaire ${k + 1} finit après la fin du morceau.`);
+  });
 
   // A hand plays two strings at once at most.
   const groups = new Map();
@@ -356,6 +384,7 @@ export function draftToLesson(d, tuning) {
     duration: end + 1,
     notes,
     sections: d.sections.map((s) => ({ name: s.name, start: s.startBeat * sec, end: s.endBeat * sec })),
+    comments: readComments(d.comments, (b) => b * sec, end + 1),
     unplayable: [],
   };
 }
@@ -378,7 +407,7 @@ export function loadStore(storage) {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
     if (v && Array.isArray(v.drafts)) {
       const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
-        .map((d) => ({ ...newDraft(0), ...d }));
+        .map((d) => ({ ...newDraft(0), ...d, comments: Array.isArray(d.comments) ? d.comments : [] }));
       return { drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view) };
     }
   } catch { /* No storage or bad JSON: start empty. */ }

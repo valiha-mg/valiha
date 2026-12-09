@@ -1,6 +1,8 @@
 // Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
 // header, path, "Mes disques", sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
-import { parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle } from './lesson.js';
+import {
+  parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENT_MAX,
+} from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
 import {
   loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay, toReplay,
@@ -278,11 +280,7 @@ function bindMenu(menu, button, fill) {
   menu.addEventListener('toggle', (e) => {
     btn.el?.setAttribute('aria-expanded', e.newState === 'open');
     if (e.newState !== 'open' || !btn.el) return;
-    const r = btn.el.getBoundingClientRect(), m = menu.getBoundingClientRect();
-    const top = r.top > innerHeight / 2 ? r.top - m.height - 4 : r.bottom + 4;
-    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(top, innerHeight - m.height - 8))}px`;
-    menu.dataset.placed = '';
+    place(menu, btn.el);
     (menu.querySelector('[aria-checked="true"]') ?? menu.querySelector('button:not([aria-disabled="true"])'))?.focus();
   });
   // The keys stay in the menu: arrows move the focus, and no key reaches the shortcuts of the lesson or the tuner.
@@ -295,6 +293,14 @@ function bindMenu(menu, button, fill) {
       items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
     });
   }
+}
+// Places an open popover next to `el`: above it when `el` is in the lower half of the window, inside the window.
+function place(menu, el) {
+  const r = el.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  const top = r.top > innerHeight / 2 ? r.top - m.height - 4 : r.bottom + 4;
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(top, innerHeight - m.height - 8))}px`;
+  menu.dataset.placed = '';
 }
 const separator = () => document.createElement('hr');
 const ONLY_ONE = 'Impossible de supprimer le seul valiha. Créez-en un autre avant.';
@@ -399,10 +405,12 @@ helpTabs.addEventListener('keydown', (e) => {
   tab.focus();
 });
 
-// One toast at a time. Problems stay 5 s.
-function toast(text, ms = 2800) {
+// One toast at a time. Problems stay 5 s. action: the function of the button "Annuler", or null.
+function toast(text, ms = 2800, action = null) {
   const T = $('toast');
   $('toasttxt').textContent = text;
+  $('toastbtn').hidden = !action;
+  $('toastbtn').onclick = () => { T.hidden = true; action(); };
   T.hidden = true; void T.offsetWidth; T.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { T.hidden = true; }, ms);
@@ -414,6 +422,8 @@ const refreshWait = () => setDisabled($('wait'), listen, "Mode attente : inactif
 let ready = false; // A lesson is loaded.
 function setReady(value) {
   ready = value;
+  if (!value) showRemark(null);
+  renderCommentBtn();
   for (const id of TRANSPORT) setDisabled($(id), !ready || tuneOn(), ready ? TUNING_ON : NO_LESSON, $(id).dataset.label);
   if (ready && !tuneOn()) { setBpm(bpm); refreshWait(); }
 }
@@ -506,6 +516,7 @@ function selectRange(k, r = null, at = null) {
   shown = lesson.notes.filter((n) => n.time >= range.start && n.time < range.end);
   for (const b of document.querySelectorAll('.track [data-k]')) b.setAttribute('aria-pressed', b.dataset.k === String(sel));
   $('custom').hidden = sel !== 'custom';
+  renderCommentBtn();
   seek(at ?? range.start);
 }
 
@@ -867,6 +878,7 @@ function frame(ts) {
       });
     } else radial.draw(at, shown, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
     overview.draw(t, lesson, drag ?? (sel === -1 ? null : range), gradeOf);
+    showRemark(commentAt(remarks, at));
     $('clock').textContent = `${mmss(t)} / ${mmss(lesson.duration)}`;
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
@@ -1254,7 +1266,7 @@ function renderChips() {
   custom.innerHTML = `<button type="button" class="chip" aria-pressed="true">Sélection</button><button type="button" class="chipx" aria-label="Effacer la sélection" title="Effacer la sélection">${icon('x')}</button>`;
   custom.firstChild.onclick = () => seek(range.start);
   custom.lastChild.onclick = () => selectRange(-1, null, t);
-  $('chips').replaceChildren(chip('Tout', -1), custom);
+  $('chips').replaceChildren(chip('Tout', -1), custom, $('commentbtn'));
   $('seclab').replaceChildren(...lesson.sections.map((sec, k) => {
     const b = chip(sec.name, k);
     b.title = sec.name;
@@ -1263,6 +1275,101 @@ function renderChips() {
     return b;
   }));
 }
+
+/* ---------- Comments ---------- */
+// The comments of the lesson (from the teacher, lesson.comments) and of the learner (key valiha.comments.v1, seconds at
+// base tempo, by lesson id; none in the preview). While the time is in a comment, the sheet shows it (the latest start
+// wins; on a tie, the comment of the learner). A mark at the start of each comment sits over the chapters: a click on a
+// mark of the teacher moves the playhead there, a click on a mark of the learner opens the editor.
+let myComments = preview ? {} : loadComments(store);
+let remarks = []; // [{ start, end, text, mine, k }]: k is the index in the list of the learner for the lesson.
+function renderRemarks() {
+  const own = (myComments[lesson.id] ?? []).map((c, k) => ({ ...c, mine: true, k }));
+  remarks = [...lesson.comments.map((c) => ({ ...c, mine: false })), ...own].sort((a, b) => a.start - b.start);
+  $('remarks').replaceChildren(...remarks.map((c) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: c.mine ? 'mine' : '', innerHTML: icon('comment') });
+    b.title = `${c.mine ? 'Mon commentaire' : 'Commentaire'} : ${c.text}`;
+    b.setAttribute('aria-label', b.title);
+    b.style.left = `${(c.start / lesson.duration) * 100}%`;
+    b.onclick = () => {
+      if (c.mine) openMine(c.k, c.start, c.end, b);
+      else if (c.start < range.start || c.start >= range.end) selectRange(-1, null, c.start);
+      else seek(c.start);
+    };
+    return b;
+  }));
+  shownRemark = undefined;
+  renderCommentBtn();
+}
+let shownRemark;
+function showRemark(c) {
+  if (c === shownRemark) return;
+  shownRemark = c;
+  $('remark').hidden = !c;
+  $('remark').classList.remove('open');
+  if (!c) return;
+  $('remark').classList.toggle('mine', c.mine);
+  $('remarkk').textContent = c.mine ? 'Mon commentaire' : 'Commentaire';
+  $('remarktxt').textContent = $('remark').title = c.text;
+}
+$('remark').onclick = () => $('remark').classList.toggle('open');
+function renderCommentBtn() {
+  const b = $('commentbtn');
+  setDisabled(b, preview || !lesson || sel === -1, preview ? "Les commentaires ne sont pas enregistrés dans l'aperçu."
+    : 'Choisissez un passage ou faites une sélection pour le commenter.', 'Commenter ce passage');
+  b.setAttribute('aria-label', b.title);
+}
+// The editor (#notepop). editing: { id: lesson id, k: index in the list of the learner or -1, start, end } while open.
+let editing = null;
+function openMine(k, start, end, anchor) {
+  const c = myComments[lesson.id]?.[k], s = lesson.sections.find((x) => Math.abs(x.start - start) < 1e-6 && Math.abs(x.end - end) < 1e-6);
+  editing = { id: lesson.id, k: c ? k : -1, start, end };
+  $('noterange').textContent = s ? `Passage « ${s.name} »` : `Sélection de ${mmss(start)} à ${mmss(end)}`;
+  $('notetext').value = c?.text ?? '';
+  $('notedel').hidden = !c;
+  renderNote();
+  $('notepop').showPopover();
+  place($('notepop'), anchor);
+  $('notetext').focus();
+}
+function renderNote() {
+  $('notecount').textContent = `${$('notetext').value.length} / ${COMMENT_MAX}`;
+  setDisabled($('notesave'), !$('notetext').value.trim(), 'Écrivez un commentaire.', 'Enregistrer');
+}
+// Writes the list of the learner for lesson `id`. False when the storage refuses it.
+function saveMine(id, list) {
+  const all = { ...myComments };
+  if (list.length) all[id] = [...list].sort((a, b) => a.start - b.start);
+  else delete all[id];
+  if (!saveComments(all, store)) {
+    toast("Le commentaire n'a pas pu être enregistré : le navigateur bloque le stockage.", 5000);
+    return false;
+  }
+  myComments = all;
+  if (lesson) renderRemarks();
+  return true;
+}
+// The button opens the comment of the learner on the selected range, or a new one.
+on('commentbtn', (e) => {
+  const k = (myComments[lesson.id] ?? []).findIndex((c) => Math.abs(c.start - range.start) < 1e-6 && Math.abs(c.end - range.end) < 1e-6);
+  openMine(k, range.start, range.end, e.currentTarget);
+});
+$('notetext').addEventListener('input', renderNote);
+// The keys stay in the editor: no shortcut of the lesson. Escape closes it (the browser).
+$('notepop').addEventListener('keydown', (e) => e.stopPropagation());
+$('notepop').addEventListener('toggle', (e) => { if (e.newState !== 'open') editing = null; });
+$('notecancel').onclick = () => $('notepop').hidePopover();
+$('notesave').onclick = (e) => {
+  const text = $('notetext').value.trim();
+  if (disabled(e.currentTarget) || !editing) return;
+  const { id, k, start, end } = editing;
+  if (saveMine(id, [...(myComments[id] ?? []).filter((_, j) => j !== k), { start, end, text }])) $('notepop').hidePopover();
+};
+$('notedel').onclick = () => {
+  const { id, k } = editing, old = myComments[id] ?? [];
+  $('notepop').hidePopover();
+  if (saveMine(id, old.filter((_, j) => j !== k))) toast('Commentaire supprimé.', 5000, () => saveMine(id, old));
+};
 
 /* ---------- Path drawer (phone) ---------- */
 function setDrawer(open) {
@@ -1288,6 +1395,7 @@ function showLesson() {
   showHead(preview ? 'Aperçu' : mineOf(lesson.id) ? 'Mes disques' : `Leçon ${lessonIndex() + 1}`, lesson.title, lesson.instruction);
   setBpm(lesson.bpm);
   renderChips();
+  renderRemarks();
   setReady(true);
   renderPath();
   selectRange(-1);

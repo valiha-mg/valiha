@@ -518,6 +518,17 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .sheethead h2 { margin: .7rem 0 0; font: 600 2.8rem/1.1 var(--font-text); }
 .cons { margin: .5rem 0 0; color: var(--paper-dim); font-style: italic; font-size: 1.5rem; line-height: 1.35; }
 .sheet .lanes { position: relative; flex: 1; min-height: 3rem; margin-top: 1.6rem; }
+/* The comment at the playhead: a typed paper note under the instruction (under the title when the instruction is
+   hidden). It lies over the top of the lanes (the notes far ahead), so it never moves the lanes or the next string.
+   Five lines at most on a computer (200 characters fit at 1024 x 768). The comment of the learner is on kraft. */
+.remarkat { position: relative; z-index: 2; flex: none; height: 0; }
+.remark { position: absolute; top: .8rem; left: 0; max-width: 100%; padding: .6rem 1rem .7rem; rotate: -.4deg; color: var(--label-ink); background: var(--paper), var(--label);
+  box-shadow: inset 0 0 0 1px var(--label-edge), 0 .2rem .4rem rgba(40, 24, 8, .25); }
+.remark.mine { color: var(--kraft-ink); background: var(--paper), var(--kraft); }
+.remark p { margin: 0; }
+.remark .k { color: inherit; font: 700 max(10px, 1.1rem)/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.remark.open .t { display: block; } /* A tap shows the whole text of a cut comment (phone). */
+.remark .t { display: -webkit-box; margin-top: .4rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow-wrap: anywhere; font: 400 max(10px, 1.3rem)/1.3 var(--font-text); }
 .lanes canvas { display: block; width: 100%; height: 100%; }
 /* Next string: name and octave (a dot in the colour of each note), then the hand and the finger in italics. */
 .next { flex: none; min-height: 6.4rem; margin-top: 1.2rem; padding-top: 1rem; box-shadow: inset 0 1px 0 var(--rule); }
@@ -580,6 +591,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   padding: 10px 14px; border-radius: 2px; background: var(--fg); color: var(--surface); animation: toast .35s ease-out;
 }
 .toast b { display: block; font: 700 14px var(--font-text); }
+.toast .btn { height: 30px; flex: none; pointer-events: auto; border-color: var(--surface); background: var(--surface); color: var(--fg); }
 @keyframes toast { from { opacity: 0; transform: translateY(-8px); } }
 .panel {
   position: absolute; inset: 0; z-index: 2; margin: auto; width: min(360px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto;
@@ -629,6 +641,13 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .seclab { grid-area: seclab; position: relative; height: 2.6rem; margin: 0 calc(1rem + 8px); }
 .seclab .chip { position: absolute; top: 0; height: 100%; min-width: 0; padding: 0 .4rem; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .seclab .chip::before { inset: 0 1px 0 0; }
+/* Comment marks: a small typed tag at the start of each comment, over the chapters and the top edge of the strip (the
+   same time axis as the chapters). The tooltip has the text. The marks of the learner are on kraft. */
+.remarks { grid-area: seclab; position: relative; z-index: 1; height: 2.6rem; margin: 0 calc(1rem + 8px); pointer-events: none; }
+.remarks button { position: absolute; bottom: -1.5rem; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: .2rem;
+  pointer-events: auto; cursor: pointer; color: var(--label-ink); background: var(--paper), var(--label); box-shadow: inset 0 0 0 1px var(--label-edge), 0 1px 2px rgba(0, 0, 0, .3); }
+.remarks button.mine { color: var(--kraft-ink); background: var(--paper), var(--kraft); }
+.remarks svg.i { width: 1.1rem; height: 1.1rem; }
 /* Overview: a strip of paper on the floor. */
 .ribbon { grid-area: ribbon; --ant-seed: 5; --fringe-top: 6px; --fringe-bottom: 6px; --fringe-left: 4px; --fringe-right: 4px; display: block; min-width: 0; height: 4.6rem; padding: .7rem 1rem; }
 .ribbon canvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
@@ -676,6 +695,18 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .keys .play { grid-column: auto; }
 }
 
+/* ---------- Comment editor (learner app and studio): a small popover, no scroll ---------- */
+.notepop { position: fixed; inset: auto; width: min(340px, calc(100vw - 16px)); margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
+.notepop:popover-open { display: grid; gap: 8px; }
+.notehead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.notehead .label { margin: 0; }
+.notecount { color: var(--muted); font: 500 11px var(--font-mono); font-variant-numeric: tabular-nums; }
+.noterange { margin: 0; color: var(--muted); font-size: 13px; }
+.notepop textarea { width: 100%; height: calc(4.2em + 14px); resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 400 14px/1.4 var(--font-text); }
+.notepop textarea:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 1px; }
+.notebtns { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.notebtns .ibtn { margin-right: auto; }
+
 /* ---------- Phone and tablet portrait: header, sheet, ring, floor. One screen, no page scroll. ---------- */
 @media (max-width: 960px) {
   :root { --band: 9.2rem; }
@@ -698,6 +729,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .sheethead h2 { margin-top: .3rem; font-size: 2rem; }
   .cons { font-size: 1.35rem; }
   .sheet .lanes { margin-top: .6rem; }
+  /* Phone: 3 lines over the lanes, 2 lines over the short ledger of the radial modes, so that the note stays on the
+     sheet. A tap shows the whole text. */
+  .remark { top: .4rem; padding: .4rem .8rem .5rem; }
+  .remark .t { -webkit-line-clamp: 3; font-size: 1.3rem; }
+  :root[data-arrival] .remark .t { -webkit-line-clamp: 2; }
   .next { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; min-height: 3.4rem; margin-top: .5rem; padding-top: .5rem; }
   .next .k { font-size: 1rem; letter-spacing: .06em; }
   #nextname { font-size: 2rem; }
@@ -824,7 +860,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* Radial modes: the lectern is hidden, its sheet stays as a clear layer over the room for the states, the run summary
    and the toast. The ring takes the free place, with the indicators at its centre. */
 :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .desk { position: absolute; inset: 0; z-index: 7; width: auto; height: auto; min-width: 0; margin: 0; pointer-events: none; }
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk > span, .sheethead, .ledger),
+:root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk > span, .sheethead, .ledger, .remarkat),
 :root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk, .sheet)::before,
 :root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk, .sheet)::after { display: none; }
 :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .sheet { position: absolute; inset: 0; padding: 1.2rem; }

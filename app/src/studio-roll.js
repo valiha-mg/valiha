@@ -6,7 +6,7 @@ import {
 } from './studio-model.js';
 
 const HEAD = 88, RULER = 28, BAND = 20, TOP = RULER + BAND;
-const EDGE = 6, DRAG = 4, DOUBLE = 400; // px, px, ms
+const EDGE = 6, DRAG = 4, DOUBLE = 400, PIN = 12; // px, px, ms, px (comment pin, right of its start)
 const ZOOM = { min: 16, max: 256, step: 1.25, start: 64 };
 const coarse = matchMedia('(pointer: coarse)').matches;
 export const HINTS = {
@@ -19,7 +19,8 @@ export const HINTS = {
   strum: 'Appuyez sur une corde et glissez vers le haut ou le bas pour gratter un accord.',
   edge: 'Glissez le bord pour changer la durée.',
   ruler: 'Cliquez pour placer la tête de lecture.',
-  band: 'Glissez dans la bande pour créer un passage. Cliquez un passage pour le lire en boucle.',
+  band: 'Glissez dans la bande pour créer un passage. Cliquez un passage pour le lire en boucle, clic droit pour le commenter.',
+  pin: 'Cliquez pour modifier le commentaire.',
   secedge: 'Glissez le bord pour changer le passage.',
   head: 'Cliquez une corde pour l\'entendre.',
 };
@@ -31,16 +32,17 @@ let clipboard = []; // Shared by all drafts of the page.
   tool() -> 'select' | 'pencil' | 'strum', strumBeats() (strum spread in beats), setView(patch),
   playhead(), playing(), seek(beat),
   section() -> index or -1, selectSection(k), loopRange() -> { start, end } | null, warnIds() -> Set,
-  pluck(stringIndex), hint(text), menu(clientX, clientY), undo(), redo(), play(), view() (zoom changed),
+  pluck(stringIndex), hint(text), menu(clientX, clientY, { section }), undo(), redo(), play(), view() (zoom changed),
   preview() -> draft to draw instead of the draft (live take) | null, cursor() -> { beat, length } (step entry) | null,
-  ghost() -> notes drawn as dashed outlines (before "Nettoyer") | null, clean()
+  ghost() -> notes drawn as dashed outlines (before "Nettoyer") | null, clean(),
+  editComment(k) (click on a comment pin), commentRange() -> { start, end } of the open comment editor | null
 } */
 export function createRoll(canvas, o) {
   const ctx = canvas.getContext('2d');
   const S = o.tuning.strings, { order, rank } = pitchOrder(o.tuning), N = order.length;
   let W = 0, H = 0, rowH = 24, ppb = ZOOM.start, scroll = 0;
   let sel = new Set(), drag = null, dirty = true, hint = '', cursorRow = Math.floor(N / 2), lastLength = 0;
-  let lastClick = { t: 0, x: 0, y: 0 }, lastHead = -1;
+  let lastClick = { t: 0, x: 0, y: 0 }, lastHead = -1, hoverPin = -1, pinClick = -1;
   const flash = S.map(() => -1e4);
   const pointers = new Map();
 
@@ -89,6 +91,18 @@ export function createRoll(canvas, o) {
     if (best) return best;
     const k = list.findIndex((s) => x > xOf(s.startBeat) && x < xOf(s.endBeat));
     return k < 0 ? null : { k, edge: null };
+  }
+
+  // Comment pin under (x, y): its index in draft.comments, or -1. A pin is a small box right of the comment start, in
+  // the section band; the last one drawn wins.
+  function pinAt(x, y) {
+    if (y < RULER || y >= TOP || x < HEAD) return -1;
+    const list = o.draft().comments;
+    for (let k = list.length - 1; k >= 0; k--) {
+      const x0 = xOf(list[k].startBeat);
+      if (x >= x0 && x <= x0 + PIN + 1) return k;
+    }
+    return -1;
   }
 
   function setHint(text) { if (text !== hint) { hint = text; o.hint(text); } }
@@ -166,8 +180,9 @@ export function createRoll(canvas, o) {
       drag.kind = 'seek';
       o.seek(Math.max(0, snap(beatAt(p.x), step(e))));
     } else if (p.y < TOP) {
-      const hit = sectionAt(p.x);
-      if (hit?.edge) Object.assign(drag, { kind: 'edge', ...hit });
+      const hit = sectionAt(p.x), pin = pinAt(p.x, p.y);
+      if (pin >= 0) Object.assign(drag, { kind: 'pin', k: pin });
+      else if (hit?.edge) Object.assign(drag, { kind: 'edge', ...hit });
       else if (hit) Object.assign(drag, { kind: 'section', k: hit.k });
       else drag.kind = 'newsection';
     } else if (p.x < HEAD) {
@@ -290,6 +305,9 @@ export function createRoll(canvas, o) {
   }
 
   function hover(p) {
+    const pin = pinAt(p.x, p.y);
+    if (pin !== hoverPin) { hoverPin = pin; dirty = true; }
+    if (pin >= 0) { canvas.style.cursor = 'pointer'; return setHint(HINTS.pin); }
     if (p.y < RULER) { canvas.style.cursor = 'pointer'; return setHint(HINTS.ruler); }
     if (p.y < TOP) {
       const hit = sectionAt(p.x);
@@ -328,6 +346,8 @@ export function createRoll(canvas, o) {
           lastClick = { t: now, x: p.x, y: p.y };
           if (!g.shift) select([]);
         }
+      } else if (g.kind === 'pin') {
+        pinClick = g.k; // The editor opens on the click that follows, after the browser closes the open popovers.
       } else if (g.kind === 'section') {
         o.selectSection(o.section() === g.k ? -1 : g.k);
       } else if (g.kind === 'newsection') {
@@ -342,14 +362,23 @@ export function createRoll(canvas, o) {
   }
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('pointerleave', () => { if (!drag) setHint(sel.size ? hint : idleHint()); });
+  canvas.addEventListener('pointerleave', () => {
+    if (hoverPin >= 0) { hoverPin = -1; dirty = true; }
+    if (!drag) setHint(sel.size ? hint : idleHint());
+  });
+  canvas.addEventListener('click', () => {
+    const k = pinClick;
+    pinClick = -1;
+    if (k >= 0) o.editComment(k);
+  });
 
+  // The menu gets the section under the pointer when the right click is in the section band (-1 elsewhere).
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const p = point(e), hit = p.y >= TOP && p.x >= HEAD ? noteAt(p.x, p.y) : null;
     if (hit && o.tool() === 'pencil') { o.run(removeNotes([hit.note.id])); return; }
     if (hit && !sel.has(hit.note.id)) select([hit.note.id]);
-    o.menu(e.clientX, e.clientY);
+    o.menu(e.clientX, e.clientY, { section: p.y >= RULER && p.y < TOP ? sectionAt(p.x)?.k ?? -1 : -1 });
   });
 
   canvas.addEventListener('wheel', (e) => {
@@ -424,6 +453,10 @@ export function createRoll(canvas, o) {
     // Loop range.
     const loop = o.loopRange();
     if (loop) { ctx.fillStyle = C.bamboo; ctx.globalAlpha = 0.08; ctx.fillRect(xOf(loop.start), TOP, (loop.end - loop.start) * ppb, H - TOP); ctx.globalAlpha = 1; }
+    // The range of the hovered comment pin, else of the comment in the editor: light over the rows (and a line at the
+    // bottom of the band, drawn with the pins).
+    const hc = d.comments[hoverPin], shown = hc ? { start: hc.startBeat, end: hc.endBeat } : o.commentRange();
+    if (shown) { ctx.fillStyle = C.fg; ctx.globalAlpha = 0.06; ctx.fillRect(xOf(shown.start), TOP, (shown.end - shown.start) * ppb, H - TOP); ctx.globalAlpha = 1; }
 
     // Grid: grid steps (12 px apart at least), beats, bars.
     ctx.save();
@@ -500,6 +533,18 @@ export function createRoll(canvas, o) {
       ctx.save(); ctx.beginPath(); ctx.rect(x0 + 1, RULER, Math.max(0, x1 - x0 - 6), BAND); ctx.clip();
       ctx.fillText(s.name || `Passage ${k + 1}`, x0 + 6, RULER + BAND / 2 + 1); ctx.restore();
     });
+    // Comment pins: a small speech box right of the start of each comment. Hovered or open: full ink.
+    const open = o.commentRange();
+    if (shown) { ctx.fillStyle = C.fg; ctx.globalAlpha = 0.5; ctx.fillRect(xOf(shown.start), TOP - 3, (shown.end - shown.start) * ppb, 2); ctx.globalAlpha = 1; }
+    d.comments.forEach((c, k) => {
+      const x = xOf(c.startBeat), y = RULER + 3;
+      if (x + PIN < HEAD || x > W) return;
+      const on = k === hoverPin || (open && open.start === c.startBeat && open.end === c.endBeat);
+      ctx.fillStyle = C.fg; ctx.globalAlpha = on ? 1 : 0.65;
+      ctx.beginPath(); ctx.roundRect(x + 1, y, PIN, PIN - 2, 2); ctx.moveTo(x + 1, y + PIN - 4); ctx.lineTo(x + 1, y + PIN + 2); ctx.lineTo(x + 6, y + PIN - 2); ctx.fill();
+      ctx.fillStyle = C.surface; ctx.fillRect(x + 4, y + 3, PIN - 6, 1); ctx.fillRect(x + 4, y + 6, PIN - 8, 1);
+      ctx.globalAlpha = 1;
+    });
 
     // Playhead.
     const px = xOf(head);
@@ -549,7 +594,12 @@ export function createRoll(canvas, o) {
       o.view?.();
     },
     reveal,
+    // Client point under the pin of a comment that starts at `beat`: where its editor opens.
+    pinPoint(beat) {
+      const r = canvas.getBoundingClientRect();
+      return { x: r.left + Math.min(W - 16, Math.max(HEAD, xOf(beat))), y: r.top + TOP };
+    },
     // A new draft: empty selection, start of the song, default zoom.
-    reset() { sel = new Set(); scroll = 0; ppb = ZOOM.start; drag = null; lastLength = 0; dirty = true; selectionHint(); },
+    reset() { sel = new Set(); scroll = 0; ppb = ZOOM.start; drag = null; lastLength = 0; hoverPin = pinClick = -1; dirty = true; selectionHint(); },
   };
 }

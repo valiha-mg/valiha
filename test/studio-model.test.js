@@ -7,7 +7,7 @@ import { parseLesson } from '../app/src/lesson.js';
 import {
   newDraft, slugify, createHistory, addNotes, removeNotes, moveNotes, resizeNotes, setMeta, setSections,
   snap, copyNotes, paste, duplicate, sectionsOverlap, validate, draftToLesson, loadStore, saveStore, nextId, STORE_KEY,
-  quantize, strum, readView, cleanTake, cleanNotes,
+  quantize, strum, readView, cleanTake, cleanNotes, setComments, fmtRange,
 } from '../app/src/studio-model.js';
 import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
 
@@ -292,4 +292,43 @@ test('cleanNotes: one command on the chosen notes, undo restores them', () => {
   assert.equal(h.push(cleanNotes([1], 0.5, tuning)), false); // Clean already: no history step.
   h.undo();
   assert.deepEqual(h.draft, d);
+});
+
+test('setComments: one command, sorted by start, undo restores the list', () => {
+  const h = createHistory(draft());
+  assert.ok(h.push(setComments([{ startBeat: 4, endBeat: 6, text: 'B' }, { startBeat: 0, endBeat: 4.0000001, text: 'A' }])));
+  assert.equal(h.undoLabel, 'modifier les commentaires');
+  assert.deepEqual(h.draft.comments, [{ startBeat: 0, endBeat: 4, text: 'A' }, { startBeat: 4, endBeat: 6, text: 'B' }]);
+  assert.equal(h.push(setComments(h.draft.comments)), false); // No change, no undo step.
+  h.undo();
+  assert.deepEqual(h.draft.comments, []);
+});
+
+test('validate: comments with no text, too long, start not before end, end after the song', () => {
+  const ok = { ...draft(), comments: [{ startBeat: 0, endBeat: 6, text: 'Main gauche plus légère ici.' }, { startBeat: 2, endBeat: 4, text: 'x'.repeat(200) }] };
+  assert.deepEqual(validate(ok, tuning).errors, []);
+  // Last note ends at beat 5; 1 s at 72 bpm is 1.2 beats: a comment can end at 6.2, not 7.
+  const bad = { ...draft(), comments: [
+    { startBeat: 0, endBeat: 2, text: '  ' },
+    { startBeat: 0, endBeat: 2, text: 'x'.repeat(201) },
+    { startBeat: 3, endBeat: 3, text: 'A' },
+    { startBeat: 1, endBeat: 7, text: 'B' },
+  ] };
+  assert.deepEqual(validate(bad, tuning).errors, [
+    { field: 'comment-0', text: 'Écrivez le texte du commentaire 1.' },
+    { field: 'comment-1', text: 'Le commentaire 2 dépasse 200 caractères.' },
+    { field: 'comment-2', text: 'La fin du commentaire 3 doit venir après son début.' },
+    { field: 'comment-3', text: 'Le commentaire 4 finit après la fin du morceau.' },
+  ]);
+});
+
+test('comments: draftToLesson in seconds, old drafts read as no comment, range in bars and beats', () => {
+  const d = { ...draft(), comments: [{ startBeat: 2.4, endBeat: 4.8, text: ' Plus fort. ' }, { startBeat: 1, endBeat: 1, text: 'x' }] };
+  assert.deepEqual(draftToLesson(d, tuning).comments, [{ start: 2, end: 4, text: 'Plus fort.' }]); // 72 bpm
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const { comments, ...old } = draft();
+  saveStore({ drafts: [old], open: null }, storage);
+  assert.deepEqual(loadStore(storage).drafts[0].comments, []);
+  assert.equal(fmtRange(8, 13.5, 4), 'Mesure 3, temps 1 à mesure 4, temps 2,5');
+  assert.equal(fmtRange(0, 3, 3), 'Mesure 1, temps 1 à mesure 2, temps 1');
 });

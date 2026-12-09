@@ -54,6 +54,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
   <symbol id="i-wand" viewBox="0 0 24 24"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
@@ -172,6 +173,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
     <div class="st-tabs" role="tablist" aria-label="Réglages de la leçon">
       <button role="tab" id="tab-lesson" type="button" aria-selected="true" aria-controls="panel-lesson">Leçon</button>
       <button role="tab" id="tab-sections" type="button" aria-selected="false" aria-controls="panel-sections" tabindex="-1">Passages</button>
+      <button role="tab" id="tab-comments" type="button" aria-selected="false" aria-controls="panel-comments" tabindex="-1">Commentaires</button>
     </div>
     <form class="st-panel st-form" role="tabpanel" id="panel-lesson" aria-labelledby="tab-lesson" novalidate>
       <label class="f-title">Titre<input name="title" id="f-title" autocomplete="off" required aria-describedby="e-title"><small class="err" id="e-title"></small></label>
@@ -190,6 +192,10 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <p class="err" id="e-sections" role="alert"></p>
       <button class="btn" id="addsection" type="button"><svg class="i"><use href="#i-plus"/></svg>Ajouter un passage</button>
     </div>
+    <div class="st-panel st-sections" role="tabpanel" id="panel-comments" aria-labelledby="tab-comments" hidden>
+      <ol class="st-comlist" id="comlist"></ol>
+      <p class="st-none" id="nocomments">Aucun commentaire. Faites un clic droit sur un passage de la bande ou sur des notes sélectionnées, puis choisissez « Commenter ».</p>
+    </div>
   </section>
 </div>
 
@@ -205,6 +211,17 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
 <div id="ctxmenu" class="st-menu" role="menu" popover></div>
 <div id="strummenu" class="st-menu" role="menu" aria-label="Gratter" popover></div>
 <div id="capturemenu" class="st-menu" role="menu" aria-label="Saisie au valiha" popover></div>
+<!-- Comment editor (studio.js), the same component as in the learner app (style.css, .notepop). No scroll. -->
+<div id="notepop" class="notepop" popover aria-labelledby="notepoptitle">
+  <div class="notehead"><p class="label" id="notepoptitle">Commentaire</p><span class="notecount" id="notecount">0 / 200</span></div>
+  <p class="noterange" id="noterange"></p>
+  <textarea id="notetext" maxlength="200" rows="3" aria-labelledby="notepoptitle" aria-describedby="noterange notecount"></textarea>
+  <div class="notebtns">
+    <button class="ibtn" id="notedel" type="button" aria-label="Supprimer" title="Supprimer"><svg class="i"><use href="#i-trash"/></svg></button>
+    <button class="btn" id="notecancel" type="button">Annuler</button>
+    <button class="btn primary" id="notesave" type="button">Enregistrer</button>
+  </div>
+</div>
 
 <div id="keyhelp" class="popover st-keyhelp" popover>
   <h2>Raccourcis du studio</h2>

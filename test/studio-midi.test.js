@@ -123,6 +123,27 @@ for (const id of path) {
   });
 }
 
+test('comments: lessonJson puts them after sections, only when there is one; the folder goes back to the same draft', () => {
+  const d = {
+    ...newDraft(1), id: '11-essai', title: 'Essai', instruction: 'Jouez.', bpm: 60, author: 'Valiha',
+    sections: [{ name: 'Tout', startBeat: 0, endBeat: 4 }],
+    comments: [{ startBeat: 0, endBeat: 2, text: ' Main gauche plus légère ici. ' }, { startBeat: 1, endBeat: 3, text: 'Écoutez.' }],
+    notes: [{ id: 1, string: 1, beat: 2, length: 1 }],
+  };
+  const meta = JSON.parse(lessonJson(d));
+  assert.deepEqual(Object.keys(meta), ['id', 'title', 'instruction', 'tuning', 'bpm', 'sections', 'comments', 'author', 'source', 'licence']);
+  assert.deepEqual(meta.comments, [{ startBeat: 0, endBeat: 2, text: 'Main gauche plus légère ici.' }, { startBeat: 1, endBeat: 3, text: 'Écoutez.' }]);
+  assert.equal('comments' in JSON.parse(lessonJson({ ...d, comments: [] })), false);
+  const bytes = draftToMidi(d, tuning, Midi);
+  assert.deepEqual(parseLesson(meta, bytes, tuning, Midi).comments.map((c) => [c.start, c.end]), [[0, 2], [1, 3]]);
+  const { draft: back } = lessonToDraft(meta, bytes, tuning, Midi);
+  assert.deepEqual(back.comments, meta.comments);
+  assert.deepEqual(lessonMeta(back), meta);
+  // A version 1 lesson (no field) gives a draft with no comment.
+  const { comments, ...old } = meta;
+  assert.deepEqual(lessonToDraft(old, bytes, tuning, Midi).draft.comments, []);
+});
+
 test('crc32 of "123456789" is 0xCBF43926', () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
 });

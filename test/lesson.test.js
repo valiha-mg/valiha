@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { buildTuning } from '../app/src/tuning.js';
-import { parseLesson, roman, shortTitle } from '../app/src/lesson.js';
+import { parseLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENTS_KEY } from '../app/src/lesson.js';
 import { createScorer } from '../app/src/score.js';
 
 // app/vendor/package.json marks the UMD file as CommonJS.
@@ -97,4 +97,49 @@ test('shortTitle: before the comma, whole words up to max, no small word at the 
   assert.equal(shortTitle('Alternance des mains', 19), 'Alternance');
   assert.equal(shortTitle('Deux cordes ensemble', 17), 'Deux cordes');
   assert.equal(shortTitle('Arpèges', 3), 'Arpèges');
+});
+
+test('comments: seconds at base tempo, sorted by start, invalid entries skipped', () => {
+  const midi = new Midi(); // 120 bpm: one beat is 0.5 s.
+  midi.addTrack().addNote({ midi: 60, ticks: 0, durationTicks: 480 * 8 }); // Ends at 4 s, the lesson at 5 s.
+  const comments = [
+    { startBeat: 4, endBeat: 8, text: '  Plus lent ici.  ' },
+    { startBeat: 0, endBeat: 2, text: 'Début.' },
+    { startBeat: 1, endBeat: 3, text: '' },
+    { startBeat: 1, endBeat: 3, text: 'x'.repeat(201) },
+    { startBeat: 3, endBeat: 3, text: 'Vide.' },
+    { startBeat: -1, endBeat: 3, text: 'Avant.' },
+    { startBeat: 2, endBeat: 11, text: 'Après la fin.' },
+    { startBeat: '2', endBeat: 4, text: 'Texte.' },
+    null,
+  ];
+  const l = parseLesson({ id: 'x', comments }, midi.toArray(), tuning, Midi);
+  assert.deepEqual(l.comments, [{ start: 0, end: 1, text: 'Début.' }, { start: 2, end: 4, text: 'Plus lent ici.' }]);
+  assert.deepEqual(parseLesson({ id: 'x', comments: 'non' }, midi.toArray(), tuning, Midi).comments, []);
+  assert.deepEqual(load('01-cordes').comments, []);
+});
+
+test('commentAt: the latest start wins, the end is out', () => {
+  const list = [{ start: 0, end: 10, text: 'a' }, { start: 2, end: 4, text: 'b' }, { start: 3, end: 6, text: 'c' }];
+  assert.equal(commentAt(list, 1).text, 'a');
+  assert.equal(commentAt(list, 2.5).text, 'b');
+  assert.equal(commentAt(list, 3.5).text, 'c');
+  assert.equal(commentAt(list, 5).text, 'c');
+  assert.equal(commentAt(list, 10), null);
+  assert.equal(commentAt([], 0), null);
+});
+
+test('comments of the learner: never throw, bad entries go', () => {
+  const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
+  assert.deepEqual(loadComments(broken), {});
+  assert.equal(saveComments({}, broken), false);
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(loadComments(storage), {});
+  const all = { '01-cordes': [{ start: 2, end: 4, text: 'Main gauche.' }] };
+  assert.ok(saveComments(all, storage));
+  assert.deepEqual(loadComments(storage), all);
+  mem.set(COMMENTS_KEY, JSON.stringify({ a: [{ start: 3, end: 2, text: 'x' }, { start: 4, end: 5, text: ' ' }, { start: 1, end: 2, text: 'ok' }], b: 'x' }));
+  assert.deepEqual(loadComments(storage), { a: [{ start: 1, end: 2, text: 'ok' }] });
+  mem.set(COMMENTS_KEY, '{bad');
+  assert.deepEqual(loadComments(storage), {});
 });

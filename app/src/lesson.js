@@ -2,6 +2,8 @@
 import { buildTuning, stringForMidi } from './tuning.js';
 
 const DEFAULT_BPM = 120;
+export const COMMENT_MAX = 200; // Characters of a comment (FORMAT.md 1.1).
+export const COMMENTS_KEY = 'valiha.comments.v1'; // Comments of the learner: { [lessonId]: [{ start, end, text }] }.
 
 // bytes: ArrayBuffer or Uint8Array of a standard MIDI file.
 export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
@@ -34,6 +36,7 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
   notes.forEach((n, id) => { n.id = id; });
 
   const end = Math.max(0, ...notes.map((n) => n.time + n.duration));
+  const duration = end + 1;
   return {
     id: meta.id,
     title: meta.title,
@@ -41,15 +44,64 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
     bpm,
     beat: 60 / bpm, // Seconds per beat at the base tempo.
     beatsPerBar: header.timeSignatures[0]?.timeSignature[0] ?? 4,
-    duration: end + 1,
+    duration,
     notes,
     sections: (meta.sections ?? []).map((s) => ({
       name: s.name,
       start: beatTime(s.startBeat),
       end: beatTime(s.endBeat),
     })),
+    comments: readComments(meta.comments, beatTime, duration),
     unplayable: [...unplayable].sort((a, b) => a - b),
   };
+}
+
+// The comments of lesson.json (beats) as [{ start, end, text }] in seconds, sorted by start. beatTime: beats to
+// seconds. An entry with no text, a text over COMMENT_MAX characters, start not before end, a negative start or an end
+// after `duration` is skipped: a comment never stops a lesson.
+export function readComments(list, beatTime, duration) {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((c) => {
+    const text = typeof c?.text === 'string' ? c.text.trim() : '';
+    if (!text || text.length > COMMENT_MAX || !Number.isFinite(c.startBeat) || !Number.isFinite(c.endBeat)) return [];
+    if (c.startBeat < 0 || c.startBeat >= c.endBeat) return [];
+    const start = beatTime(c.startBeat), end = beatTime(c.endBeat);
+    return end <= duration + 1e-6 ? [{ start, end, text }] : [];
+  }).sort((a, b) => a.start - b.start);
+}
+
+// The comment to show at song time t: the one with the latest start among those that hold t (start <= t < end).
+// list: [{ start, end, text }] in start order. Returns null when no comment holds t.
+export function commentAt(list, t) {
+  let found = null;
+  for (const c of list) if (c.start <= t + 1e-9 && t < c.end) found = c;
+  return found;
+}
+
+// Comments of the learner (key COMMENTS_KEY). Never throws: a bad entry or no storage gives {} or skips the entry.
+export function loadComments(storage) {
+  const out = {};
+  try {
+    const v = JSON.parse((storage ?? globalThis.localStorage).getItem(COMMENTS_KEY));
+    for (const [id, list] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {})) {
+      const ok = (Array.isArray(list) ? list : []).filter((c) => typeof c?.text === 'string' && c.text.trim()
+        && c.text.length <= COMMENT_MAX && Number.isFinite(c.start) && Number.isFinite(c.end) && c.start >= 0 && c.start < c.end)
+        .map((c) => ({ start: c.start, end: c.end, text: c.text }))
+        .sort((a, b) => a.start - b.start);
+      if (ok.length) out[id] = ok;
+    }
+  } catch { /* No storage or bad JSON: no comment. */ }
+  return out;
+}
+
+// Returns false when the storage refuses the write.
+export function saveComments(all, storage) {
+  try {
+    (storage ?? globalThis.localStorage).setItem(COMMENTS_KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Places the notes of a lesson (read with the reference tuning valiha-16) on the valiha of the learner.

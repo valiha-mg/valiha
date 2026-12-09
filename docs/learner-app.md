@@ -240,7 +240,9 @@ A lesson is a folder `lessons/<id>/` with:
 ```
 
 `bpm` is the base tempo of the lesson. It must match the tempo in
-`song.mid`. Sections are in beats (quarter notes).
+`song.mid`. Sections are in beats (quarter notes). Format 1.1 adds the
+optional field `comments` after `sections`: `[{ "startBeat": 8, "endBeat":
+12, "text": "Main gauche plus légère ici." }]` (section "Comments").
 
 `lessons/index.json`: `{ "path": ["01-cordes", "02-main-droite", ...] }`.
 
@@ -257,6 +259,7 @@ All data stays in `localStorage` on the device. Every read and write is in
 | `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
 | `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`). The learner app reads it for "Mes disques". It writes it only to add a draft ("Keep what I just played"), through `loadStore` and `saveStore` of `studio-model.js`; `open` and `view` do not change |
 | `valiha.disks.v1` | `disks.js` | Received discs of "Mes disques": `{ list: [{ id, meta, midi, added }] }` (section "Mes disques") |
+| `valiha.comments.v1` | `lesson.js` | Comments of the learner: `{ [lessonId]: [{ start, end, text }] }`, seconds at the base tempo, sorted by start (section "Comments"). Not a setting: "Rétablir les réglages par défaut" keeps them. Never written by the studio preview |
 | `valiha.instruments.v1` | `instruments.js` | Valihas of the learner: `{ current: id, list: [instrument], way: 'follow' \| 'tune' }` (below). Not a setting: the settings reset keeps it |
 | `valiha.tuning.v1` | `instruments.js` | Old tuning of the learner (until 2026-12-08): `{ base: 'valiha-16', pitches: [16 numbers], way }`. Read once by the migration, then removed |
 
@@ -314,6 +317,7 @@ what I just played"). The studio reads it and deletes it with its draft.
   duration,            // seconds at base tempo, last note end + 1 s
   notes: [{ id, time, beat, midi, string, hand, duration }], // sorted by time, then string
   sections: [{ name, start, end }],   // seconds at base tempo
+  comments: [{ start, end, text }],   // seconds at base tempo, sorted by start (readComments)
   unplayable: [midi]   // MIDI notes with no string, removed from notes
 }
 ```
@@ -321,6 +325,17 @@ what I just played"). The studio reads it and deletes it with its draft.
   `time` is in seconds at the base tempo. `id` is the position in `notes`.
   `bpm` is rounded to 3 decimals (the file stores microseconds per beat).
   The 10 starter lessons have no time signature, so `beatsPerBar` is 4.
+- `readComments(list, beatTime, duration)`: the `comments` of `lesson.json`
+  in seconds (`beatTime(beat)`), sorted by start. It skips an entry with no
+  text, a text over `COMMENT_MAX` (200) characters after trim, a start not
+  before the end, a negative start or an end after `duration`. Never throws.
+  `draftToLesson` of the studio uses it too.
+- `commentAt(list, t)`: the comment that holds `t` (`start <= t < end`) with
+  the latest start, or `null`.
+- `loadComments(storage)`, `saveComments(all, storage)`: the comments of the
+  learner (`COMMENTS_KEY`, `valiha.comments.v1`). `loadComments` never
+  throws and drops bad entries; `saveComments` returns `false` when the
+  storage refuses the write.
 - `fitNotes(notes, tuning)` places the notes of a lesson (from
   `parseLesson` with `valiha-16`) on the tuning of a valiha
   (`buildInstrument`), with the rule of "Valihas of the learner". Returns
@@ -1233,7 +1248,8 @@ Same visual identity as the mockup.
   mode, step, wrong press), its finger flashes in the colour of its note.
 - The sheet (`.sheet`, Antemoro paper on the lectern), top to bottom: the
   typed kicker "Leçon N" ("Aperçu" in the studio preview), the title, the
-  instruction in italics, the lanes, then the next string. On the tuner
+  instruction in italics, the lanes, then the next string. The comment at the
+  playhead lies over the top of the lanes (section "Comments"). On the tuner
   screen the tuner panel takes the place of all of it.
 - Next string (`#nextname`, `#nexthand`, written by `ring.guide`): the
   typed label "Prochaine corde", then the name and octave of the string
@@ -1377,9 +1393,71 @@ Same visual identity as the mockup.
   as before.
 - A click moves the playhead. A click outside the selected range returns to
   "Tout".
+- Comments (section "Comments"): a mark at the start of each comment over
+  the chapters, and the button "Commenter" right of "Tout" and "Sélection".
 - Free loop: a drag of 4 px or more selects a range snapped to whole beats.
   The chip "Sélection" shows with a button "Effacer la sélection". A
   double-click returns to "Tout" and keeps the playhead.
+
+### Comments
+
+A comment is a short text on a time range of the lesson: a section or any
+range, never one note. UI word: "commentaire". There are two kinds:
+
+- Comments of the teacher: `lesson.comments` (`comments` of `lesson.json`,
+  format 1.1, written in the studio). Label "Commentaire".
+- Comments of the learner: key `valiha.comments.v1`, `{ [lessonId]: [{ start,
+  end, text }] }`, seconds at the base tempo, by lesson id (also for a draft or
+  a received disc of Mes disques). Label "Mon commentaire". They stay on the
+  device. They are not settings: "Rétablir les réglages par défaut" keeps
+  them.
+
+Display:
+
+- While the time (the playhead, or the time heard in listen mode) is inside a
+  comment, the sheet shows it: during play, after a seek, while wait mode
+  holds the clock. When several comments hold the time, the one with the
+  latest start shows; on a tie, the comment of the learner.
+- The note (`#remark`, `.remark`): a small typed paper note, the typed label
+  "Commentaire" or "Mon commentaire", then the text. Teacher: light label
+  paper (`--label`); learner: kraft (`--kraft`). It sits under the
+  instruction (under the title when the instruction is hidden), over the
+  top of the lanes, where the notes are far ahead. Decision: it never takes
+  layout space, so the lanes and the next string never move or leave the
+  sheet when a comment starts or ends. It shows 5 lines at most on a
+  computer (200 characters fit at 1024 x 768), 3 lines on a phone (960 px
+  wide or less) and 2 lines over the short ledger of the radial modes on a
+  phone. A tap or a click shows the whole text of a cut note, until the
+  comment changes. The tooltip has the whole text. Hidden on the tuner
+  screen and in focus mode with the radial lanes.
+- Overview: a mark at the start of each comment (`#remarks`, a small typed
+  tag with a comment icon, 2 rem), over the chapters and the top edge of the
+  strip, on the time axis of the chapters. Tooltip and label "Commentaire :
+  text" or "Mon commentaire : text". A click on a mark of the teacher moves
+  the playhead to its start (out of the selected range: back to "Tout"). A
+  click on a mark of the learner opens the editor.
+
+Editor (`#notepop`, popover `.notepop` of `style.css`, the same component as
+in the studio, no scroll):
+
+- The button "Commenter" (`#commentbtn`, comment icon, tooltip "Commenter ce
+  passage") is on the chapter row, right of "Tout" and "Sélection". It is
+  active with a section or a custom range selected, else inactive with
+  "Choisissez un passage ou faites une sélection pour le commenter.". In the
+  preview it is inactive with "Les commentaires ne sont pas enregistrés dans
+  l'aperçu.". It opens the comment of the learner on this exact range, else
+  a new one.
+- Content: the label "Mon commentaire" and the count "n / 200", the range
+  ("Passage « name »" or "Sélection de m:ss à m:ss"), a textarea of 3 lines
+  (`maxlength` 200), a trash button "Supprimer" (only for a comment that
+  exists), "Annuler", "Enregistrer" (inactive with an empty text: "Écrivez
+  un commentaire."). It opens next to its button or mark (above it in the
+  lower half of the window). The keys stay in the editor (no shortcut of the
+  lesson); Escape or a click outside closes it with no change.
+- "Enregistrer" writes the trimmed text. "Supprimer" removes it, then the
+  toast "Commentaire supprimé." with "Annuler" puts it back. A refused write
+  gives the toast "Le commentaire n'a pas pu être enregistré : le navigateur
+  bloque le stockage.".
 
 ### Runs and run summary
 
@@ -1540,7 +1618,12 @@ its tuning (tuner screen) are the only setting. Tune first.
   « Tombent », la feuille prend la place et le valiha devient une
   miniature."
   Tab "Repères": the sheet names the next string, the hand and the finger
-  ("le centre du cercle, si les notes arrivent sur le cercle").
+  ("le centre du cercle, si les notes arrivent sur le cercle"). Then the
+  comments: "Un commentaire de l'enseignant s'affiche sur la feuille quand
+  la lecture passe dans son passage. Une marque le signale au-dessus de
+  l'aperçu. Pour écrire votre commentaire, choisissez un passage ou faites
+  une sélection, puis cliquez sur la bulle à droite de « Tout ». Il reste sur
+  cet appareil."
 
 ### Keep what I just played
 
@@ -1933,6 +2016,9 @@ and opens `index.html?preview` in a new tab.
 - No progress is saved: no `practiceDay`, `recordRun`, `addPracticeTime`,
   no record and no "Leçon suivante" in the summary. No guided tour, no
   storage toast.
+- The comments of the draft show as comments of the teacher. The learner
+  cannot write a comment there ("Commenter" is inactive) and the comments of
+  the learner do not show.
 - No key or a bad value: "Aucun aperçu à afficher. Ouvrez l'aperçu depuis
   le studio." with the link "Retour au studio".
 
