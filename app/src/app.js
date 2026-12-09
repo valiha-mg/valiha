@@ -73,6 +73,7 @@ let shown = []; // Notes of the range.
 let scorer = createScorer([]), runFrom = 0, runClosed = true;
 let t = 0, playing = false, wait = true, loop = false, listen = false, bpm = 60;
 let listenNext = 0, listenLit = 0; // Listen mode: next note to pluck, next note to light.
+const heardIds = new Set(); // Listen mode: the notes that the app played, shown as hit on time (an example).
 let lastBeat = -1, countin = null, practiced = 0, drag = null, midiPrev = 'idle', outsideShown = false;
 const audio = createAudio();
 let settings = loadSettings(store);
@@ -480,6 +481,7 @@ function seek(time) {
   series = 0;
   showSeries();
   $('summary').hidden = true;
+  heardIds.clear();
   renderHud();
 }
 
@@ -769,6 +771,7 @@ function advance(dt) {
   }
   // Metronome on each beat, accent on the first beat of the bar.
   // ponytail: clicks follow the frame clock (up to 16 ms jitter); schedule on the audio clock ahead if a player hears it.
+      heardIds.add(n.id);
   const beat = Math.floor(t / lesson.beat + 1e-9);
   if (beat > lastBeat && settings.metronome) audio.click(beat % lesson.beatsPerBar === 0);
   lastBeat = Math.max(lastBeat, beat);
@@ -826,6 +829,8 @@ let last = performance.now() / 1000;
 function frame(ts) {
   const now = ts / 1000, dt = Math.min(0.05, now - last);
   last = now;
+// The notes: in listen mode, a note that the app plays is shown as a perfect hit at its time.
+const shownGrade = (id) => (listen ? (heardIds.has(id) ? 'perfect' : null) : scorer.grade(id));
   if (lesson && !tuneOn()) {
     if (countin) tickCountIn(now);
     if (playing) {
@@ -839,14 +844,14 @@ function frame(ts) {
     const waiting = new Set(heldGroup().map((n) => n.id));
     // One view of the notes at a time: the lanes on the sheet, or the radial lanes on the ring.
     if (settings.arrival === 'fall') {
-      lanes.draw(at, shown, gradeOf, now, {
+      lanes.draw(at, shown, shownGrade, now, {
         grid: { beat: lesson.beat, perBar: lesson.beatsPerBar },
         waiting,
         labels: settings.labels,
         keyOf,
         effects: settings.effects,
       });
-    } else radial.draw(at, shown, gradeOf, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
+    } else radial.draw(at, shown, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
     overview.draw(t, lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     $('clock').textContent = `${mmss(t)} / ${mmss(lesson.duration)}`;
   }
