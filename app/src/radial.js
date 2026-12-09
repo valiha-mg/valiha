@@ -3,10 +3,11 @@
 // the lane of its string and touches the string point when it is time to play it, with the same lead time as the
 // lanes view (FALL). Canvas over the ring svg, no pointer events. C holds the colour tokens of the ring (theme).
 // Three layers:
-// 1. Depth (always): a note is a drop of plasma with no outline, made of soft sprites, with a warm core. It moves
-//    with a perspective (depth), so its speed, size and alpha change along the lane: far to near in 'in', near to far
-//    in 'out'. A waited note breathes.
-// 2. Flame (effects only): soft particles flow from the head to the tail. The flame grows as the note gets near its time.
+// 1. Depth (always): a note is a sharp orb of plasma with a hot core and no outline. It moves with a perspective
+//    (depth), so its speed, size and alpha change along the lane: far to near in 'in', near to far in 'out'.
+//    A waited note breathes.
+// 2. Plasma trail (effects only): a sharp tapered band with a hot core and a glow. The trail gets longer and
+//    brighter as the note gets near its time.
 // 3. Approach circle (always): a circle closes on the string point and touches it when it is time to play. A hit
 //    gives a flash and embers, a miss breaks the circle and gives smoke (effects only).
 import { FALL } from './lanes.js';
@@ -56,6 +57,8 @@ const clear = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? `${c}00` : 'transparent');
 const clamp = (x) => Math.min(1, Math.max(0, x));
 // Channels of a #rrggbb colour (grey if the colour has another format).
 const rgb = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).match(/../g).map((h) => parseInt(h, 16)) : [128, 128, 128]);
+// A colour at alpha a, mixed with white by m (0: the colour, 1: white): the hot core of the plasma.
+const rgba = (c, a = 1, m = 0) => `rgba(${rgb(c).map((v) => Math.round(v + (255 - v) * m)).join(', ')}, ${a})`;
 // Stable value from 0 to 1 for a seed: the same note gets the same variation on each frame.
 const hash = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -177,26 +180,37 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         }
         const h = HIT[grade], q = (now - hitAt.get(n)) / h.dur;
         if (!(q < 1)) continue;
-        // Flash of warm light on the string point.
-        ctx.globalAlpha = 0.9 * (1 - q);
+        // Flash of warm light on the string point, and a sharp shock wave.
+        ctx.globalAlpha = 0.7 * (1 - q);
         spr(C.glow, px, py, 1.5 * DOT_R * (1 + (h.flash - 1) * q) * u);
+        ctx.globalAlpha = 1 - q; ctx.lineWidth = 2 * (1 - q) * u;
+        ctx.beginPath(); ctx.arc(px, py, DOT_R * (1 + h.flash * q) * u, 0, 2 * Math.PI); ctx.stroke();
         // The approach circle stays closed, shines and fades.
         ctx.globalAlpha = 1 - q; ctx.lineWidth = 3 * u;
         ctx.shadowColor = col; ctx.shadowBlur = 12 * u;
         ctx.beginPath(); ctx.arc(px, py, (DOT_R + 1) * u, 0, 2 * Math.PI); ctx.stroke();
         ctx.shadowBlur = 0;
-        // Embers fly from the string point to the outside of the ring, around the string angle, and slow down.
-        ctx.globalAlpha = 1 - q;
+        // Sparks: short sharp streaks fly from the string point to the outside of the ring and slow down.
+        ctx.globalAlpha = 1 - q; ctx.lineCap = 'round'; ctx.lineWidth = 2.2 * (1 - q) * u;
         for (let i = 0; i < h.embers; i++) {
-          const g = n.id * 13 + i, dir = a + (hash(g) - 0.5) * Math.PI * 0.9;
-          const d = 60 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2) * u;
-          spr(i % 2 ? C.glow : col, px + d * Math.sin(dir), py - d * Math.cos(dir), (3 + 2 * hash(g + 2)) * (1 - q) * u);
+          const g = n.id * 13 + i, dir = a + (hash(g) - 0.5) * Math.PI * 0.9, sx = Math.sin(dir), sy = -Math.cos(dir);
+          const d = 60 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2) * u, l = 12 * (1 - q) * u;
+          ctx.strokeStyle = i % 2 ? rgba(col, 1, 0.6) : col;
+          ctx.beginPath(); ctx.moveTo(px + (d - l) * sx, py + (d - l) * sy); ctx.lineTo(px + d * sx, py + d * sy); ctx.stroke();
         }
       }
 
-      // Notes: a drop of plasma in the colour of the note, its tail on the side the note comes from, with a warm core.
-      // A waited note breathes. With the effects, a note that is not graded has a flame of soft particles.
-      const N = 9; // Particles of a flame.
+      // Notes: a sharp orb of plasma in the colour of the note, with a hot core. A waited note breathes. With the
+      // effects, a note that is not graded has a plasma trail on the side it comes from.
+      const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); };
+      // A band on a lane from radius ra (half width wa) to radius rb (half width wb), filled with fill.
+      const band = (ra, wa, rb, wb, sa, ca, fill) => {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.moveTo(...P(ra, wa, sa, ca)); ctx.lineTo(...P(rb, wb, sa, ca));
+        ctx.lineTo(...P(rb, -wb, sa, ca)); ctx.lineTo(...P(ra, -wa, sa, ca));
+        ctx.closePath(); ctx.fill();
+      };
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break;
@@ -215,34 +229,32 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         }
         const { f, k, a: da } = depth(hit ? 0 : clamp(dt / FALL), out);
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a);
-        const hr = (WIDTH / 2) * k, hc = r0 + (r1 - r0) * f + side * hr;
+        const trail = fx && !grade, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
+        // R: radius of the orb in units, larger with the heat. A waited note breathes, or is larger with no motion.
+        const R0 = WIDTH * k * 0.6, hc = r0 + (r1 - r0) * f + side * R0;
+        const R = R0 * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
         alpha *= da;
         if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(hc + (side * LEN * k) / 2 - NAME) / 16); // Keep the note names readable.
-        const flame = fx && !grade, heat = flame ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
-        // R: radius of the head in units. A waited note breathes, or is larger with no motion.
-        const R = WIDTH * k * 1.3 * (wait ? (fx ? 1 + 0.15 * Math.sin(now * 2 * Math.PI * 1.2) : 1.15) : 1);
-        ctx.globalCompositeOperation = blend;
-        if (flame) {
-          // Flame: soft particles flow from the head to the tail, with a soft motion to the side. Longer with the heat.
-          const L = LEN * k * (2.5 + 3.5 * heat);
-          for (let i = 0; i < N; i++) {
-            const g = n.id * 13 + i, v = (i / N + now * (0.9 + 0.6 * hash(g))) % 1; // v: 0 at the head, 1 at the tail.
-            const w = WIDTH * k * 0.5 * v * (0.6 * Math.sin(now * (3 + 4 * hash(g + 1)) + 6.28 * hash(g + 2))
-              + 0.4 * Math.sin(now * (7 + 5 * hash(g + 3)) + 6.28 * hash(g + 4)));
-            const [x, y] = P(hc + side * L * v, w, sa, ca), r = R * (1 - 0.7 * v) * (0.8 + 0.4 * hash(g + 5)) * u;
-            ctx.globalAlpha = alpha * 0.7 * (1 - v) ** 1.5;
-            spr(col, x, y, r);
-            if (v < 0.3) { ctx.globalAlpha /= 2; spr(C.glow, x, y, r / 2); } // Hot core near the head.
-          }
-        }
-        // Head: a sprite on the head and a smaller one to the tail side give the shape of a drop.
         const [hx, hy] = P(hc, 0, sa, ca);
+        ctx.globalCompositeOperation = blend;
+        if (trail) {
+          // Plasma trail: a glow, a body with sharp edges, a hot core. Longer and brighter with the heat.
+          const L = LEN * k * (3 + 4 * heat), tl = hc + side * L, [tx, ty] = P(tl, 0, sa, ca);
+          const grad = (...stops) => { const g = ctx.createLinearGradient(hx, hy, tx, ty); for (const [o, v] of stops) g.addColorStop(o, v); return g; };
+          ctx.globalAlpha = alpha * (0.3 + 0.4 * heat);
+          ctx.shadowColor = col; ctx.shadowBlur = (6 + 12 * heat) * u;
+          band(hc, R * 1.5, tl, R * 0.3, sa, ca, grad([0, col], [1, rgba(col, 0)]));
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = alpha;
+          band(hc, R * 0.85, tl, 0, sa, ca, grad([0, col], [0.5, rgba(col, 0.6)], [1, rgba(col, 0)]));
+          band(hc, R * 0.32, hc + side * L * 0.75, 0, sa, ca, grad([0, rgba(col, 1, 0.8)], [0.7, rgba(col, 0, 0.8)]));
+        }
+        // Orb: the colour of the note with a glow, and a hot core.
         ctx.globalAlpha = alpha;
-        spr(col, hx, hy, R * u);
-        ctx.globalAlpha = alpha * 0.8;
-        spr(col, ...P(hc + side * 0.6 * R, 0, sa, ca), 0.7 * R * u);
-        ctx.globalAlpha = alpha * (wait ? 1 : 0.5 + 0.5 * heat);
-        spr(C.glow, hx, hy, 0.45 * R * u);
+        ctx.shadowColor = col; ctx.shadowBlur = fx ? (8 + 14 * heat + (wait ? 8 : 0)) * u : 0;
+        ctx.fillStyle = col; disc(hx, hy, R * u);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = rgba(col, 1, 0.8); disc(hx, hy, R * 0.5 * u);
         ctx.globalCompositeOperation = 'source-over';
       }
       ctx.globalAlpha = 1;
