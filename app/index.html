@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Apprendre la valiha dans le navigateur, avec ou sans clavier MIDI.">
-<meta name="theme-color" content="#8f650e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Valiha">
+<meta property="og:description" content="Apprendre la valiha dans le navigateur, avec ou sans clavier MIDI.">
+<meta property="og:url" content="https://valiha-mg.github.io/valiha/">
+<meta property="og:image" content="https://valiha-mg.github.io/valiha/brand/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="valiha.mg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#45301F">
 <title>Valiha</title>
 <script>
 // Theme and hand colours before the first paint, from the saved settings. No flash.
@@ -18,6 +27,7 @@ try {
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
@@ -65,11 +75,13 @@ try {
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-keep" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/></symbol>
+  <!-- Logo mark, same drawing as app/brand/, colour from currentColor. -->
+  <symbol id="i-mark" viewBox="0 0 440 440"><mask id="mark-cut"><circle cx="220" cy="220" r="210" fill="white"/><path transform="translate(74 62) scale(0.58)" fill="black" fill-rule="evenodd" d="M96.5 646.4C55.3 644.3 38.2 642.6 20.5 638.9C8.7 636.4 7.5 635.9 5.5 632.0C2.2 625.6 3.9 616.4 13.4 590.9C23.8 562.9 25.2 557.2 25.6 544.2C25.8 534.5 26.2 532.4 28.1 529.2C31.9 523.1 38.7 516.4 54.5 503.1C62.8 496.2 71.6 488.6 74.2 486.2L78.9 481.8L78.3 476.0C77.9 471.5 78.1 469.6 79.5 467.3C81.2 464.3 81.2 464.1 78.6 458.9C73.7 448.8 73.4 443.9 76.4 428.7C78.6 417.8 79.0 414.6 78.1 411.4C77.6 409.3 76.8 404.7 76.4 401.2C75.8 395.1 74.8 393.5 73.6 396.5C73.3 397.3 72.6 402.8 72.0 408.6C71.0 418.3 70.3 421.1 66.7 430.5C63.8 437.8 62.5 437.7 52.5 430.0C47.3 426.0 43.8 424.0 42.0 424.0C37.1 424.0 36.9 422.7 38.2 406.0L39.3 390.7L36.3 388.1C30.1 382.9 24.3 379.0 22.6 379.0C16.1 379.0 21.4 358.7 43.8 299.0C51.8 277.8 56.1 264.3 59.4 251.0C65.4 227.1 70.0 217.1 79.2 208.5C87.7 200.5 102.1 188.2 107.6 184.3C110.2 182.4 114.3 180.7 117.8 180.0C127.1 178.2 129.8 177.1 135.0 172.9C141.4 167.8 143.7 167.0 151.5 167.0C156.8 167.0 158.1 166.7 159.0 165.1C160.3 162.5 160.3 157.1 158.9 153.1L157.8 150.0L140.7 150.6C116.1 151.6 103.9 148.9 100.2 142.0C98.8 139.2 99.4 134.1 101.6 129.8C103.5 126.2 116.7 116.8 126.0 112.6C127.9 111.7 130.2 110.6 131.0 110.1C131.8 109.6 135.1 108.0 138.3 106.5C142.6 104.5 144.5 103.0 145.5 100.6C146.2 98.9 147.6 90.6 148.5 82.1C149.3 73.7 150.7 65.3 151.5 63.4C153.2 59.3 159.4 55.2 169.9 51.2C185.7 45.1 207.1 41.4 216.2 43.0C221.7 44.0 224.0 46.7 235.0 64.5C239.7 72.0 244.3 78.6 245.3 79.2C246.3 79.7 255.9 80.6 266.6 81.1C278.9 81.7 287.5 82.5 290.2 83.5C292.6 84.3 295.3 85.0 296.2 85.0C298.6 85.0 305.0 90.8 305.0 92.9C305.0 95.9 299.3 103.7 294.8 106.8C288.7 111.0 276.3 117.0 263.5 122.0C245.1 129.2 243.9 130.9 248.9 142.0C252.7 150.5 252.7 152.0 249.5 155.0C247.7 156.7 247.0 158.4 247.0 161.2C247.0 163.8 245.5 168.3 242.6 174.3C240.2 179.4 237.9 184.5 237.5 185.8C237.2 187.0 235.5 188.7 233.8 189.6C231.3 190.9 229.8 191.0 224.6 190.1C216.9 188.7 213.0 188.7 213.0 190.0C213.0 190.5 215.4 192.5 218.2 194.3C225.2 198.8 242.3 215.8 244.9 220.8C247.0 224.9 249.5 234.3 255.5 260.5C257.5 269.3 260.7 280.1 262.5 284.5C265.9 292.7 272.6 305.0 273.7 305.0C274.0 305.0 276.1 303.5 278.4 301.7C283.9 297.2 289.2 293.9 303.5 286.2C310.1 282.6 318.0 277.8 321.0 275.5L326.5 271.2L394.9 139.4C432.5 66.8 463.9 6.8 464.6 6.0C467.6 2.9 472.1 4.4 488.9 14.5C505.2 24.4 508.3 27.0 508.2 31.3C508.2 32.5 468.4 110.3 419.7 204.0C371.0 297.8 330.8 375.2 330.5 376.1C330.0 377.5 331.7 377.8 343.7 378.4C358.6 379.1 367.8 380.8 373.9 383.9C379.0 386.5 386.2 394.8 389.7 401.8C392.2 407.0 392.5 408.5 392.5 418.5C392.4 430.3 393.3 426.3 379.9 476.0C377.1 486.2 372.6 501.8 369.9 510.6C367.2 519.5 365.0 527.5 365.0 528.4C365.0 530.4 380.2 560.8 387.1 572.6C393.9 584.3 403.2 597.2 407.2 600.5C410.8 603.5 435.8 615.8 443.5 618.4C446.3 619.3 453.4 620.4 459.4 620.9C466.8 621.4 470.5 622.1 471.1 623.1C472.5 625.1 471.4 630.9 469.3 633.3C467.5 635.2 466.8 635.3 429.0 634.6C407.8 634.2 382.2 633.5 372.0 633.1C358.5 632.5 350.2 632.6 341.0 633.6C300.4 638.0 230.1 643.1 187.5 644.9C160.3 646.1 107.0 646.9 96.5 646.4Z M270.9 377.8C273.0 374.2 272.1 373.7 267.2 375.7C262.6 377.5 262.1 378.4 264.8 379.9C267.3 381.5 269.3 380.8 270.9 377.8Z"/></mask><circle cx="220" cy="220" r="210" fill="currentColor" mask="url(#mark-cut)"/></symbol>
 </svg>
 
 <div class="app">
   <header class="top">
-    <h1 class="who">Valiha</h1>
+    <h1 class="who"><svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>Valiha</h1>
     <button class="inst" id="instbtn" type="button" popovertarget="instmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Changer de valiha ou accorder" title="Changer de valiha ou accorder"><span id="instname">Valiha en Do</span><svg class="i"><use href="#i-down"/></svg></button>
     <div class="previewbar" id="previewbar" hidden><span class="tag">Aperçu du studio</span><a class="btn" href="studio.html">Retour au studio</a></div>
     <p class="acc">Précision <b id="acc">-</b></p>
@@ -335,6 +347,7 @@ try {
 
 <div id="keyhelp" class="popover" popover aria-labelledby="keyhelptitle">
   <div class="help-head">
+    <img class="help-logo" src="brand/emblem.svg" alt="" width="48" height="48">
     <h2 id="keyhelptitle">Jouer les cordes</h2>
     <p class="help-author" data-i18n-html>Créé par <a href="https://donovan-ratefison.mg/" target="_blank" rel="noopener">Donovan Ratefison</a></p>
   </div>

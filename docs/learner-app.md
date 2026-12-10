@@ -253,7 +253,7 @@ hover, and nothing helped the practice.
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
 | `app/src/ring.js`, `hands.js`, `lanes.js`, `radial.js`, `audio.js`, `input.js`, `app.js` | UI agent | Rendering, sound, input, state and game loop |
-| `app/sw.js`, `app/manifest.webmanifest`, `app/icon.svg` | UI agent | Offline and install |
+| `app/sw.js`, `app/manifest.webmanifest`, `app/icon.svg` and its PNG sizes, `app/brand/` | UI agent | Offline, install and logo |
 | `app/studio.html`, `app/studio.css`, `app/src/studio*.js` | studio | Teacher studio, contract in `docs/studio.md` |
 
 ## Lesson format
@@ -1327,7 +1327,8 @@ Same visual identity as the mockup.
 
 ### Header
 
-- Left: "Valiha", then the name of the current valiha in italics with a
+- Left: the logo mark (`#i-mark` of the sprite, `currentColor`, 1.2 em)
+  and "Valiha", then the name of the current valiha in italics with a
   chevron (`#instbtn`, label "Valiha : <name>, n cordes. Changer de valiha
   ou accorder"): it opens the menu of the valihas (below). In the studio
   preview: the tag "Aperçu du studio" and the link "Retour au studio".
@@ -2013,7 +2014,8 @@ its tuning (tuner screen) are the only setting. Tune first.
   that is not weak to `onAttack`, and does nothing else (no score, no bump,
   no `press`). The stop function stops the microphone only when
   `listenMic` started it.
-- Help "Jouer les cordes" (`#keyhelp`, 4 tabs: "Jouer", "Repères",
+- Help "Jouer les cordes" (`#keyhelp`, head: the emblem
+  `brand/emblem.svg` at 48 px and decorative, then the title over "Créé par", 48 px high at all widths; 4 tabs: "Jouer", "Repères",
   "Touches", "Mes disques" (section "Mes disques"), the same tab component as the settings, so that it never
   scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
@@ -2483,7 +2485,7 @@ and opens `index.html?preview` in a new tab.
 ## Offline
 
 - `sw.js` precaches the app shell (`index.html`, `style.css`,
-  `settings.css`, manifest, icon, `vendor/Midi.js`, every module of
+  `settings.css`, manifest, icon, `brand/emblem.svg`, `vendor/Midi.js`, every module of
   `src/`), the studio files (`studio.html`, `studio.css`, `src/studio*.js`),
   `tunings/valiha-16.json`, `tunings/valiha-16-sol.json`,
   `lessons/index.json` and every lesson in

@@ -297,3 +297,25 @@ Done:
    ring. "Jouer" at the horizontal centre of the screen.
 3. Help, tab "Jouer": "Un second appui garde seulement le valiha et les
    commandes de lecture ; un troisième quitte le mode focus."
+
+## Visual identity (Donovan, 2026-12-10)
+
+Done:
+
+1. Icon: the valiha player disc on a brown square (`app/icon.svg`,
+   `icon-192.png`, `icon-512.png`, also maskable, `apple-touch-icon.png`).
+   Manifest and `theme-color` in the logo colours.
+2. Header mark: the logo mark (`#i-mark`, `currentColor`) before "Valiha"
+   in the learner app and in the studio brand link.
+3. Help emblem: `brand/emblem.svg` on the head line of "Jouer les cordes".
+4. Share image: Open Graph and Twitter card on `index.html` with
+   `brand/og.png` (1200 x 630).
+5. README logo. The app name stays "Valiha"; "valiha.mg" is only in the
+   logo.
+
+Open:
+
+1. Hand calligraphy of "valiha.mg": replace the group `wordmark` in
+   `app/brand/emblem.svg`, `horizontal.svg` and `horizontal-dark.svg`, then
+   render `app/brand/og.png` again. The generator scripts are in
+   `~/dev/valiha-docs/identite/outils/`.

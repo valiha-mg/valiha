@@ -135,7 +135,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 
 /* Header */
 .top { position: relative; z-index: 8; display: flex; align-items: center; gap: 1.4rem; min-width: 0; padding: 0 2.4rem; }
-.who { margin: 0; font: 700 2.3rem/1 var(--font-text); white-space: nowrap; }
+.who { display: inline-flex; align-items: center; gap: .35em; margin: 0; font: 700 2.3rem/1 var(--font-text); white-space: nowrap; }
+.who .mark { width: 1.2em; height: 1.2em; flex: none; }
 .inst {
   display: inline-flex; align-items: center; gap: .3rem; min-width: 0; height: 3.4rem; padding: 0 .6rem; border: 0; border-radius: .4rem;
   background: none; color: var(--muted); font: italic 400 1.6rem/1 var(--font-text); white-space: nowrap; cursor: pointer;
@@ -723,6 +724,9 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .help-panels .set-panel > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .help-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; margin-bottom: 6px; }
 .help-head h2 { margin: 0; }
+/* Learner help: the emblem on two rows, the title over the author. The head stays 48 px high at all widths (no wrap on a phone). */
+#keyhelp .help-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.help-logo { grid-row: span 2; width: 48px; height: 48px; }
 .help-author { margin: 0; color: var(--muted); font-size: 12px; }
 .help-author a { color: inherit; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

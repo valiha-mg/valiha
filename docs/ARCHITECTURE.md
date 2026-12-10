@@ -42,6 +42,11 @@ app/              learner app and teacher studio, one PWA
   settings.css    hand palettes, settings, tour and calibration dialogs
   studio.css      studio rules only
   sw.js           offline cache of both pages
+  icon.svg        app icon, with icon-192.png, icon-512.png, apple-touch-icon.png
+  brand/          logo sources: emblem, horizontal light and dark, og.png
+                  share image. The group id "wordmark" in each SVG is the
+                  text that a hand calligraphy replaces later. Logo: all
+                  rights reserved, not under the AGPL
   src/            ES modules, no build step
   lessons/        copy of valiha-library/lessons/
   tunings/        copy of valiha-library/tunings/

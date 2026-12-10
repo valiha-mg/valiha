@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="app/brand/horizontal-dark.svg">
+    <img src="app/brand/horizontal.svg" alt="valiha.mg" width="360">
+  </picture>
+</p>
+
 # Valiha
 
 Learn the valiha, the bamboo tube zither of Madagascar, in a web browser.
@@ -21,6 +28,25 @@ offline). Online: https://valiha-mg.github.io/valiha/. See `docs/TASKS.md`.
 Touch screen, computer keyboard, MIDI keyboard (Web MIDI), and later a
 microphone on a real valiha.
 
+## Visual identity
+
+The logo shows a valiha player in front of the sun. The files are in
+`app/brand/`:
+
+- `emblem.svg`: the round logo, with "VALIHA.MG" on the arc.
+- `horizontal.svg` and `horizontal-dark.svg`: the disc and "valiha.mg", for
+  light and dark backgrounds.
+- `og.png`: the image of a shared link (1200 x 630).
+
+The app icon is `app/icon.svg`, with its PNG sizes `app/icon-192.png`,
+`app/icon-512.png` and `app/apple-touch-icon.png`.
+
+In each SVG, the group `id="wordmark"` holds the text. A hand calligraphy
+replaces this group later.
+
 ## Licence
 
 Code: GNU AGPL 3.0 only (`LICENSE`). Content of the library: CC BY-SA 4.0.
+Logo and icons (`app/brand/`, `app/icon.svg`, `app/icon-*.png`,
+`app/apple-touch-icon.png`): copyright Donovan Ratefison, all rights reserved.
+The AGPL does not apply to them. A fork must use a different logo.
