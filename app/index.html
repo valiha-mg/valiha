@@ -59,6 +59,10 @@ try {
   <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-keep" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/></symbol>
 </svg>
 
@@ -151,9 +155,18 @@ try {
       <div class="case">
         <span class="pole l" aria-hidden="true"></span><span class="pole r" aria-hidden="true"></span><span class="back" aria-hidden="true"></span>
         <div class="rail top" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>
-        <!-- The shelf of discs (app.js, renderPath): levels of sleeves, a rail under each level, then the level
-             "Mes disques" (renderMine) with its rail. -->
-        <div class="shelf" id="lessons" role="group" aria-label="Leçons du parcours"></div>
+        <!-- The session of today (app.js, renderPath): a typed tag, 3 levels of one disc each with a rail under each
+             level, then the button of the repertoire. -->
+        <h2 class="shelftag daytag" id="todaytag">Séance du jour</h2>
+        <div class="shelf" id="lessons" role="group" aria-labelledby="todaytag">
+          <div class="level"></div>
+          <div class="rail" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>
+          <div class="level"></div>
+          <div class="rail" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>
+          <div class="level"></div>
+          <div class="rail" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>
+        </div>
+        <div class="foot"><button class="all" id="repbtn" type="button" aria-haspopup="dialog" aria-controls="rep" aria-keyshortcuts="/"><svg class="i"><use href="#i-list"/></svg>Tout le répertoire<kbd aria-hidden="true">/</kbd></button></div>
       </div>
       <section class="drawer-only">
         <a class="btn" href="studio.html"><svg class="i"><use href="#i-studio"/></svg>Studio enseignant</a>
@@ -360,13 +373,14 @@ try {
         <li><kbd id="kbdb">B</kbd><span>Boucle</span></li>
         <li><kbd id="kbdm">M</kbd><span>Métronome</span></li>
         <li><kbd id="kbdv">V</kbd><span>Changer de version</span></li>
+        <li><kbd>/</kbd><span>Tout le répertoire</span></li>
         <li><kbd>?</kbd><span>Cette aide</span></li>
       </ul></div>
     </div>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-disks" aria-labelledby="help-tab-disks" hidden>
-    <p>En bas du meuble, Mes disques range vos morceaux : les brouillons du studio qui ont des notes, et les disques reçus. Ils se jouent comme une leçon et gardent leur record. Ils ne changent pas le parcours.</p>
-    <p>Pour recevoir un disque, ouvrez son lien de partage. Ou cliquez sur le dossier à côté de « Mes disques », puis choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.</p>
+    <p>Mes disques range vos morceaux : les brouillons du studio qui ont des notes, et les disques reçus. C'est un onglet de « Tout le répertoire », sous la séance du jour. Ils se jouent comme une leçon et gardent leur record. Ils ne changent pas le parcours.</p>
+    <p>Pour recevoir un disque, ouvrez son lien de partage. Ou cliquez sur « Ouvrir un disque » dans l'onglet Mes disques, puis choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.</p>
     <p>Le bouton à droite du titre de la feuille partage le lien du disque en cours. Il ouvre aussi un brouillon dans le studio, ou retire un disque reçu.</p>
     <p>« À rejouer » marque une leçon ou un disque joué pour la dernière fois il y a 3 semaines ou plus.</p>
     <p>Quand le micro est actif et qu'aucune leçon ne joue, l'appli retient vos 3 dernières minutes de jeu. Le bouton « Garder ce que je viens de jouer » (le disque) en fait un brouillon de Mes disques, avec le son. Dans le menu du disque, « Écouter la prise » fait entendre ce son.</p>
@@ -378,7 +392,6 @@ try {
 <div id="managemenu" class="menu" role="menu" aria-label="Gérer les valihas" popover></div>
 <div id="inputmenu" class="menu" role="menu" aria-label="Entrée" popover></div>
 <div id="diskmenu" class="menu" role="menu" aria-label="Options du disque" popover></div>
-<div id="moremenu" class="menu" role="menu" aria-label="Autres disques" popover></div>
 <div id="vermenu" class="menu" role="menu" aria-label="Version" popover></div>
 <!-- Editor of a comment of the learner (app.js), the same component as in the studio (style.css, .notepop). No scroll. -->
 <div id="notepop" class="notepop" popover aria-labelledby="notepoptitle">
@@ -391,7 +404,42 @@ try {
     <button class="btn primary" id="notesave" type="button">Enregistrer</button>
   </div>
 </div>
-<input id="diskfile" type="file" accept=".zip,.json,.mid,.midi" multiple hidden>
+<!-- All the lessons and Mes disques (app.js, openRep): a large sheet of paper hung from a bamboo rod. Fixed size, no
+     scroll: the list has pages. -->
+<dialog class="rep" id="rep" aria-labelledby="reptitle">
+  <div class="rail rod" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>
+  <div class="rsheet antemoro">
+    <div class="rhead">
+      <h2 id="reptitle">Répertoire</h2>
+      <div class="set-tabs rtabs" id="reptabs" role="tablist" aria-labelledby="reptitle">
+        <button type="button" role="tab" id="rep-tab-path" aria-controls="replist" aria-selected="true" tabindex="0" data-tab="path">Parcours <span class="cnt"></span></button>
+        <button type="button" role="tab" id="rep-tab-mine" aria-controls="replist" aria-selected="false" tabindex="-1" data-tab="mine">Mes disques <span class="cnt"></span></button>
+      </div>
+      <button class="ibtn rx" id="repclose" type="button" aria-label="Fermer" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="rtools">
+      <label class="find"><svg class="i"><use href="#i-search"/></svg><input id="repq" type="search" placeholder="Chercher une leçon" aria-label="Chercher une leçon" autocomplete="off" spellcheck="false"></label>
+      <div class="flts" id="repchips" role="group" aria-label="Filtres">
+        <button class="chip" type="button" data-f="replay" aria-pressed="false">À rejouer</button>
+        <button class="chip" type="button" data-f="new" aria-pressed="false">À découvrir</button>
+        <button class="chip" type="button" data-f="Do" aria-pressed="false">Do</button>
+        <button class="chip" type="button" data-f="Sol" aria-pressed="false">Sol</button>
+      </div>
+      <button class="chip ropen" id="repopen" type="button" title="Ouvrir un disque : le .zip du studio, ou lesson.json et song.mid" hidden><svg class="i"><use href="#i-open"/></svg>Ouvrir un disque</button>
+      <input id="diskfile" type="file" accept=".zip,.json,.mid,.midi" multiple hidden>
+    </div>
+    <div class="lw">
+      <div class="list" id="replist" role="listbox" tabindex="0" aria-labelledby="rep-tab-path"></div>
+      <p class="rnone" id="repnone" hidden>Aucune leçon ne correspond.<button class="chip" id="repclear" type="button">Effacer</button></p>
+      <p class="rnone" id="repempty" hidden>Vos morceaux du studio et les disques reçus se rangent ici.<a href="studio.html">Ouvrir le studio</a></p>
+    </div>
+    <div class="pager">
+      <button class="ibtn" id="repprev" type="button" aria-label="Page précédente" title="Page précédente"><svg class="i"><use href="#i-left"/></svg></button>
+      <span id="reppage">1 / 1</span>
+      <button class="ibtn" id="repnext" type="button" aria-label="Page suivante" title="Page suivante"><svg class="i"><use href="#i-right"/></svg></button>
+    </div>
+  </div>
+</dialog>
 
 <!-- Dialog of a disc (app.js, ask): a new disc to add to Mes disques, or a received disc to remove. No scroll. -->
 <dialog class="settings instdlg diskdlg" id="diskdlg" aria-labelledby="diskdlgtitle">

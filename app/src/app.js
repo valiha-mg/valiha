@@ -1,7 +1,8 @@
-// Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring,
-// header, path, "Mes disques", sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
+// Learner app: state, clock, wait mode, loop, listen mode, metronome, count-in, tempo, scoring, header, session of
+// today, repertoire, "Mes disques", sheet, summary, progress, settings, shortcuts, the microphone play and the studio
+// preview.
 import {
-  parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENT_MAX,
+  parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, commentAt, loadComments, saveComments, COMMENT_MAX,
   layersOf, versionNames, splitVersion, loadVersions, saveVersions, versionFor,
 } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
@@ -16,6 +17,7 @@ import { STORE_KEY, loadStore, saveStore, draftToLesson } from './studio-model.j
 import { draftToMidi, lessonMeta, toBase64 } from './studio-midi.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
 import { tourSeen, startTour } from './tour.js';
+import { norm, matches, session, keyName, daysSince } from './repertoire.js';
 import { createRing } from './ring.js';
 import { createMembrane, lift, noteColor } from './membrane.js';
 import { createLanes, createOverview } from './lanes.js';
@@ -84,7 +86,9 @@ const TAP = 100 / 127; // Strength of an app note with the default velocity (lis
 const codes = new Map(), keyLabel = new Map(); // keyLabel: string index -> printed computer key
 let instruments = loadInstruments(store); // { current, list, way }: the valihas of the learner.
 // raw: the lesson read with the reference tuning. lesson: the same lesson with its notes on the valiha of the learner.
-let path = [], titles = {}, raw = null, lesson = null, progress = loadProgress();
+// meta: lesson id -> its lesson.json object (title, instruction, source, tuning, bpm, group), for the cabinet and the
+// repertoire.
+let path = [], meta = {}, raw = null, lesson = null, progress = loadProgress();
 let range = { start: 0, end: 0 }, sel = -1; // sel: -1 for the whole lesson, a section index, or 'custom'.
 let shown = []; // Notes of the range that the learner plays (the version).
 // Versions (lesson.js): count, the number of layers of the lesson; version, the version of the range (1 to count);
@@ -287,11 +291,10 @@ function menuItem(menu, label, fn, { why = '', checked = null, note = '' } = {})
   return b;
 }
 // The menu stays invisible (no data-placed) until it has its place, so that it does not show at a wrong place first.
-// button: the button, or its id when the button is made again (the "+N" of Mes disques), or a function that gives the
-// button that shows (the version: two buttons, one for the computer and one for the phone).
+// button: the button, or a function that gives the button that shows (the version: two buttons, one for the computer
+// and one for the phone).
 function bindMenu(menu, button, fill) {
-  const btn = typeof button === 'string' ? { get el() { return $(button); } }
-    : typeof button === 'function' ? { get el() { return button(); } } : { el: button };
+  const btn = typeof button === 'function' ? { get el() { return button(); } } : { el: button };
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState !== 'open') return;
     delete menu.dataset.placed;
@@ -416,26 +419,28 @@ const on = (id, fn) => $(id).addEventListener('click', (e) => { if (!disabled(e.
 function restartAnim(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 const modalOpen = () => document.querySelector('dialog[open]') !== null;
 const helpOpen = () => { try { return $('keyhelp').matches(':popover-open'); } catch { return false; } };
-// Tabs of the help popover: a click, or Left, Right, Home and End on a tab (as in the settings dialog).
-const helpTabs = $('keyhelp').querySelector('[role="tablist"]');
-function helpTab(tab) {
-  for (const t of helpTabs.children) {
-    const on = t === tab;
-    t.setAttribute('aria-selected', on);
-    t.tabIndex = on ? 0 : -1;
-    $(t.getAttribute('aria-controls')).hidden = !on;
-  }
+// Tabs of the help popover and the repertoire (as in the settings dialog): a click, or Left, Right, Home and End on a
+// tab. select(tab) shows the tab; the roving tabindex is set here.
+function bindTabs(list, select) {
+  const pick = (tab) => {
+    for (const t of list.children) { t.setAttribute('aria-selected', t === tab); t.tabIndex = t === tab ? 0 : -1; }
+    select(tab);
+  };
+  list.addEventListener('click', (e) => { const t = e.target.closest('[role="tab"]'); if (t) pick(t); });
+  list.addEventListener('keydown', (e) => {
+    const tabs = [...list.children], i = tabs.indexOf(document.activeElement);
+    const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (i < 0 || j === undefined) return;
+    e.preventDefault();
+    e.stopPropagation(); // The arrows must not move the lesson behind.
+    const tab = tabs[(j + tabs.length) % tabs.length];
+    pick(tab);
+    tab.focus();
+  });
+  return pick;
 }
-helpTabs.addEventListener('click', (e) => { const t = e.target.closest('[role="tab"]'); if (t) helpTab(t); });
-helpTabs.addEventListener('keydown', (e) => {
-  const tabs = [...helpTabs.children], i = tabs.indexOf(document.activeElement);
-  const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
-  if (i < 0 || j === undefined) return;
-  e.preventDefault();
-  e.stopPropagation(); // The arrows must not move the lesson behind the help.
-  const tab = tabs[(j + tabs.length) % tabs.length];
-  helpTab(tab);
-  tab.focus();
+bindTabs($('keyhelp').querySelector('[role="tablist"]'), (tab) => {
+  for (const t of tab.parentElement.children) $(t.getAttribute('aria-controls')).hidden = t !== tab;
 });
 
 // One toast at a time. Problems stay 5 s. action: the function of the button, or null. label: the text of the button.
@@ -1038,81 +1043,74 @@ function renderStreak() {
     .map((w) => `<div class="${w.done ? 'ok' : ''} ${w.isToday ? 'today' : ''}" title="${dayLabel(w.date)} : ${mins(time[w.date])}"><i></i>${w.label}</div>`).join('');
 }
 
-/* ---------- The path: a shelf of discs ---------- */
-// One sleeve per lesson, on 2 levels or more, 8 sleeves at most per level. Material and colour in turn, a height that
-// varies a little (--h, style.css), sleeves 3 and 8 lean. The edge has a typed label: the roman number and the short
-// title. Hover or keyboard focus turns the disc to the middle of its level (--dx) and shows its face. The current
-// lesson sticks out with a bookmark, and its disc is on the record player. A lesson to play again (toReplay) has a
-// small typed tag "À rejouer" on its edge. Under the path, the level "Mes disques" (renderMine).
-const SLEEVE_H = [19, 19.6, 19.1, 20.4, 19.3, 19.8, 20.2, 19, 20.6, 19.4];
-const LABEL = 22; // Characters on the edge label, number included. On a low level CSS ends a longer label with an ellipsis.
-const RAIL = '<div class="rail" aria-hidden="true"><span class="lash"></span><span class="lash r"></span></div>';
-const SLEEVE = '<span class="turn"><span class="edge"><span class="t"><b></b> <span></span></span></span><span class="face" aria-hidden="true">'
-  + '<span class="vinyl"><span class="lab"><b></b><span></span><em></em></span></span></span></span>';
+/* ---------- The cabinet: the session of today ---------- */
+// Up to 3 levels (index.html), one disc per level, facing the learner: the slots of session() (repertoire.js), top to
+// bottom. A square sleeve (material m0 to m2 and colour data-c of its place in the path; kraft for a draft, grey
+// board for a received disc) with the disc label in its round hole, and a paper card against it: the kicker, the
+// full title and a status line. The current lesson has the bookmark, and its disc is on the record player. The
+// preview has one disc, "Aperçu". "Tout le répertoire" under the levels opens the repertoire dialog.
+const TILT = ['-.8deg', '.6deg', '-.4deg']; // The card of each level leans a little.
+const DUE = 'À rejouer', KIND = { draft: 'Brouillon', received: 'Reçu' };
+// A lesson of the path or a disc of Mes disques, for the cabinet and the repertoire. n: its number in the path, 0 for
+// a disc or the preview. fresh: no record.
+function itemOf(id, day) {
+  const d = mineOf(id), k = path.indexOf(id), m = d?.lesson ?? meta[id] ?? {}, rec = preview ? null : progress.lessons[id];
+  return {
+    id, n: k + 1, kind: d?.kind, title: d?.title ?? m.title ?? `Leçon ${k + 1}`, instruction: m.instruction, group: m.group,
+    source: d ? d.draft?.source ?? d.entry.meta.source : m.source, key: keyName(m.tuning), bpm: m.bpm, rec,
+    replay: toReplay(rec, day), fresh: !recordOf(rec),
+  };
+}
+// "Leçon 10, Ah ! vous dirai-je, maman, record 88 % (Simple), à rejouer". A disc: "<title>, brouillon, à découvrir".
+function itemName(it) {
+  const r = recordText(it.rec);
+  return [it.n && `Leçon ${it.n}`, it.title, it.kind && KIND[it.kind].toLowerCase(), r ? `record ${r}` : 'à découvrir',
+    it.replay && DUE.toLowerCase()].filter(Boolean).join(', ');
+}
 function renderPath() {
-  const ids = preview ? (lesson ? [lesson.id] : []) : path;
-  const rows = Math.max(2, Math.ceil(ids.length / 8)), per = Math.ceil(ids.length / rows) || 1;
-  const shelf = $('lessons'), day = today();
-  shelf.innerHTML = Array.from({ length: rows }, () => `<div class="level"><ol class="row"></ol></div>${RAIL}`).join('')
-    + (preview ? '' : MINE);
-  shelf.querySelectorAll('.row').forEach((ol, r) => {
-    ol.start = r * per + 1;
-    const end = Object.assign(document.createElement('li'), { className: 'end' });
-    end.setAttribute('aria-hidden', 'true');
-    ol.append(...ids.slice(r * per, (r + 1) * per).map((id, j) => sleeve(id, r * per + j, day)), end);
-  });
-  if (!preview) renderMine(day);
-  const k = lesson ? ids.indexOf(lesson.id) : -1;
+  const day = today(), shelf = $('lessons'), focus = shelf.contains(document.activeElement);
+  const slots = preview ? (lesson ? [{ id: lesson.id, kicker: 'Aperçu' }] : [])
+    : session({ path, mine: mine.map((d) => d.id), progress, current: lesson?.id, day });
+  shelf.querySelectorAll('.level').forEach((lv, k) => lv.replaceChildren(...(slots[k] ? [slot(slots[k], k, day)] : [])));
+  if (focus) shelf.querySelector('[aria-current]')?.focus(); // A click on a disc: the focus stays on the new current one.
+  const k = lesson ? path.indexOf(lesson.id) : -1;
   $('playernum').textContent = k < 0 ? '' : roman(k + 1);
   $('player').dataset.c = k < 0 ? '' : k % 7;
   $('diskbtn').hidden = !mineOf(lesson?.id);
+  if ($('rep').open) renderRep();
 }
-function sleeve(id, k, day) {
-  const rec = preview ? null : progress.lessons[id], now = lesson?.id === id, n = roman(k + 1), due = toReplay(rec, day);
-  const title = titles[id] ?? `Leçon ${k + 1}`, record = recordText(rec), best = record ? `Record ${record}` : 'À découvrir';
-  const li = document.createElement('li'), b = document.createElement('button');
-  li.style.setProperty('--h', SLEEVE_H[k % SLEEVE_H.length]);
-  if (!now && (k === 2 || k === 7)) li.className = 'lean';
+function slot({ id, kicker }, level, day) {
+  const it = itemOf(id, day), now = lesson?.id === id, r = recordText(it.rec), b = document.createElement('button');
+  const k = Math.max(0, it.n - 1), [mat, c] = it.kind ? (it.kind === 'draft' ? [0, 0] : [1, 4]) : [k % 3, k % 7];
   b.type = 'button';
-  b.className = `disc m${k % 3}${now ? ' on' : ''}`;
-  b.dataset.c = k % 7;
-  b.innerHTML = SLEEVE;
-  const [eb, es, fb, fs, fe] = b.querySelectorAll('.t b, .t span, .lab b, .lab span, .lab em');
-  eb.textContent = fb.textContent = n;
-  es.textContent = shortTitle(title, LABEL - n.length - 1);
-  fs.textContent = title;
-  fe.textContent = best;
+  b.className = `slot m${mat}`;
+  b.dataset.c = c;
+  b.style.setProperty('--tilt', TILT[level]);
+  b.innerHTML = '<span class="sleeve" aria-hidden="true"><span class="vinyl"><span class="lab"><b></b></span></span></span>'
+    + '<span class="card" aria-hidden="true"><span class="tg"></span><span class="ttl"></span><span class="st"></span></span>';
+  const [num, tg, ttl, st] = b.querySelectorAll('.lab b, .tg, .ttl, .st');
+  num.textContent = it.n ? roman(it.n) : '';
+  tg.textContent = kicker;
+  ttl.textContent = it.title;
+  st.textContent = !r ? 'À découvrir' : kicker === DUE ? `Il y a ${daysSince(it.rec.last, day)} jours, record ${r}` : `Record ${r}`;
+  b.setAttribute('aria-label', `${kicker} : ${itemName(it)}`);
   if (now) {
-    b.querySelector('.edge').insertAdjacentHTML('afterbegin', '<span class="rib" aria-hidden="true"></span>');
     b.setAttribute('aria-current', 'step');
+    b.firstChild.insertAdjacentHTML('afterbegin', '<span class="rib"></span>');
   }
-  if (due) b.querySelector('.edge').insertAdjacentHTML('beforeend', `<span class="due">${DUE}</span>`);
-  b.setAttribute('aria-label', `Leçon ${k + 1}, ${title}, ${record ? `record ${record}` : 'à découvrir'}${due ? `, ${DUE.toLowerCase()}` : ''}`);
-  if (rec?.plays && record) b.title = `Jouée ${rec.plays} fois, record ${record}${due ? `. ${DUE}` : ''}`;
-  const face = () => {
-    const lv = b.closest('.level').getBoundingClientRect(), r = b.getBoundingClientRect();
-    b.style.setProperty('--dx', `${(lv.left + lv.width / 2 - r.left).toFixed(1)}px`);
-  };
-  b.addEventListener('pointerenter', face);
-  b.addEventListener('focus', face);
   b.onclick = () => {
     setDrawer(false);
     if (!now) openLesson(id);
   };
-  li.append(b);
-  return li;
+  return b;
 }
 
 /* ---------- Mes disques: the studio drafts and the received discs ---------- */
-// The last level of the shelf. Its discs: each draft of the studio (valiha.studio.v1) with one note or more, id
-// 'brouillon-<uid>', and each received disc (valiha.disks.v1, disks.js), id 'recu-<hash>'. Newest first. They play like
-// a lesson and keep their progress under their id, but they never change the path, firstToPlay or "Leçon suivante".
+// The discs of the learner: each draft of the studio (valiha.studio.v1) with one note or more, id 'brouillon-<uid>',
+// and each received disc (valiha.disks.v1, disks.js), id 'recu-<hash>'. Newest first. The tab "Mes disques" of the
+// repertoire lists them, the session of today can show them. They play like a lesson and keep their progress under
+// their id, but they never change the path, firstToPlay or "Leçon suivante".
 // mine: [{ id, kind: 'draft' | 'received', title, date, lesson (parseLesson shape, reference tuning), draft | entry }].
-const DUE = 'À rejouer', KIND = { draft: 'Brouillon', received: 'Reçu' };
-const MINE = '<div class="level mine" role="group" aria-labelledby="minetag"></div><div class="rail minerail">'
-  + '<span class="lash" aria-hidden="true"></span><span class="lash r" aria-hidden="true"></span><span class="railtags">'
-  + '<span class="shelftag" id="minetag">Mes disques</span><button class="railbtn" id="diskopen" type="button" aria-label="Ouvrir un disque" '
-  + 'title="Ouvrir un disque : le .zip du studio, ou lesson.json et song.mid"><svg class="i"><use href="#i-open"/></svg></button></span></div>';
 let mine = [];
 const mineOf = (id) => mine.find((d) => d.id === id);
 function readMine() {
@@ -1138,66 +1136,161 @@ function readMine() {
   mine.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-// The pile of the level: a tag "+N" on top (hidden), then one plain sleeve per disc. Empty: a typed card.
-function renderMine(day) {
-  const level = $('lessons').querySelector('.mine');
-  $('diskopen').onclick = () => $('diskfile').click();
-  if (!mine.length) {
-    level.innerHTML = '<p class="mineempty">Vos morceaux du studio et les disques reçus se rangent ici. <a href="studio.html">Ouvrir le studio</a></p>';
-    return;
-  }
-  const ol = Object.assign(document.createElement('ol'), { className: 'pile', id: 'pile' });
-  const more = Object.assign(document.createElement('li'), { className: 'more', hidden: true });
-  more.innerHTML = '<button id="morebtn" type="button" popovertarget="moremenu" aria-haspopup="menu" aria-expanded="false"></button>';
-  ol.append(more, ...mine.map((d) => flat(d, day)));
-  level.replaceChildren(ol);
-  pileFit.disconnect();
-  pileFit.observe(ol);
-}
-function flat(d, day) {
-  const rec = progress.lessons[d.id], now = lesson?.id === d.id, due = toReplay(rec, day), best = recordText(rec);
-  const li = document.createElement('li'), b = document.createElement('button');
-  li.dataset.id = d.id;
-  b.type = 'button';
-  b.className = `flat ${d.kind}${now ? ' on' : ''}`;
-  b.innerHTML = `<span class="t"></span><span class="kind">${KIND[d.kind]}</span>${due ? `<span class="due">${DUE}</span>` : ''}`;
-  b.querySelector('.t').textContent = d.title;
-  b.setAttribute('aria-label', `${d.title}, ${KIND[d.kind].toLowerCase()}, ${best ? `record ${best}` : 'à découvrir'}${due ? `, ${DUE.toLowerCase()}` : ''}`);
-  b.title = `${d.title} (${KIND[d.kind].toLowerCase()})${rec?.plays && best ? `. Joué ${rec.plays} fois, record ${best}` : ''}${due ? `. ${DUE}` : ''}`;
-  if (now) b.setAttribute('aria-current', 'true');
-  b.onclick = () => {
-    setDrawer(false);
-    if (!now) openLesson(d.id);
-  };
-  li.append(b);
-  return li;
-}
-// The discs that fit in the height of the level stay. Else the first ones stay, and the tag "+N" on top of the pile
-// opens the menu of the others. Called again when the level changes size (window, phone drawer).
-const pileFit = new ResizeObserver(fitPile);
-function fitPile() {
-  const ol = $('pile');
-  if (!ol) return;
-  const [more, ...items] = ol.children, cs = getComputedStyle(ol), gap = parseFloat(cs.rowGap) || 0;
-  for (const li of items) li.hidden = false;
-  more.hidden = true;
-  const room = ol.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), h = items[0].offsetHeight;
-  const fit = h ? Math.floor((room + gap) / (h + gap)) : items.length;
-  if (items.length <= fit) return;
-  const shown = Math.max(0, fit - 1), n = items.length - shown, label = n > 1 ? `${n} autres disques` : '1 autre disque';
-  items.forEach((li, k) => { li.hidden = k >= shown; });
-  more.hidden = false;
-  more.firstChild.textContent = `+${n}`;
-  more.firstChild.setAttribute('aria-label', label);
-  more.firstChild.title = label;
-}
-bindMenu($('moremenu'), 'morebtn', () => {
-  const m = $('moremenu'), hidden = [...($('pile')?.children ?? [])].filter((li) => li.hidden && li.dataset.id);
-  m.replaceChildren(...hidden.map((li) => mineOf(li.dataset.id)).filter(Boolean).map((d) => menuItem(m, d.title, () => {
-    setDrawer(false);
-    if (d.id !== lesson?.id) openLesson(d.id);
-  }, { checked: d.id === lesson?.id, note: KIND[d.kind] })));
+/* ---------- Tout le répertoire ---------- */
+// A modal sheet of paper of fixed size (index.html, #rep): the tabs "Parcours" and "Mes disques", a search, filter
+// chips and the lines in columns and pages, with no scroll. The list is one tab stop (aria-activedescendant).
+// rep.items: the lines that match. rep.pages[p][c]: the entries of column c of page p, a line or { head } (a group
+// heading). rep.pos: line id -> { p, c, y }, y the top of the line in its column (px). active: the id of the active line.
+const rep = { tab: 'path', active: null, items: [], pages: [], pos: new Map() };
+const repList = $('replist'), repChips = [...$('repchips').children], repTabs = [...$('reptabs').children];
+const pickRepTab = bindTabs($('reptabs'), (tab) => {
+  rep.tab = tab.dataset.tab;
+  repList.setAttribute('aria-labelledby', tab.id);
+  rep.active = null;
+  renderRep();
 });
+function openRep() {
+  if (preview || !refs.size) return;
+  if (!$('rep').open) {
+    $('rep').showModal();
+    pickRepTab(repTabs[mineOf(lesson?.id) ? 1 : 0]); // The tab of the current lesson or disc.
+    rep.active = lesson?.id ?? null;
+  }
+  renderRep();
+  $('repq').focus();
+}
+// Fill the columns in order, with the line and heading heights of style.css (--ln, --hd). A heading keeps its first
+// line with it.
+function paginate() {
+  const css = getComputedStyle(repList), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const cols = parseInt(css.getPropertyValue('--cols'), 10) || 1, cap = repList.clientHeight;
+  const ln = parseFloat(css.getPropertyValue('--ln')) * rem, hd = parseFloat(css.getPropertyValue('--hd')) * rem;
+  rep.pages = [];
+  rep.pos = new Map();
+  let col = null, used = 0, group;
+  for (const it of rep.items) {
+    const head = it.group && it.group !== group ? it.group : null;
+    group = it.group;
+    if (!col || (col.length && used + ln + (head ? hd : 0) > cap)) {
+      let page = rep.pages.at(-1);
+      if (!page || page.length === cols) rep.pages.push(page = []);
+      page.push(col = []);
+      used = 0;
+    }
+    if (head) { col.push({ head }); used += hd; }
+    rep.pos.set(it.id, { p: rep.pages.length - 1, c: rep.pages.at(-1).length - 1, y: used });
+    col.push(it);
+    used += ln;
+  }
+}
+const repPage = () => rep.pos.get(rep.active)?.p ?? 0;
+function renderRep() {
+  const day = today(), ids = rep.tab === 'path' ? path : mine.map((d) => d.id), empty = rep.tab === 'mine' && !mine.length;
+  const chips = repChips.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.f);
+  rep.items = ids.map((id) => itemOf(id, day)).filter((it) => matches(it, $('repq').value, chips));
+  paginate();
+  if (!rep.pos.has(rep.active)) rep.active = rep.items[0]?.id ?? null;
+  const p = repPage(), n = Math.max(1, rep.pages.length);
+  repList.dataset.tab = rep.tab;
+  repList.replaceChildren(...(rep.pages[p] ?? []).map((entries) => {
+    const c = document.createElement('div');
+    c.className = 'lc';
+    c.setAttribute('role', 'presentation');
+    c.append(...entries.map((x) => (x.head ? Object.assign(document.createElement('div'), { className: 'gh', textContent: x.head }) : repLine(x))));
+    for (const h of c.querySelectorAll('.gh')) h.setAttribute('aria-hidden', 'true');
+    return c;
+  }));
+  if (rep.active) repList.setAttribute('aria-activedescendant', `rep-${rep.active}`);
+  else repList.removeAttribute('aria-activedescendant');
+  $('repnone').hidden = empty || rep.items.length > 0;
+  $('repempty').hidden = !empty;
+  $('repopen').hidden = rep.tab !== 'mine';
+  // Nothing to search or filter in an empty tab. Visibility keeps the place of the tools (fixed layout).
+  for (const el of [$('repq').closest('.find'), $('repchips')]) el.style.visibility = empty ? 'hidden' : '';
+  repTabs[0].querySelector('.cnt').textContent = path.length;
+  repTabs[1].querySelector('.cnt').textContent = mine.length;
+  $('reppage').textContent = `${p + 1} / ${n}`;
+  setDisabled($('repprev'), p <= 0, 'Page précédente : vous êtes sur la première page', 'Page précédente');
+  setDisabled($('repnext'), p >= n - 1, 'Page suivante : vous êtes sur la dernière page', 'Page suivante');
+}
+// A line: the roman number (or the tag of a disc), the title, the key and the tempo, the record, "À rejouer".
+function repLine(it) {
+  const o = document.createElement('div'), now = it.id === lesson?.id;
+  o.id = `rep-${it.id}`;
+  o.className = 'ln';
+  o.setAttribute('role', 'option');
+  if (it.id === rep.active) o.setAttribute('aria-selected', 'true');
+  if (now) o.setAttribute('aria-current', 'true');
+  o.setAttribute('aria-label', itemName(it));
+  o.innerHTML = `${now ? '<span class="rib"></span>' : ''}<b class="${it.kind ? 'tg' : 'num'}"></b><span class="mid"><span class="tt"></span>`
+    + `<span class="mt"></span></span><span class="rt"><span class="rec"></span>${it.replay ? `<span class="tg">${DUE}</span>` : ''}</span>`;
+  const [num, tt, mt, rec] = o.querySelectorAll('b, .tt, .mt, .rec');
+  num.textContent = it.kind ? KIND[it.kind] : roman(it.n);
+  tt.textContent = it.title;
+  mt.textContent = [it.key, it.bpm && `${Math.round(it.bpm)} bpm`].filter(Boolean).join(', ');
+  rec.textContent = recordText(it.rec) ?? 'À découvrir';
+  o.onclick = () => openItem(it.id);
+  return o;
+}
+// Open a line: the dialog closes (the focus goes back to the button that opened it), then the phone drawer.
+function openItem(id) {
+  $('rep').close();
+  setDrawer(false);
+  if (id !== lesson?.id) openLesson(id);
+}
+const moveTo = (id) => { if (id) { rep.active = id; renderRep(); } };
+const firstOf = (p) => (rep.pages[p] ?? []).flat().find((x) => !x.head)?.id;
+// Left and right: the line at the nearest height in the next column, on the next page after the last column.
+function across(d) {
+  const { p, c, y } = rep.pos.get(rep.active);
+  let pp = p, cc = c + d;
+  if (cc < 0) { pp = p - 1; cc = (rep.pages[pp] ?? []).length - 1; } else if (cc >= rep.pages[p].length) { pp = p + 1; cc = 0; }
+  const lines = ((rep.pages[pp] ?? [])[cc] ?? []).filter((x) => !x.head);
+  return lines.reduce((a, x) => (!a || Math.abs(rep.pos.get(x.id).y - y) < Math.abs(rep.pos.get(a.id).y - y) ? x : a), null)?.id;
+}
+repList.addEventListener('keydown', (e) => {
+  if (!rep.active || e.ctrlKey || e.metaKey || e.altKey) return;
+  const ids = rep.items.map((it) => it.id), i = ids.indexOf(rep.active);
+  const act = {
+    ArrowDown: () => ids[i + 1], ArrowUp: () => ids[i - 1], ArrowRight: () => across(1), ArrowLeft: () => across(-1),
+    Home: () => ids[0], End: () => ids.at(-1), PageDown: () => firstOf(repPage() + 1), PageUp: () => firstOf(repPage() - 1),
+  }[e.key];
+  // The dialog closes at once: stop the key, else the window handlers see Space with no modal and start the lesson.
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openItem(rep.active); return; }
+  if (act) { e.preventDefault(); moveTo(act()); return; }
+  // A typed letter: the next title that starts with it.
+  if (e.key.length === 1 && e.key.trim()) {
+    const c = norm(e.key), it = [...rep.items.slice(i + 1), ...rep.items.slice(0, i + 1)].find((x) => norm(x.title).startsWith(c));
+    if (it) { e.preventDefault(); moveTo(it.id); }
+  }
+});
+on('repprev', () => moveTo(firstOf(repPage() - 1)));
+on('repnext', () => moveTo(firstOf(repPage() + 1)));
+const repReset = () => { rep.active = null; renderRep(); };
+$('repq').addEventListener('input', repReset);
+$('repq').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' && rep.items.length) { e.preventDefault(); repList.focus(); }
+});
+for (const b of repChips) b.onclick = () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); repReset(); };
+$('repclear').onclick = () => {
+  $('repq').value = '';
+  for (const b of repChips) b.setAttribute('aria-pressed', 'false');
+  repReset();
+  $('repq').focus();
+};
+$('repopen').onclick = () => $('diskfile').click();
+$('repbtn').onclick = openRep;
+$('repclose').onclick = () => $('rep').close();
+// Escape clears the search first, then closes the dialog (the browser).
+$('rep').addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !$('repq').value) return;
+  e.preventDefault();
+  $('repq').value = '';
+  repReset();
+});
+// The browser gives the focus back to the element of before. Else the focus goes to the button.
+$('rep').addEventListener('close', () => { if (document.activeElement === document.body) $('repbtn').focus(); });
+addEventListener('resize', () => { if ($('rep').open) renderRep(); });
 
 // The menu of the current disc of Mes disques, on the head of the sheet.
 let shareLink = null; // Promise of the share link of the current disc, made when the menu opens.
@@ -1297,6 +1390,7 @@ $('diskok').onclick = () => $('diskdlg').close('ok');
 // A disc from a share link or from files: check it, show it, then store it and open it. code: its share code (it
 // gives the id). bad: the message for a bad disc.
 async function offerDisk({ meta, midi }, code, bad) {
+  $('rep').close(); // "Ouvrir un disque" of the repertoire: the toast and the dialog of the disc show over the room.
   let why = metaProblem(meta, bad), l = null;
   if (!why) {
     try { l = parseLesson(meta, midi, refs.get(meta.tuning)); } catch { /* why below */ }
@@ -1555,7 +1649,7 @@ async function start() {
   renderStreak();
   renderHud();
   setReady(false);
-  if (preview) { app.dataset.preview = ''; $('previewbar').hidden = false; }
+  if (preview) { app.dataset.preview = ''; $('previewbar').hidden = false; $('repbtn').hidden = true; }
   else {
     let ok = false;
     try { ok = storageOK(store); } catch { /* ok stays false */ }
@@ -1585,11 +1679,11 @@ async function start() {
 
   if (preview) {
     raw = readPreview();
-    if (raw) { titles[raw.id] = raw.title; fitLesson(true); showLesson(); } else showState('preview');
+    if (raw) { meta[raw.id] = raw; fitLesson(true); showLesson(); } else showState('preview');
   } else {
-    // Titles for the path. A missing file only costs its title.
+    // The lesson.json of each lesson of the path, for the cabinet and the repertoire. A missing file only costs its line.
     await Promise.all(path.map((id) => fetch(`${BASE}/lessons/${id}/lesson.json`)
-      .then((r) => r.json()).then((m) => { titles[id] = m.title; }).catch(() => {})));
+      .then((r) => r.json()).then((m) => { meta[id] = m; }).catch(() => {})));
     readMine();
     await openLesson(firstToPlay(progress, path));
   }
@@ -1873,6 +1967,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') { escape(); return; }
   if (e.key === '?') { e.preventDefault(); $('keyhelp').togglePopover(); return; }
+  if (e.key === '/' && !preview) { e.preventDefault(); openRep(); return; }
   if (!lesson) return;
   const digit = /^Digit(\d)$/.exec(e.code);
   const act = digit ? (+digit[1] <= lesson.sections.length ? () => selectRange(+digit[1] - 1) : null) : {

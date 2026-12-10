@@ -17,7 +17,7 @@ html { font-size: 62.5%; }
   --fg: #2a2119; --muted: #5a4a38; --hover: rgba(120, 90, 50, .12);
   --floor: #6a4a32; --on-floor: #f3e4c8; --hover-floor: rgba(255, 236, 200, .14); --disc: #ead7b2; --on-disc: #2a1c10;
   /* Paper (the sheet, the overview strip, the labels): the same in both themes, the paper stays light. */
-  --pulp: #efe3c6; --paper-ink: #2b2118; --paper-dim: #5a4a38; --rule: rgba(43, 33, 24, .22); --wash: rgba(110, 80, 40, .08);
+  --pulp: #efe3c6; --paper-ink: #2b2118; --paper-dim: #5a4a38; --rule: rgba(43, 33, 24, .22); --wash: rgba(110, 80, 40, .08); --paper-act: rgba(110, 80, 40, .16);
   --label: #ebe3cf; --label-ink: #2a241e; --label-edge: rgba(70, 50, 30, .4);
   --kraft: #e2cfa5; --kraft-ink: #3a2b1c; --kraft-on: #3a2b1c; --kraft-on-ink: #f6ead2;
   --left-ink: #335c3c; --right-ink: #9c3220; --bamboo-ink: #8a5a12;
@@ -242,13 +242,14 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 @keyframes sway { 0%, 100% { rotate: 0deg; } 25% { rotate: 2.5deg; } 50% { rotate: -1.5deg; } 75% { rotate: 1.8deg; } }
 @keyframes glow { 0%, 100% { opacity: .9; } 13% { opacity: 1; } 27% { opacity: .8; } 41% { opacity: 1; } 55% { opacity: .88; } 70% { opacity: .95; } 84% { opacity: .78; } }
 
-/* The bamboo case: two poles, a woven back, a top rail and a bottom rail. */
-.case { --ov: .6rem; --pw: 2.4rem; position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 2.4rem; }
+/* The bamboo case: two poles, a woven back, a top rail, a rail under each level, then the foot with the button of the
+   repertoire (.foot, 5 rem). */
+.case { --ov: .6rem; --pw: 2.4rem; position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .case .pole { position: absolute; z-index: 1; top: 0; bottom: 0; width: var(--pw); border-radius: .4rem .4rem .2rem .2rem; filter: drop-shadow(.8rem .6rem .6rem rgba(40, 24, 8, calc(var(--drop) * .7))); }
 .pole.l { left: var(--ov); }
 .pole.r { right: var(--ov); --o: 5rem; }
-.back { position: absolute; left: calc(var(--ov) + var(--pw) / 2); right: calc(var(--ov) + var(--pw) / 2); top: 2.4rem; bottom: 4.4rem;
+.back { position: absolute; left: calc(var(--ov) + var(--pw) / 2); right: calc(var(--ov) + var(--pw) / 2); top: 2.4rem; bottom: 7rem;
   background: var(--twill) 0 0 / 2.4rem 2.4rem, var(--fine), var(--case-back); box-shadow: 1.6rem 1.4rem 2.6rem -.6rem rgba(50, 32, 14, calc(var(--drop) * .75)); }
 .rail { position: relative; height: 3.2rem; }
 .rail.top { height: 2.4rem; }
@@ -260,76 +261,48 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .rail .lash { left: calc(var(--ov) - .25rem); top: .85rem; width: calc(var(--pw) + .5rem); height: 2.5rem; }
 .rail .lash.r { left: auto; right: calc(var(--ov) - .25rem); }
 .rail.top .lash { top: -.15rem; height: 2.7rem; }
-/* One level: shadow of the rail above, side shadows, darker at the foot. 22 rem high in the room of 1440 x 900. The
-   sleeves take their height from the level (container units). */
+/* One level: shadow of the rail above, side shadows, darker at the foot. The disc takes its size from the level
+   (container units). */
 .level { position: relative; flex: 1 1 0; min-height: 0; container-type: size; display: flex; padding: 0 calc(var(--ov) + var(--pw)); background:
     linear-gradient(180deg, rgba(20, 12, 4, .55) 0, rgba(20, 12, 4, .27) 1.6rem, rgba(20, 12, 4, .09) 7rem, transparent 55%, rgba(20, 12, 4, .22) 100%),
     linear-gradient(90deg, rgba(20, 12, 4, .4) 0, transparent 3rem, transparent calc(100% - 3rem), rgba(20, 12, 4, .4) 100%); }
-
-.row { list-style: none; flex: 1; display: flex; align-items: flex-end; gap: .2rem; margin: 0; padding: 0 0 0 .5rem; }
-/* A sleeve: --h is its height in rem for a level of 22.4 rem; --hh is its real height. */
-.row > li { --hh: calc(var(--h) * 100cqh / 22.4); position: relative; display: flex; align-items: flex-end; flex: none; transition: rotate .35s cubic-bezier(.3, .7, .3, 1); }
-/* A sleeve leans against its right neighbour: it turns on its bottom right corner, its top rests on the neighbour.
-   It stands up again when it turns to face the learner. */
-.row > li.lean { rotate: 4deg; transform-origin: 100% 100%; margin-right: calc(var(--hh) * .07); }
-.row > li.lean:hover, .row > li.lean:focus-within { rotate: 0deg; }
-.row > li:hover, .row > li:focus-within { z-index: 8; }
-/* Bookend: three bamboo sections tied with raffia. check-ui: ignore. Bamboo shading, fixed material colours. */
-.row > .end { width: 3.9rem; height: min(10.6rem, 48cqh); margin-left: .2rem; border-radius: .3rem .3rem .1rem .1rem;
-  background:
-    linear-gradient(180deg, transparent 0 26%, rgba(60, 40, 15, .4) 26% calc(26% + 1px), transparent calc(26% + 1px) calc(34% - 1px), rgba(60, 40, 15, .4) calc(34% - 1px) 34%, transparent 34% 70%, rgba(60, 40, 15, .4) 70% calc(70% + 1px), transparent calc(70% + 1px) calc(78% - 1px), rgba(60, 40, 15, .4) calc(78% - 1px) 78%, transparent 78%),
-    linear-gradient(180deg, transparent 0 26%, #d9c690 26% 34%, transparent 34% 70%, #d9c690 70% 78%, transparent 78%),
-    linear-gradient(180deg, transparent 0 51%, rgba(60, 38, 12, .5) 51% 52%, rgba(255, 244, 214, .5) 52% 53%, transparent 53%),
-    repeating-linear-gradient(90deg, rgba(45, 28, 8, .55) 0, rgba(255, 247, 222, .45) .4rem, transparent .7rem, rgba(45, 28, 8, .55) 1.3rem),
-    var(--fib-v), linear-gradient(90deg, #cfae6e 0 1.3rem, #b48a4c 1.3rem 2.6rem, #c8b27c 2.6rem); /* check-ui: ignore */
-  filter: drop-shadow(.6rem .3rem .7rem rgba(0, 0, 0, var(--drop))); }
-.row > .end::before { content: ''; position: absolute; left: 0; right: 0; top: -.25rem; height: .6rem; background: radial-gradient(ellipse .65rem .3rem at .65rem 50%, #2a1c0e 0 55%, #e8d3a2 65%, transparent 72%), radial-gradient(ellipse .65rem .3rem at 1.95rem 50%, #2a1c0e 0 55%, #d9bc85 65%, transparent 72%), radial-gradient(ellipse .65rem .3rem at 3.25rem 50%, #2a1c0e 0 55%, #e3cf9c 65%, transparent 72%); } /* check-ui: ignore. Cut ends. */
-
-/* Disc: a 78 rpm in its sleeve, standing, seen from its edge. The button keeps its place, .turn moves.
-   .turn is a thin box: the edge of the sleeve in front, the face of the sleeve on its left side, square, from the foot
-   of the sleeve (--fw: the size of a sleeve in a level of 21.2 rem, whatever the height of the level, but never wider
-   than the level; a face can be taller than its sleeve). Hover or keyboard focus: the box comes out, turns 90 degrees
-   in 0.35 s and shows its face, in the middle of the level (--dx, app.js), over the rails and the objects on the
-   cabinet. Reduced motion: it turns at once. */
-.level:has(.disc:hover, .disc:focus-visible) { z-index: 4; }
-.disc { --fw: min(calc(var(--h) * .95rem), 100cqw - 1rem); position: relative; display: block; width: 1.75rem; height: var(--hh); padding: 0; border: 0; background: none; perspective: 110rem; outline: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.turn { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 0 50% calc(var(--fw) * -.5);
-  transform: translateX(0) translateY(0) translateZ(0) rotateY(0deg); transition: transform .35s cubic-bezier(.3, .7, .3, 1); }
-.disc.on .turn { transform: translateX(0) translateY(-1rem) translateZ(1rem) rotateY(0deg); }
-.disc:hover .turn, .disc:focus-visible .turn { transform: translateX(var(--dx, 0px)) translateY(-2.4rem) translateZ(calc(var(--fw) * .5 + 4rem)) rotateY(90deg); }
-.edge, .face { position: absolute; backface-visibility: hidden; background-color: var(--c); }
-/* Flat sleeve of board or kraft: a flat colour with a light grain, a darker rule on each side, square corners. */
-.edge { inset: 0; display: flex; flex-direction: column; align-items: center; padding: .8rem 0 .5rem;
-  background-image: linear-gradient(90deg, rgba(30, 18, 8, .45) 0 1px, transparent 1px calc(100% - 1px), rgba(30, 18, 8, .45) calc(100% - 1px)), var(--mat);
-  box-shadow: .4rem .2rem .8rem -.2rem rgba(0, 0, 0, var(--drop)); }
-/* Edge of the shellac disc, out of the top of its sleeve: a thin black band with a fine light line on top. */
-.edge::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: 100%; height: .35rem; background: linear-gradient(180deg, rgba(255, 238, 215, .45) 0 1px, var(--shellac) 1px, #0b0705); } /* check-ui: ignore. Shellac. */
-/* Typed label with the number and the short title, read from bottom to top as on the blog. */
-.edge .t { flex: 0 1 auto; min-height: 0; max-height: 100%; margin: auto 0; overflow: hidden; text-overflow: ellipsis; writing-mode: vertical-rl; rotate: 180deg; padding: .4rem .2rem; white-space: nowrap;
-  font: 400 max(10px, 1rem)/1 var(--font-mono); letter-spacing: -.03em; color: var(--label-ink);
-  background: linear-gradient(90deg, rgba(150, 110, 50, .12), transparent 30%, transparent 70%, rgba(150, 110, 50, .14)), var(--paper), var(--label);
-  box-shadow: inset 0 0 0 2px var(--label), inset 0 0 0 2.6px var(--label-edge), 0 1px 1px rgba(0, 0, 0, .3); }
-.edge .t b { font-weight: 700; }
-/* "À rejouer" (toReplay in progress.js): a small dark typed tag at the foot of the edge. The label above gets shorter. */
-.edge .due { flex: none; margin-top: .3rem; padding: .3rem .1rem; writing-mode: vertical-rl; rotate: 180deg; white-space: nowrap; }
-.edge .due, .flat .kind, .flat .due { font: 700 max(10px, .85rem)/1 var(--font-mono); letter-spacing: .04em; text-transform: uppercase;
-  color: var(--kraft-on-ink); background: var(--paper), var(--kraft-on); }
-.edge .due, .flat .due { background: var(--paper), var(--bamboo-ink); }
-/* Face of the sleeve: a round window on the disc, its grooves and its paper label. */
-.face { bottom: 0; right: 100%; width: var(--fw); height: var(--fw); transform-origin: 100% 50%; transform: rotateY(-90deg); display: grid; place-items: center;
-  background-image: linear-gradient(135deg, rgba(255, 245, 225, .2), transparent 45%, rgba(0, 0, 0, .2)), var(--mat);
-  box-shadow: 0 1.6rem 2.6rem -.6rem rgba(20, 12, 4, .6), inset 0 0 0 1px rgba(40, 24, 8, .3); }
+/* "Séance du jour": a typed shelf label on the woven back, over the first level. */
+.daytag { position: relative; z-index: 3; align-self: center; margin: .2rem 0 .4rem; }
+/* One disc of today (app.js, slot): the whole level is one button. The square sleeve stands on the rail, facing the
+   learner, the label of its disc in a round hole. A paper card leans on its right side: the kicker, the full title
+   (it wraps, never cut) and the status. On a narrow level the sleeve gets smaller, so that the card keeps its room. */
+.slot { display: flex; align-items: flex-end; width: 100%; height: 100%; padding: 0 .4rem; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.slot:focus-visible { outline-offset: -.4rem; }
+.sleeve { position: relative; flex: none; height: min(11rem, 84cqh, 40cqw); aspect-ratio: 1; display: grid; place-items: center; transition: translate .2s ease;
+  background-color: var(--c); background-image: linear-gradient(135deg, rgba(255, 245, 225, .2), transparent 45%, rgba(0, 0, 0, .2)), var(--mat);
+  box-shadow: .5rem .3rem .9rem -.2rem rgba(20, 12, 4, var(--drop)), inset 0 0 0 1px rgba(40, 24, 8, .3); }
+.slot:hover .sleeve { translate: 0 -.4rem; }
+.card { position: relative; flex: 1; min-width: 0; align-self: center; display: flex; flex-direction: column; align-items: flex-start; gap: .3rem;
+  margin-left: -1.4rem; padding: .7rem .9rem .8rem; rotate: var(--tilt, 0deg); color: var(--label-ink);
+  background: var(--paper), var(--label); box-shadow: inset 0 0 0 1px var(--label-edge), .3rem .3rem .7rem -.1rem rgba(40, 24, 8, calc(var(--drop) * .8)); }
+.ttl { font: 600 1.5rem/1.2 var(--font-text); overflow-wrap: anywhere; }
+.st { font: 700 max(10px, 1.1rem)/1.3 var(--font-mono); color: var(--paper-dim); }
+/* Typed tag: the kicker of a disc of today; in the repertoire "À rejouer", "Brouillon" and "Reçu". */
+.tg { flex: none; padding: .3rem .5rem; font: 700 max(10px, 1.1rem)/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+  color: var(--kraft-ink); background: var(--paper), var(--kraft); box-shadow: inset 0 0 0 1px var(--label-edge); }
+/* Under the levels: the button of the repertoire, a typed kraft label with its key. */
+.foot { position: relative; z-index: 3; flex: none; height: 5rem; display: flex; align-items: center; justify-content: center; }
+.all { display: inline-flex; align-items: center; gap: .8rem; height: 3.6rem; padding: 0 1.2rem; border: 0; white-space: nowrap; cursor: pointer;
+  font: 700 max(10px, 1.2rem)/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--kraft-ink);
+  background: linear-gradient(180deg, rgba(255, 250, 235, .3), transparent 40%, rgba(80, 55, 25, .12)), var(--paper), var(--kraft);
+  box-shadow: inset 0 0 0 1px var(--label-edge), 0 .2rem .5rem rgba(40, 24, 8, calc(var(--drop) * .8)); }
+.all:hover { color: var(--kraft-on-ink); background: var(--paper), var(--kraft-on); }
+.all svg.i { width: 1.6rem; height: 1.6rem; }
+.all kbd { padding: .2rem .45rem; font: inherit; letter-spacing: 0; box-shadow: inset 0 0 0 1px currentColor; }
+/* The disc in the round hole of its sleeve: grooves and a paper label with the roman number. */
 .vinyl { width: 80%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   background: conic-gradient(from 20deg, transparent 0 8%, rgba(255, 236, 210, .16) 12%, transparent 17% 57%, rgba(255, 236, 210, .12) 61%, transparent 66%), repeating-radial-gradient(circle, var(--shellac) 0 .12rem, var(--groove) .12rem .2rem), var(--shellac);
   box-shadow: 0 0 0 .35rem rgba(40, 24, 8, .4), inset 0 0 0 .6rem var(--shellac); }
-.lab { width: 68%; aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; padding: 0 .6rem; text-align: center;
+.lab { width: 68%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   color: var(--label-ink); background: var(--paper), var(--label); box-shadow: inset 0 0 0 .25rem var(--label), inset 0 0 0 .32rem var(--label-edge); }
-.lab b { font: 700 1.5rem/1 var(--font-text); }
-.lab span { font: 600 max(10px, 1.2rem)/1.15 var(--font-text); }
-.lab em { font: 700 max(10px, 1rem)/1.2 var(--font-mono); font-style: normal; white-space: nowrap; }
-.disc:focus-visible { outline: none; }
-.disc:focus-visible .edge, .disc:focus-visible .face { outline: 2px solid var(--bamboo); outline-offset: 2px; }
-/* Sleeve materials and colours (materials: the light layer shades them, the same in both themes). */
+.lab b { font: 700 1.7rem/1 var(--font-text); }
+/* Sleeve materials and colours (materials: the light layer shades them, the same in both themes). A draft of Mes
+   disques: kraft (m0, data-c 0). A received disc: grey board (m1, data-c 4). */
 .m0 { --mat: var(--fiber); }
 .m1 { --mat: linear-gradient(180deg, rgba(255, 255, 255, .05), transparent), var(--fine); }
 .m2 { --mat: repeating-linear-gradient(0deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 2px), var(--fine); }
@@ -340,39 +313,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   background: linear-gradient(90deg, #7d241c, #a5392c 50%, #7d241c); clip-path: polygon(0 0, 50% 16%, 100% 0, 100% 100%, 0 100%); animation: rib 9s ease-in-out infinite; } /* check-ui: ignore */
 @keyframes rib { 0%, 70%, 100% { rotate: 0deg; } 76% { rotate: 7deg; } 82% { rotate: 2deg; } 88% { rotate: 5deg; } 94% { rotate: -1.5deg; } }
 .drawer-only, .backdrop { display: none; }
-
-/* "Mes disques" (app.js, renderMine): the last level of the shelf, under the path, a little lower than a level of the
-   path. The discs of the learner lie in a pile, newest on top: a plain kraft sleeve seen from its side, a typed paper
-   label with the title, a dark typed tag "Brouillon" or "Reçu", and "À rejouer". The current disc sticks out. When
-   the pile is higher than the level, the oldest discs go in the menu of the tag "+N" on top of the pile. Empty level:
-   a typed card. The rail under the level has a typed shelf label and the button "Ouvrir un disque". */
-.level.mine { flex-grow: .7; }
-.pile { list-style: none; flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: .3rem; margin: 0; padding: 1.2rem 0 .1rem .5rem; }
-.pile > li { flex: none; display: flex; width: min(100% - 1.4rem, 22rem); }
-.pile > li:nth-child(odd) { padding-left: .6rem; } /* A pile is never quite straight. */
-.pile > .more { width: auto; }
-.flat { position: relative; display: flex; align-items: center; gap: .4rem; width: 100%; min-width: 0; height: 2.2rem; padding: 0 .4rem; border: 0; border-radius: .1rem; cursor: pointer;
-  background: linear-gradient(180deg, rgba(255, 245, 225, .25), transparent 45%, rgba(30, 18, 8, .28)), var(--fiber), var(--c);
-  box-shadow: 0 .25rem .4rem -.1rem rgba(0, 0, 0, var(--drop)); transition: translate .2s ease-out; }
-.flat.draft { --c: var(--sleeve-0); } /* Kraft. */
-.flat.received { --c: var(--sleeve-4); } /* Grey board. */
-.flat:hover, .flat:focus-visible { translate: .5rem 0; }
-.flat.on { translate: 1.2rem 0; }
-.flat .t, .more button, .mineempty, .shelftag, .railbtn { color: var(--label-ink); background: var(--paper), var(--label); box-shadow: inset 0 0 0 1px var(--label-edge); }
-.flat .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .2rem .5rem; text-align: left; font: 400 max(10px, 1.05rem)/1.2 var(--font-mono); letter-spacing: -.02em; }
-.flat .kind, .flat .due { flex: none; padding: .3rem .4rem; }
-/* With "À rejouer" the kind tag goes, so that the title stays readable. The colour of the sleeve, the aria-label and
-   the tooltip keep the kind. */
-.flat:has(.due) .kind { display: none; }
-.more button { height: 2.2rem; padding: 0 .7rem; border: 0; font: 700 max(10px, 1.05rem)/1 var(--font-mono); cursor: pointer; }
-.more button:hover, .railbtn:hover { background: var(--paper), var(--kraft); }
-.mineempty { flex: 0 1 26rem; align-self: flex-end; min-width: 0; margin: 0 0 .6rem .5rem; padding: .7rem .9rem; rotate: -.6deg;
-  font: 400 max(10px, 1.05rem)/1.4 var(--font-mono); box-shadow: inset 0 0 0 1px var(--label-edge), 0 .25rem .5rem rgba(40, 24, 8, var(--drop)); }
-.mineempty a { color: inherit; font-weight: 700; white-space: nowrap; }
-.minerail .railtags { position: absolute; z-index: 3; left: calc(var(--ov) + var(--pw) + .6rem); right: calc(var(--ov) + var(--pw) + .6rem); top: 1.1rem; display: flex; align-items: center; gap: .4rem; }
-.shelftag { padding: .3rem .6rem; font: 700 max(10px, .95rem)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
-.railbtn { display: grid; place-items: center; width: 2.4rem; height: 1.8rem; padding: 0; border: 0; cursor: pointer; }
-.railbtn svg.i { width: 1.4rem; height: 1.4rem; }
+.shelftag { padding: .3rem .6rem; font: 700 max(10px, .95rem)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+  color: var(--label-ink); background: var(--paper), var(--label); box-shadow: inset 0 0 0 1px var(--label-edge); }
 
 /* Head of the sheet, a disc of Mes disques: the button of its menu (share, studio, remove) on the right. */
 .sheethead { position: relative; }
@@ -508,9 +450,9 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   mask-composite: subtract, add, add, add, add; }
 .antemoro::after { content: ''; position: absolute; z-index: -2; inset: calc(var(--fringe-top) * .7) calc(var(--fringe-right) * .7) calc(var(--fringe-bottom) * .7) calc(var(--fringe-left) * .7); pointer-events: none; box-shadow: var(--ant-shadow); }
 
-/* The sheet. Its components (panels, buttons, tuner) and the canvases on paper (lanes, overview) take the paper
-   tokens, the same in both themes. app.js reads the canvas colours here. */
-.sheet, .ribbon {
+/* The sheet. Its components (panels, buttons, tuner) and the canvases on paper (lanes, overview), and the repertoire
+   take the paper tokens, the same in both themes. app.js reads the canvas colours here. */
+.sheet, .ribbon, .rep {
   --fg: var(--paper-ink); --muted: var(--paper-dim); --line: var(--rule); --surface: var(--pulp); --surface-2: #e4d4b2;
   --bamboo: var(--bamboo-ink); --tube: var(--paper-ink); --tube-deep: #8a6431; --on-accent: #fbf6ea;
   --left: var(--left-ink); --right: var(--right-ink); --pal-default-left: #335c3c;
@@ -689,6 +631,78 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .verbtn[data-off], .app[data-mode="tune"] .verbtn { visibility: hidden; }
 .bpmin { height: 4.2rem; padding: 0 .4rem; border: 0; border-radius: .4rem; background: var(--disc); color: var(--on-disc); font: 700 1.5rem var(--font-mono); text-align: center; }
 
+/* ---------- Tout le répertoire (app.js, openRep) ---------- */
+/* A modal dialog of fixed size: a large sheet of Antemoro paper hung from a bamboo rod. No scroll: pages. The list has
+   columns of lines of fixed height (--ln) and group headings (--hd); app.js fills the pages with these sizes. */
+.rep { width: 112rem; height: 74rem; max-width: 100vw; max-height: 100dvh; padding: 0; border: 0; overflow: visible; background: none; color: var(--paper-ink); font: 400 1.6rem/1.45 var(--font-text); }
+.rep[open] { display: flex; flex-direction: column; }
+.rep::backdrop { background: var(--scrim); }
+.rod { --ov: 3.2rem; --pw: 2rem; z-index: 2; flex: none; margin: 0 -1.2rem -1.6rem; }
+.rod.rail::after { display: none; }
+.rsheet { flex: 1; min-height: 0; --ant-seed: 7; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.4rem; padding: 2.8rem 3.2rem 2.2rem; }
+.rhead { display: flex; align-items: center; gap: 2.4rem; min-width: 0; }
+.rhead h2 { margin: 0; font: 600 2.8rem/1.1 var(--font-text); }
+/* The tabs of the settings dialog (settings.css, loaded after this file: .rhead wins). */
+.rhead .rtabs { flex: 0 1 auto; margin: 0; }
+.rhead .rtabs [role="tab"] { flex: none; padding: 2px 14px; white-space: nowrap; }
+.rtabs .cnt { margin-left: .3rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.rep .ibtn { width: 3.6rem; height: 3.6rem; border: 0; border-radius: .4rem; background: none; color: var(--paper-ink); }
+.rep .ibtn:hover { background: var(--wash); }
+.rep .ibtn svg.i { width: 2rem; height: 2rem; }
+.rx { margin-left: auto; }
+.rtools { display: flex; align-items: center; gap: 2.4rem; min-width: 0; }
+.find { display: flex; align-items: center; gap: .8rem; flex: none; width: 34rem; height: 3.8rem; padding: 0 1rem; color: var(--paper-dim); cursor: text;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule), inset 0 .1rem .2rem var(--wash); }
+.find:focus-within { outline: 2px solid var(--bamboo); outline-offset: 2px; }
+.find input, .find input:focus-visible { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; font: inherit; color: var(--paper-ink); }
+.find input::placeholder { color: var(--paper-dim); font-style: italic; opacity: 1; }
+.flts { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ropen { display: inline-flex; align-items: center; gap: .6rem; margin-left: auto; }
+.ropen svg.i { width: 1.4rem; height: 1.4rem; }
+.lw { position: relative; min-height: 0; }
+.list { --cols: 3; --ln: 6.4rem; --hd: 3rem; height: 100%; overflow: hidden; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); align-items: start; column-gap: 2.4rem; }
+.list:focus-visible { outline: none; }
+.list:focus-visible .ln[aria-selected="true"] { outline: 2px solid var(--bamboo); outline-offset: -2px; }
+.lc { display: flex; flex-direction: column; min-width: 0; }
+.gh { flex: none; height: var(--hd); display: flex; align-items: flex-end; padding: 0 0 .5rem .2rem; box-shadow: inset 0 -1px 0 var(--paper-ink);
+  font: 700 max(10px, 1.2rem)/1 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--paper-dim); }
+/* A line: number (or the tag of a disc), title and "key, tempo", record and "À rejouer". The current lesson has the
+   bookmark over the top of its line and a light tint. */
+.ln { position: relative; flex: none; height: var(--ln); display: grid; grid-template-columns: 4.4rem minmax(0, 1fr) auto; align-items: center; column-gap: .8rem;
+  padding: 0 .6rem 0 1.4rem; cursor: pointer; box-shadow: inset 0 -1px 0 var(--rule); }
+.list[data-tab="mine"] .ln { grid-template-columns: 8.6rem minmax(0, 1fr) auto; }
+.ln:hover { background: var(--wash); }
+.ln[aria-current] { background: var(--paper-act); }
+.ln > .tg { justify-self: start; }
+.num { white-space: nowrap; font: 700 max(10px, 1.2rem)/1 var(--font-mono); color: var(--paper-dim); }
+.mid { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.tt { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font: 600 1.55rem/1.2 var(--font-text); }
+.mt { font: 400 max(10px, 1.2rem)/1.3 var(--font-mono); color: var(--paper-dim); }
+.rt { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; }
+.rec { font: 700 max(10px, 1.25rem)/1 var(--font-mono); white-space: nowrap; }
+.ln .rib { left: .3rem; top: -.2rem; bottom: auto; height: 2.8rem; margin: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%); animation: none; }
+.rnone { position: absolute; inset: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; text-align: center; font-style: italic; color: var(--paper-dim); }
+.rnone a { color: var(--paper-ink); font-style: normal; font-weight: 700; }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; font: 700 max(10px, 1.3rem)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.pager span { min-width: 5.6rem; text-align: center; }
+/* Phone and tablet (the drawer size): full screen. 2 columns, 1 under 760 px. */
+@media (max-width: 960px) {
+  .rep { width: 100vw; height: 100dvh; }
+  .rod { margin: 0 0 -1.6rem; }
+  .rsheet { --fringe-top: 8px; --fringe-bottom: 8px; --fringe-left: 8px; --fringe-right: 8px; gap: 1rem; padding: 2.2rem 1.8rem calc(1.4rem + env(safe-area-inset-bottom, 0px)); }
+  .rhead { flex-wrap: wrap; gap: .8rem 1.6rem; }
+  .rhead h2 { font-size: 2.2rem; }
+  .rhead .rtabs { order: 3; flex-basis: 100%; }
+  .rhead .rtabs [role="tab"] { flex: 1 1 0; }
+  .rtools { flex-direction: column; align-items: stretch; gap: .8rem; }
+  .find { width: auto; }
+  .flts { gap: .4rem; }
+  .ropen { align-self: flex-start; margin-left: 0; }
+  .list { --cols: 2; }
+  .pager { justify-content: center; }
+}
+@media (max-width: 760px) { .list { --cols: 1; } }
+
 /* ---------- Keyboard help (header button "Aide") ---------- */
 .popover {
   width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px;
@@ -799,10 +813,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .path { height: auto; min-width: 0; }
   .case { flex: 1 0 auto; height: auto; min-width: 0; }
   .level { min-height: 13rem; }
-  .level.mine { min-height: 8rem; }
-  .flat, .more button { height: 2.8rem; }
-  .railbtn { width: 3.6rem; height: 2.8rem; }
-  .minerail .railtags { top: .4rem; }
+  .all kbd { display: none; }
   .drawer-only { display: grid; gap: .8rem; }
   .drawer-only .btn { display: flex; align-items: center; gap: 8px; height: 44px; }
   /* Floor: the track, then the bottom bar on two rows. Row 2: the arrival of the notes (left) and the tempo (right).

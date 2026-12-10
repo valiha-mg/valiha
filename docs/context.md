@@ -25,18 +25,22 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
 | arrival of the notes | arrivée des notes | Where the notes come from, setting `arrival`, the control at the left of the bottom bar: `fall` "Tombent" (the lanes view on the sheet), `out` "Extérieur", `in` "Intérieur" (the radial lanes). |
-| focus mode | mode focus | Setting `focus`, header button: only the valiha (radial modes), or the sheet with the falling notes and a small valiha ("Tombent"). No shelf, no lectern. |
+| focus mode | mode focus | Setting `focus`, header button: only the valiha (radial modes), or the sheet with the falling notes and a small valiha ("Tombent"). No cabinet. |
 | radial lanes | couloirs | One thin lane per string on the ring, from the string point to the outside (`out`) or from the centre to the string point (`in`). A note moves along it and touches the string point when it is time to play it (`radial.js`). |
 | lanes view | cordes déroulées | The tube opened flat, one column per string, notes fall to the bridges. On the sheet of the lectern. |
 | room | pièce | The main screen of the learner app drawn as a room: a wall, the cabinet with the path, the valiha, the lectern, the floor with the transport. |
 | lectern | pupitre | The bamboo stand on the right of the room. It holds the sheet. |
 | sheet | feuille | The sheet of Antemoro paper on the lectern: lesson number, title, instruction, lanes, next string. With the radial lanes: next string, "Précision par passage", "Record de la leçon". The tuner screen takes its place. The paper stays light in both themes. |
 | lamp | lampe | The oil lamp on the cabinet. The header button "Allumer la lampe (mode sombre)" or "Éteindre la lampe (mode clair)" sets the theme: at night the room falls into shadow around its flame. |
-| cabinet | meuble | The bamboo cabinet on the left of the room. It holds the path as a shelf of discs; on top the notebook (streak, time of today, week), the lamp and the record player. On a phone it is the path drawer. |
-| disc | disque | One lesson of the path, a 78 rpm disc in its sleeve on the shelf of the cabinet. Hover or focus turns it to show its label: number, title, "Record N %" or "À découvrir". A click opens the lesson. |
-| sleeve | pochette | The flat cardboard or kraft cover of a disc. Its edge has a typed label: the number in roman numerals and the short title. The sleeve of the current lesson sticks out, with a bookmark. |
+| cabinet | meuble | The bamboo cabinet on the left of the room. It holds the session and the button "Tout le répertoire"; on top the notebook (streak, time of today, week), the lamp and the record player. On a phone it is the path drawer. |
+| session | Séance du jour | The 3 sleeves at most in the cabinet: the lessons to play today, each with a slot kicker, the full title and a status line. A click opens the lesson. `session` in `repertoire.js`. |
+| slot kicker | Reprendre, Commencer, À rejouer, Suivante, Ensuite | The typed tag of a sleeve of the session: why the lesson is there. "Reprendre" or "Commencer" for the current lesson, "À rejouer" for a lesson to play again, "Suivante" and "Ensuite" for the next lessons with no record. "Aperçu" in the studio preview. |
+| repertoire | Répertoire | The dialog that the button "Tout le répertoire" (key /) opens: all the lessons of the path and Mes disques, in 2 tabs, with search, filter chips, keyboard and pages. No scroll. |
+| group | groupe | The heading of a lesson in the repertoire, for example "Premiers pas". Field `group` of `lesson.json` (format 1.4). Not the group of notes of a chord or a strum. |
+| disc | disque | One lesson of the path or of Mes disques, a 78 rpm disc in its sleeve. A click on its sleeve or its line in the repertoire opens the lesson. |
+| sleeve | pochette | The cover of a disc in the session: board, kraft or paper, one of 7 colours. A round hole shows the label of the disc with the number in roman numerals. The sleeve of the current lesson has a silk bookmark. |
 | record player | tourne-disque | The small record player on the cabinet. It holds the disc of the current lesson; its platter turns while the lesson plays. |
-| my discs | Mes disques | The last level of the shelf, under the path: the drafts of the studio with notes and the received discs, on the same device. They play like a lesson and keep a record, but never change the path. See `docs/learner-app.md`, section "Mes disques". |
+| my discs | Mes disques | The tab "Mes disques" of the repertoire, with the button "Ouvrir un disque": the drafts of the studio with notes and the received discs, on the same device. They play like a lesson and keep a record, but never change the path. See `docs/learner-app.md`, section "Mes disques". |
 | received disc | disque reçu | A lesson that a learner adds to Mes disques from a share link or from the files of the studio (`.zip`, or `lesson.json` and `song.mid`). Key `valiha.disks.v1`, id `recu-<hash>`. Tag "Reçu". UI: "Ajouter à Mes disques", "Retirer de Mes disques". |
 | share link | lien de partage | A link to the learner app with the whole disc in it: `#disque=<code>` (`disks.js`). No server. UI: "Partager le lien", "Lien copié.". |
 | to play again | À rejouer | Tag of a lesson or a disc played once or more, last played 21 days ago or more (`toReplay`, `REPLAY_DAYS`). A reminder only: no points, no counter. |
@@ -71,7 +75,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | export | exporter | Download the lesson folder (`lesson.json` and `song.mid`, or a zip of both). |
 | lesson folder | dossier de leçon | `lessons/<id>/` with `lesson.json` and `song.mid`, as in `FORMAT.md`. |
 | preview | aperçu | The draft played in the learner app (`index.html?preview`). Saves no progress. In the studio: "Aperçu élève" panel and "Essayer dans l'appli élève". |
-| path drawer | tiroir du parcours | On a phone, the panel that the "Parcours" button opens: the cabinet. |
+| path drawer | tiroir du parcours | On a phone, the panel that the "Parcours" button opens: the cabinet, with the session and the button "Tout le répertoire". |
 | free range | sélection | A loop range that the learner drags on the overview. Chip "Sélection", left of the overview strip with "Tout". The section chips are above the strip. |
 | loop | boucle | The range plays again at its end. |
 | listen mode | écouter | The app plays the lesson itself, with no scoring. Button "Écouter la leçon". |

@@ -199,3 +199,24 @@ Open:
 - `proposeLayers` reads the bars of `song.mid`. A song that starts with a
   pickup (lesson 10: 2 beats) gets layers 2 and 3 swapped; the teacher
   corrects them.
+
+## Session of today and repertoire (Donovan, 2026-12-10)
+
+The shelf of discs was beautiful but not practical: titles cut and hard to
+read, no keyboard selection, no search. Donovan chose option D of 5
+mockups (`valiha-docs/maquette/etageres/`, captures of the app in
+`captures/app/`).
+
+Done:
+- Cabinet: "Séance du jour", 3 discs facing the learner (Reprendre or
+  Commencer, À rejouer, Suivante, Ensuite). Rules in `repertoire.js`
+  (`session`), tests in `test/repertoire.test.js`.
+- "Tout le répertoire" (key /): dialog of fixed size, tabs Parcours and
+  Mes disques, search with no accents, chips À rejouer, À découvrir, Do,
+  Sol, listbox with the keyboard, group headings, pages with no scroll.
+  "Ouvrir un disque" is in the tab Mes disques.
+- Library format 1.4: optional field `group` (3 groups for the 10
+  lessons). The studio keeps it from an imported lesson.
+
+Open:
+- The studio has no field to set `group`: a teacher edits `lesson.json`.

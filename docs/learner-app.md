@@ -110,7 +110,9 @@ Antemoro paper, typed labels). The redesign has 3 steps:
 
 1. The room and the layout (done): all the functions of the app stay.
 2. A shelf of discs in place of the path cards, a record player that turns,
-   no XP, stars and locks on the discs (done).
+   no XP, stars and locks on the discs (done). On 2026-12-10 the "Séance du
+   jour" and the repertoire replace the shelf (section "Decisions from
+   Donovan (2026-12-10): Séance du jour et répertoire").
 3. Three ways for the notes to come: they fall on the sheet, from outside
    the ring, from the centre of the ring (done, section "Arrival of the
    notes").
@@ -141,9 +143,9 @@ Decisions of step 1:
 
 Decisions of step 2:
 
-- The path is a shelf of 78 rpm discs in their sleeves (section "Path: the
-  cabinet"). The record player on the cabinet holds the disc of the current
-  lesson; its platter turns while the lesson plays.
+- The path was a shelf of 78 rpm discs in their sleeves, until 2026-12-10.
+  The record player on the cabinet holds the disc of the current lesson; its
+  platter turns while the lesson plays.
 - No gamification: no locks (all the lessons are open), no stars, no XP, no
   level, no combo. The learner sees the record of each lesson ("Record N %")
   and the figures of the run summary.
@@ -207,6 +209,25 @@ Decisions of step 3:
 - The objects on the cabinet (notebook, record player, lamp) stand on its
   top at all sizes (section "Path: the cabinet").
 
+## Decisions from Donovan (2026-12-10): Séance du jour et répertoire
+
+Donovan chose the option D "Séance du jour et répertoire"
+(`~/dev/valiha-docs/maquette/etageres/d-seance.html`, captures in
+`captures/d-seance-*.png`). It replaces the shelf of discs of the mockup E.
+The shelf was not practical: the vertical titles were cut at 22 characters,
+there was no keyboard selection and no search, the record showed only on
+hover, and nothing helped the practice.
+
+- The cabinet shows the "Séance du jour": 3 sleeves at most, the lessons to
+  play today (section "Path: the cabinet").
+- The button "Tout le répertoire" (key /) opens the repertoire: all the
+  lessons and Mes disques, with search, filters, keyboard and pages, never a
+  scroll (section "Repertoire").
+- Mes disques is a tab of the repertoire, no longer a level of a shelf
+  (section "Mes disques").
+- Library format 1.4 gives each lesson a group, the heading of the lesson in
+  the repertoire (section "Lesson format").
+
 ## Files and owners
 
 | File | Owner | Role |
@@ -223,6 +244,7 @@ Decisions of step 3:
 | `app/src/instruments.js` | logic agent | Valihas of the learner: storage, check, migration, new valiha |
 | `app/src/retune.js`, `pitch.js`, `mic.js`, `mic-worklet.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input and its AudioWorklet. `pitch.js` is pure |
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
+| `app/src/repertoire.js` | UI agent | "Séance du jour" and repertoire: slots of the session, search and filters. Pure |
 | `app/src/disks.js` | UI agent | "Mes disques": share code of a disc, zip reading, received discs in storage. Pure |
 | `app/src/keep.js` | UI agent | "Garder ce que je viens de jouer": microphone buffer, notes, sound window, draft. Pure |
 | `app/src/takes.js` | UI agent | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`). Both pages |
@@ -256,6 +278,7 @@ A lesson is a folder `lessons/<id>/` with:
   "instruction": "Montez la gamme de do. Les mains alternent à chaque note.",
   "tuning": "valiha-16",
   "bpm": 66,
+  "group": "Premiers pas",
   "sections": [{ "name": "Montée", "startBeat": 0, "endBeat": 8 }],
   "author": "Valiha",
   "source": "Exercice original",
@@ -268,6 +291,9 @@ A lesson is a folder `lessons/<id>/` with:
 `valiha-16-sol` (valiha in Sol). Sections are in beats (quarter notes). Format 1.1 adds the
 optional field `comments` after `sections`: `[{ "startBeat": 8, "endBeat":
 12, "text": "Main gauche plus légère ici." }]` (section "Comments").
+Format 1.4 adds the optional field `group`: the heading of the lesson in the
+repertoire (section "Repertoire"). The 10 lessons have one: "Premiers pas"
+(01 to 05), "Tierces et accords" (06 to 08), "Premières chansons" (09, 10).
 
 `lessons/index.json`: `{ "path": ["01-cordes", "02-main-droite", ...] }`.
 
@@ -395,12 +421,7 @@ what I just played"). The studio reads it and deletes it with its draft.
   that gives it from the field `tuning` of `lesson.json` (the app gives
   `refOf`). It throws on an HTTP error.
 - `roman(n)`: `n` (1 to 399) in roman numerals, the number of a lesson on
-  its sleeve. `roman(0)` is `''`.
-- `shortTitle(title, max)`: the short title on the edge of a sleeve. The
-  title before its first comma, then whole words while it is longer than
-  `max` characters; a small word (`à au aux de des du en et la le les un
-  une`) does not stay at the end. A first word longer than `max` stays.
-  Example: "Alternance des mains" with 19 gives "Alternance".
+  its sleeve and in the repertoire. `roman(0)` is `''`.
 
 ### `app/src/score.js`
 
@@ -495,10 +516,30 @@ Progress object:
 - `REPLAY_DAYS = 21`. `toReplay(rec, today)`: `true` when the entry
   `rec` (`p.lessons[id]`, or `undefined`) has `plays` of 1 or more and a
   `last` date `REPLAY_DAYS` days before `today` or earlier. It gives the
-  tag "À rejouer" (section "Mes disques"). A reminder only: no points, no
-  counter.
+  tag "À rejouer" and the slot "À rejouer" of the "Séance du jour" (section
+  "Path: the cabinet"). A reminder only: no points, no counter.
 
 `today` is a local date string `YYYY-MM-DD`.
+
+### `app/src/repertoire.js`
+
+Pure, no DOM. The "Séance du jour" and the repertoire (section "Path: the
+cabinet" and section "Repertoire").
+
+- `norm(text)`: the text in lower case with no accents. The search and the
+  typed letter of the list compare `norm` texts.
+- `matches(item, query, chips)`: `true` when the item passes the search and
+  the chips. The search looks in the title, the instruction, the source and
+  the group. Chips: OR inside a family (status: "À rejouer", "À découvrir";
+  key: "Do", "Sol"), AND between the families and with the search. No chip
+  in a family: the family lets all the items pass.
+- `session({ path, mine, progress, current, day })`: the slots of the
+  "Séance du jour", `[{ id, kicker }]`, 3 at most, top to bottom (rules in
+  section "Path: the cabinet").
+- `keyName(tuning)`: "Do" for `valiha-16`, "Sol" for `valiha-16-sol`.
+- `daysSince(last, day)`: the number of days from the date `last` to `day`.
+- Tests: `test/repertoire.test.js` (the 4 slot rules, the chip families,
+  the search with no accents).
 
 ### `app/src/settings.js`
 
@@ -1199,7 +1240,7 @@ Same visual identity as the mockup.
   taller than 68.4 rem (a 4:3 or 5:4 window) the cabinet and the lectern grow
   taller (74 and 75 rem at most): no empty band of wall at the top.
 - Text is 10 px or more at 1024 x 768 (`max(10px, ...)` on the notebook,
-  the labels of the sleeves, the chips, the kickers). On a narrow cabinet
+  the typed tags of the sleeves, the chips, the kickers). On a narrow cabinet
   the lines of the notebook wrap and the notebook gets taller (section
   "Path: the cabinet"). Exceptions: the octave numbers in the ring (0.65 of the note name) and
   the number on the record player (an illustration).
@@ -1287,45 +1328,51 @@ Same visual identity as the mockup.
   and the notebook gets taller; the week row L M M J V S D, small, a dot filled on a day of
   practice, today in bold (tooltip per day, for example "Mardi 1 déc. :
   8 min").
-- In the cabinet: the path from `index.json` as a shelf of 78 rpm discs
-  (`#lessons`, `renderPath` in app.js), from the mockup E. One sleeve per
-  lesson, on 2 levels or more, 8 sleeves at most per level: the lessons go
-  in equal parts on the levels (10 lessons: 5 and 5; 3 lessons: 2 and 1;
-  17 lessons: 3 levels of 6, 6 and 5). A bamboo bookend ends each level,
-  a rail is under each level. The sleeves take their height from the level
-  (container units), so that more levels give smaller sleeves. Under the
-  path, the level "Mes disques" (section "Mes disques"), 0.7 of the height
-  of a level of the path: at 1440 x 900 a level of the path is 14.5 rem
-  high (21.2 rem before 2026-12-09), the level "Mes disques" 10.2 rem.
-- A sleeve: flat board, kraft or paper (3 materials in turn), 7 colours in
-  turn, a height that varies a little, the black edge of the shellac disc
-  out of its top. Sleeves 3 and 8 lean on their right neighbour (never the
-  current one). The edge has a typed vertical label: the number in roman
-  numerals and the short title (`shortTitle`, 22 characters with the
-  number; CSS ends a longer word, or a label longer than a low sleeve,
-  with an ellipsis).
-- Hover or keyboard focus: the disc comes out of the sleeve and turns
-  (`rotateY`, perspective, 0.35 s) to face the learner in the middle of its
-  level. Its face shows the grooves and a round paper label: the number,
-  the full title, then "Record N %", "Record N % (Simple)" (`recordOf`:
-  only a lower version has a record) or "À découvrir". With
-  `prefers-reduced-motion` it turns with no transition. The face is a
-  square from the foot of the sleeve, `0.95 rem x --h` wide (the size of
-  a sleeve in a level of 21.2 rem), never wider than the level: it does
-  not get smaller with a lower level, and it can be taller than its
-  sleeve. The level of the face goes over the rails and the objects on
-  the cabinet (`z-index: 4`, under the light layer).
-- "À rejouer": a sleeve with `toReplay` true has a small dark typed tag
-  "À rejouer" at the foot of its edge (the label above gets shorter), ", à
-  rejouer" at the end of its `aria-label` and ". À rejouer" at the end of
-  its tooltip.
-- The sleeve of the current lesson sticks out a little and has a silk
-  bookmark (`aria-current="step"`).
-- Each sleeve is a `button`. `aria-label`: "Leçon N, title, record N %" or
-  "Leçon N, title, à découvrir". A played lesson with a record has the
-  tooltip "Jouée N fois, record N %". The record is the text of the label
-  ("92 % (Simple)" for a lower version). A click loads the lesson (and closes the phone
-  drawer). All the lessons are open: no lock, no star.
+- In the cabinet (`#lessons`, `renderPath` in app.js): the "Séance du
+  jour", from the mockup D. A small typed tag "Séance du jour" (`.shelftag`),
+  then 3 levels at most, one sleeve per level, then the button "Tout le
+  répertoire".
+- At start the app loads the `lesson.json` of each lesson of the path and
+  keeps the whole object (title, instruction, source, tuning, bpm, group)
+  for the session and the repertoire. A file that does not load gives only
+  the title "Leçon N".
+- A sleeve faces the learner: board, kraft or paper (`m0` to `m2`) and one
+  of 7 colours (`data-c`, the index in the path modulo 7). A disc of Mes
+  disques: kraft for a draft, grey board for a received disc. A round hole
+  in the sleeve shows the label of the disc with the roman number (no
+  number for a disc of Mes disques).
+- Against the sleeve, a paper card: the kicker as a typed tag, the full
+  title in the text font (it wraps, never cut), and a typed status line.
+- Slots (`session` of `repertoire.js`). The app takes the candidates in this
+  order and shows the first 3 distinct ones, top to bottom:
+  1. The current lesson or disc. Kicker "Reprendre" when it was played once
+     or more (`rec.plays >= 1`), else "Commencer". Status: the record
+     (`recordText`) or "À découvrir".
+  2. A lesson or disc to play again: `toReplay` true, not the current one,
+     the oldest `rec.last` (same date: path order, then Mes disques). Kicker
+     "À rejouer". Status: "il y a N jours, record <record>".
+  3. The first lesson of the path after the current one (path order, back
+     to the start after the last) with no record (`recordOf` null), not
+     already shown. When every lesson has a record: the next lesson of the
+     path. When the current one is a disc of Mes disques, the search starts
+     at the first lesson of the path. Kicker "Suivante". Status: "À
+     découvrir" or the record.
+  4. The next lesson after the "Suivante" one, by the same rule. Kicker
+     "Ensuite". Only when there is no lesson to play again (slot 2 empty).
+- Each sleeve is one `button` (one tab stop each). A click closes the phone
+  drawer and opens the lesson (`openLesson`). All the lessons are open: no
+  lock, no star.
+- The sleeve of the current lesson has a silk bookmark (`.rib`) and
+  `aria-current="step"`.
+- `aria-label`: "<kicker> : Leçon N, title, record N % (Simple), à
+  rejouer", for example "Reprendre : Leçon 10, Ah ! vous dirai-je, maman,
+  record 88 % (Simple), à rejouer". A disc of Mes disques: "<kicker> :
+  title, brouillon" or "reçu", then the record. The record is the text of
+  `recordText` ("92 % (Simple)" for a lower version).
+- Under the levels: the button "Tout le répertoire" with a list icon and the
+  key "/" (`kbd`). It opens the repertoire (section "Repertoire").
+- Studio preview (`?preview`): one sleeve only, kicker "Aperçu". No button
+  "Tout le répertoire", no key /.
 - The sleeves are materials: under the light layer, as the cabinet (at
   night the lamp lights them). The instruction of the current lesson is on
   the sheet.
@@ -1336,6 +1383,71 @@ Same visual identity as the mockup.
   and stops at the pause. No rotation with `prefers-reduced-motion`.
 - No Niveau, no XP bar, no run progress bar (the playhead of the overview
   shows the place in the lesson).
+
+### Repertoire
+
+The dialog "Tout le répertoire": all the lessons of the path and Mes disques.
+From the mockup D.
+
+- A native `<dialog>` (`showModal()`) in index.html: a large sheet of
+  Antemoro paper that hangs from a bamboo rod. Title "Répertoire" (`h2`), a
+  close button (icon x, `aria-label` and `title` "Fermer").
+- It opens with the button "Tout le répertoire" or the key /. Key /: in the
+  keydown handler of app.js, not in a text field, not with a modal dialog
+  open, not on the tuner screen, not in the studio preview. The focus goes
+  to the search field.
+- Escape clears the search when it has text, else it closes the dialog.
+  The focus goes back to the element that opened it.
+- While the dialog is open the string keys and Space do not play (the modal
+  dialog blocks the keys of the room).
+- Tabs "Parcours" and "Mes disques", each with its count: the same tab
+  component as the settings and the help (`set-tabs`, `role="tablist"`,
+  arrows, Home, End).
+- Search field with an icon, placeholder "Chercher une leçon". It looks in
+  the title, the instruction, the source and the group, with no accents and
+  no case (`norm`, `matches`).
+- Filter chips (`aria-pressed`): "À rejouer", "À découvrir", "Do", "Sol".
+  OR inside a family (status: "À rejouer", "À découvrir"; key: "Do",
+  "Sol"), AND between the families and with the search.
+- The list: `role="listbox"`, one tab stop, `aria-activedescendant`, a
+  visible focus ring on the active line. Keys:
+  - up and down arrows: the line above or below; down on the last line of a
+    page goes to the next page;
+  - left and right arrows: the line at the same height in the column before
+    or after, then the page before or after;
+  - Home, End: the first or last line; PageUp, PageDown: the first line of
+    the page before or after;
+  - Enter or Space: opens the line;
+  - a letter: the next title that starts with it (no accents, no case).
+- A line (`role="option"`): the roman number (typed font); the full title
+  (text font, 2 lines at most, never cut); under the title the key and the
+  tempo in typed text ("Do, 66 bpm", `keyName`); on the right the record
+  (`recordText`) or "À découvrir", and the tag "À rejouer" when `toReplay`
+  is true. The current lesson has the silk bookmark at the left of its line
+  and a light highlight, and `aria-current`. Only the active line has
+  `aria-selected`.
+- Group headings: a small typed heading with the `group` of the lesson,
+  before the first line of a run of neighbour lessons with the same group.
+  A lesson with no group has no heading.
+- Columns: 3 on a wide screen, 2 on a medium one, 1 on a phone. The lines
+  fill a column from top to bottom, then the next column, then a new page.
+- The dialog has a fixed size: a filter that changes the number of lines
+  does not change it. On a phone (the size of the path drawer) it takes the
+  full screen, with one column.
+- No scroll in the dialog: pages. Under the list: "1 / 2" and two icon
+  buttons "Page précédente" and "Page suivante" (`aria-label` = `title`).
+  A page button with no page to go to is `aria-disabled` and its title
+  says why: "Page suivante : vous êtes sur la dernière page", "Page
+  précédente : vous êtes sur la première page".
+- No result: "Aucune leçon ne correspond." and the button "Effacer" (it
+  clears the search and the chips), at a fixed place.
+- Tab "Mes disques": the same lines, with the tag "Brouillon" or "Reçu" in
+  place of the roman number, and the button "Ouvrir un disque" (section
+  "Mes disques").
+- Open a line (click, Enter or Space): the dialog closes, the phone drawer
+  closes, `openLesson(id)` (no new load when it is the current lesson). The
+  "Séance du jour" renders again.
+- Help, tab "Touches": the line "/" "Tout le répertoire".
 
 ### Ring and lanes
 
@@ -1677,7 +1789,8 @@ in the studio, no scroll):
   previous or next section; up and down arrows change the tempo by 4 bpm;
   Home goes to the start of the range; digits 0 to 9 select a section (0 is
   "Tout"); B loop; M metronome; V the next version (2 layers or more);
-  ? opens the help.
+  ? opens the help; / opens the repertoire (section "Repertoire"). No
+  string key uses /.
 - Keys do nothing in a text field, with Ctrl, Meta or Alt, or when a modal
   dialog is open.
 
@@ -1854,10 +1967,11 @@ in the studio. Not in the studio preview.
     the IndexedDB store `takes` (`putTake`): `{ wav, startBeat, bpm: 60 }`,
     where `startBeat` is the beat of the first sample (1 when the full second
     exists).
-  - the notes of the buffer are cleared, the level "Mes disques" updates at
-    once, toast "Gardé dans Mes disques.". When IndexedDB fails, the draft
-    stays without sound: "Gardé dans Mes disques, sans le son : ce navigateur
-    n'a pas pu l'enregistrer.". When `localStorage` refuses the write,
+  - the notes of the buffer are cleared, the tab "Mes disques" of the
+    repertoire and the "Séance du jour" update at once, toast "Gardé dans
+    Mes disques.". When IndexedDB fails, the draft stays without sound:
+    "Gardé dans Mes disques, sans le son : ce navigateur n'a pas pu
+    l'enregistrer.". When `localStorage` refuses the write,
     nothing is kept and the buffer stays: "Le jeu n'a pas pu être gardé :
     l'espace de stockage est plein ou bloqué.".
 - A draft disc with a take: its menu "Options du disque" starts with "Écouter
@@ -2046,13 +2160,14 @@ series does not pulse.
   Under 760 px high the instruction is hidden and the ring is
   `min(84vw, 29dvh - 3rem)` (lanes about 107 px high at 390 x 700).
 - Path drawer: the "Parcours" button opens the cabinet (notebook, lamp,
-  record player, the shelf of discs and the level "Mes disques") plus
-  "Studio enseignant" and "Plein écran". The drawer has the height of the
-  screen and the levels share it (a level of the path 13 rem at least,
-  "Mes disques" 8 rem at least): at 360 x 740 and 390 x 844 it does not
-  scroll. It scrolls inside only when the screen is lower than the
-  cabinet (phone landscape; one scroll bar, no page scroll). The focus goes to the current lesson. Escape, the backdrop or a
-  choice of lesson closes it.
+  record player, the "Séance du jour" and the button "Tout le répertoire")
+  plus "Studio enseignant" and "Plein écran". The drawer has the height of
+  the screen: at 360 x 740 and 390 x 844 it does not scroll. It scrolls
+  inside only when the screen is lower than the cabinet (phone landscape;
+  one scroll bar, no page scroll). The focus goes to the current lesson
+  (`[aria-current]` in `#lessons`), else to the first button. Escape, the
+  backdrop or a choice of lesson closes it. The repertoire opens over it,
+  full screen (section "Repertoire").
 - Phone landscape (500 px high or less): header on one row, the ring on the
   left (as high as the room), the sheet on the right with no instruction,
   the floor at the bottom (13.7 rem): the track, then the bottom bar on one
@@ -2085,43 +2200,37 @@ send, on the same device. No account, no server.
   entry is left out; the app never stops on it.
 - Newest first (draft `updated`, received `added`). The list follows the
   storage of another tab (event `storage`): the studio saves a draft, the
-  level shows it.
+  tab "Mes disques" of the repertoire shows it.
 
-### Shelf
+### Tab "Mes disques" of the repertoire
 
-- The last level of the shelf, under the path, 0.7 of the height of a
-  level of the path, with its own rail. On the rail: the typed label "Mes
-  disques" (it names the level, `aria-labelledby`) and a folder button
-  "Ouvrir un disque" (tooltip "Ouvrir un disque : le .zip du studio, ou
-  lesson.json et song.mid").
-- The discs lie in a pile, newest on top: a plain sleeve seen from its
-  side (kraft for a draft, grey board for a received disc), a typed paper
-  label with the title (ellipsis), a dark typed tag "Brouillon" or "Reçu",
-  and "À rejouer" when `toReplay` is true. No roman number. `aria-label`:
-  "title, brouillon, record N %" or "title, reçu, à découvrir", then ", à
-  rejouer". Tooltip: "title (brouillon). Joué N fois, record N %. À
-  rejouer". The current disc sticks out (`aria-current`). On a level of
-  240 px or less (1024 x 768, a phone of 360 px) a disc with "À rejouer"
-  hides its kind tag, so that the title stays readable: the colour of the
-  sleeve, the `aria-label` and the tooltip keep the kind.
-- When the pile is higher than the level (`fitPile`, a `ResizeObserver` on
-  the pile): the newest discs that fit stay, and a typed tag "+N" on top
-  of the pile ("N autres disques") opens a menu of the others (the current
-  one checked).
-- Empty level: a typed card "Vos morceaux du studio et les disques reçus
-  se rangent ici." with the link "Ouvrir le studio".
-- Not in the studio preview (`?preview`): no level, no link, no import.
-- Help, tab "Mes disques": where the discs come from, how to receive one
-  (a link, or the folder button and a file), the button "Options du
-  disque", "À rejouer" (3 weeks or more), and "Garder ce que je viens de
-  jouer". The guided tour step
-  "Votre parcours" adds: "En bas, Mes disques range vos morceaux du studio
-  et les disques reçus."
+- The discs are in the tab "Mes disques" of the dialog "Tout le répertoire"
+  (section "Repertoire"), with its count. They are not on a level of the
+  cabinet: no pile, no menu "+N".
+- A disc is a line of the list: the dark typed tag "Brouillon" or "Reçu" in
+  place of the roman number, the title, the key and the tempo, the record
+  or "À découvrir", and "À rejouer" when `toReplay` is true. The search and
+  the chips work as in the tab "Parcours".
+- The button "Ouvrir un disque" (folder icon) is in the tab. It opens the
+  file picker (`#diskfile`, section "Import").
+- Empty tab: "Vos morceaux du studio et les disques reçus se rangent ici."
+  with the link "Ouvrir le studio".
+- A disc can also be a slot of the "Séance du jour": the current disc, or a
+  disc to play again (section "Path: the cabinet").
+- Not in the studio preview (`?preview`): no repertoire, no link, no import.
+- Help, tab "Mes disques": Mes disques is a tab of "Tout le répertoire",
+  "Ouvrir un disque" is in that tab; where the discs come from, how to
+  receive one (a link, or "Ouvrir un disque" and a file), the button
+  "Options du disque", "À rejouer" (3 weeks or more), and "Garder ce que je
+  viens de jouer". The guided tour step "Votre parcours" says: "Votre séance
+  du jour : reprenez la leçon en cours, rejouez une leçon ancienne ou passez
+  à la suivante. « Tout le répertoire » (touche /) montre toutes les leçons
+  et Mes disques. Votre progrès reste sur cet appareil."
 
 ### Play
 
-- A click opens the disc as a lesson: all modes, scoring, sections. The
-  kicker of the sheet is "Mes disques". Progress goes to
+- A click on its line or its sleeve opens the disc as a lesson: all modes,
+  scoring, sections. The kicker of the sheet is "Mes disques". Progress goes to
   `progress.lessons[id]` with `recordRun`. A disc never changes the path,
   `firstToPlay` or "Leçon suivante" (hidden for a disc).
 - Head of the sheet, on the right: the button "Options du disque" (only
@@ -2209,7 +2318,9 @@ and opens `index.html?preview` in a new tab.
   reference)` and then `fitNotes` on the current valiha. The lesson plays
   and is scored like a normal lesson.
 - The tag "Aperçu du studio" with the link "Retour au studio" shows in the
-  header, and the sheet says "Aperçu" in place of "Leçon N". The path shows only this lesson.
+  header, and the sheet says "Aperçu" in place of "Leçon N". The "Séance
+  du jour" shows only this lesson (kicker "Aperçu"). No repertoire, no
+  key /.
 - No progress is saved: no `practiceDay`, `recordRun`, `addPracticeTime`,
   no version (`saveVersions`), no record and no "Leçon suivante" in the summary. No guided tour, no
   storage toast.
