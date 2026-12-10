@@ -22,6 +22,8 @@ export const STRUM_GAP = 0.25; // A note that starts less than this many beats a
 export const clean = (x) => Math.round(x * 1e6) / 1e6;
 export const fmtBeat = (b) => String(clean(b)).replace('.', ',');
 const many = (n) => (n === 1 ? 'une note' : `${n} notes`);
+// The layer key of a note: { layer: 2 } or { layer: 3 }, else nothing (layer 1 has no key).
+const layerKey = (n) => (n.layer === 2 || n.layer === 3 ? { layer: n.layer } : {});
 
 export function newDraft(now = Date.now()) {
   return {
@@ -99,13 +101,13 @@ export function createHistory(draft, max = 200) {
 const cmd = (label, apply) => ({ label, apply });
 const withNotes = (d, notes) => ({ ...d, notes });
 
-// notes: [{ string, beat, length }]. The new ids are nextId(draft), nextId(draft) + 1, ...
+// notes: [{ string, beat, length, layer? }]. The new ids are nextId(draft), nextId(draft) + 1, ...
 export function addNotes(notes, label = `ajouter ${many(notes.length)}`) {
   return cmd(label, (d) => {
     if (!notes.length) return d;
     const id = nextId(d);
     return withNotes(d, [...d.notes, ...notes.map((n, k) => ({
-      id: id + k, string: n.string, beat: clean(Math.max(0, n.beat)), length: clean(Math.max(MIN_LENGTH, n.length)),
+      id: id + k, string: n.string, beat: clean(Math.max(0, n.beat)), length: clean(Math.max(MIN_LENGTH, n.length)), ...layerKey(n),
     }))]);
   });
 }
@@ -288,7 +290,7 @@ export const snap = (beat, grid) => {
 export function copyNotes(d, ids) {
   const r = notesRange(d, ids), set = new Set(ids);
   if (!r) return [];
-  return d.notes.filter((n) => set.has(n.id)).map((n) => ({ string: n.string, beat: clean(n.beat - r.start), length: n.length }));
+  return d.notes.filter((n) => set.has(n.id)).map((n) => ({ string: n.string, beat: clean(n.beat - r.start), length: n.length, ...layerKey(n) }));
 }
 
 export const paste = (clip, atBeat) => addNotes(clip.map((n) => ({ ...n, beat: n.beat + atBeat })), `coller ${many(clip.length)}`);
@@ -337,7 +339,7 @@ const sectionName = (s, k) => s.name.trim() || `Passage ${k + 1}`;
 function placed(d, b, order, rank) {
   return (motifOf(d, b.motif)?.notes ?? []).map((n) => ({
     id: BLOCK_BASE + b.id * 1000 + n.id, string: order[rank[n.string] + b.shift],
-    beat: clean(b.beat + n.beat), length: n.length, from: { block: b.id, note: n.id },
+    beat: clean(b.beat + n.beat), length: n.length, ...layerKey(n), from: { block: b.id, note: n.id },
   }));
 }
 
@@ -434,7 +436,7 @@ export function makeMotif(ids, name, start, span) {
     const sel = d.notes.filter((n) => set.has(n.id));
     if (!sel.length || !(span > 0)) return d;
     const s = Math.min(start, ...sel.map((n) => n.beat));
-    const notes = sel.map((n, k) => ({ id: k + 1, string: n.string, beat: clean(n.beat - s), length: n.length }));
+    const notes = sel.map((n, k) => ({ id: k + 1, string: n.string, beat: clean(n.beat - s), length: n.length, ...layerKey(n) }));
     return withMotif(withNotes(d, d.notes.filter((n) => !set.has(n.id))), { name, length: clean(span), notes }, s);
   });
 }
@@ -507,7 +509,7 @@ export function inMotif(c, blockId, tuning) {
     const notes = [...out.notes.map((n) => ({
       id: old.has(n.id) ? n.id : fresh(),
       string: order[Math.min(top, Math.max(0, rank[n.string] - b.shift))],
-      beat: clean(Math.max(0, n.beat - b.beat)), length: n.length,
+      beat: clean(Math.max(0, n.beat - b.beat)), length: n.length, ...layerKey(n),
     })), ...hidden];
     const length = notes.reduce((e, n) => Math.max(e, clean(n.beat + n.length)), m.length);
     return { ...d, motifs: motifsOf(d).map((x) => (x === m ? { ...m, length, notes } : x)) };
@@ -615,17 +617,23 @@ export const addArpeggio = (opts, beat, tuning) => cmd('ajouter un arpège', (d)
   return withMotif(d, { name: freeName(d, `Arpège ${s.name} ${s.octave}`), length: clean(opts.beats), notes: arpeggioNotes(opts, tuning) }, beat);
 });
 
-// The chosen free notes by start (a note joins a group when it starts less than 1/16 beat after the group start).
+// Notes in groups by start: a note joins a group when it starts less than 1/16 beat after the group start.
+function chordGroups(notes) {
+  const groups = [];
+  for (const n of [...notes].sort((a, b) => a.beat - b.beat)) {
+    const g = groups.at(-1);
+    if (g && n.beat - g[0].beat < MIN_LENGTH - 1e-9) g.push(n); else groups.push([n]);
+  }
+  return groups;
+}
+
+// The chosen free notes by start (see chordGroups).
 // Each group of 2 notes or more becomes the figure over its strings, as free notes, from the group start to the
 // next group start (the last one: the group start plus its longest note). Single notes stay.
 export function chordsToArpeggio(ids, figure, step, tuning) {
   const set = new Set(ids);
   const c = cmd('arpéger', (d) => {
-    const { rank } = pitchOrder(tuning), groups = [];
-    for (const n of d.notes.filter((x) => set.has(x.id)).sort((a, b) => a.beat - b.beat)) {
-      const g = groups.at(-1);
-      if (g && n.beat - g[0].beat < MIN_LENGTH - 1e-9) g.push(n); else groups.push([n]);
-    }
+    const { rank } = pitchOrder(tuning), groups = chordGroups(d.notes.filter((x) => set.has(x.id)));
     const chords = groups.map((g, k) => {
       const start = g[0].beat, end = groups[k + 1]?.[0].beat ?? start + Math.max(...g.map((n) => n.length));
       const tones = [...new Set(g.map((n) => n.string))].sort((a, b) => rank[a] - rank[b]);
@@ -637,6 +645,70 @@ export function chordsToArpeggio(ids, figure, step, tuning) {
     return addNotes(chords.flatMap((x) => x.notes)).apply(withNotes(d, d.notes.filter((n) => !gone.has(n.id))));
   });
   return c;
+}
+
+/* ---------- Layers ---------- */
+// A note is in layer 1 (no key), 2 or 3. Version k of the lesson plays the layers 1 to k (see FORMAT.md, "Layers").
+
+// Sets layerOf(note) (1, 2 or 3) on the free notes in set. Returns { draft, count }: count is the number of notes that
+// change; the same draft when no note changes.
+function putLayers(d, set, layerOf) {
+  let count = 0;
+  const notes = d.notes.map((n) => {
+    const layer = set.has(n.id) ? layerOf(n) : undefined;
+    if (layer === undefined || layer === (n.layer ?? 1)) return n;
+    count++;
+    const { layer: _, ...rest } = n;
+    return layer > 1 ? { ...rest, layer } : rest;
+  });
+  return { draft: count ? withNotes(d, notes) : d, count };
+}
+
+export function setLayer(ids, layer) {
+  const set = new Set(ids);
+  const c = cmd(`palier ${layer} pour ${many(set.size)}`, (d) => {
+    const r = putLayers(d, set, () => layer);
+    c.label = `palier ${layer} pour ${many(r.count)}`;
+    return r.draft;
+  });
+  return c;
+}
+
+// A layer for each note: Map(id -> 1, 2 or 3). notes: [{ id, string, beat, length }]. Groups: see chordGroups; the top
+// note of a group is the one with the highest pitch.
+// 1. Layer 1: the top note of each group on a beat (whole beat).
+// 2. A bar with notes and no layer 1 note: the top note of its first group goes to layer 1.
+// 3. Layer 2: the top note of each group on a half beat; the other notes of the groups on the first beat of a bar.
+// 4. Layer 3: all the other notes.
+export function proposeLayers(notes, beatsPerBar, tuning) {
+  const whole = (x) => Math.abs(x - Math.round(x)) < 1e-6;
+  const pitch = (n) => tuning.strings[n.string].midi;
+  const layers = new Map(notes.map((n) => [n.id, 3]));
+  const groups = chordGroups(notes).map((g) => {
+    const beat = g[0].beat, r = beat % beatsPerBar;
+    return { g, beat, top: g.reduce((a, b) => (pitch(b) > pitch(a) ? b : a)), onBeat: whole(beat),
+      bar: Math.floor(clean(beat / beatsPerBar) + 1e-9), barStart: r < 1e-6 || beatsPerBar - r < 1e-6 };
+  });
+  const bars = new Map(); // bar -> { first group, has a layer 1 note }
+  for (const x of groups) {
+    if (!bars.has(x.bar)) bars.set(x.bar, { first: x, ok: false });
+    if (x.onBeat) { layers.set(x.top.id, 1); bars.get(x.bar).ok = true; }
+  }
+  for (const b of bars.values()) if (!b.ok) layers.set(b.first.top.id, 1);
+  for (const x of groups) {
+    if (!x.onBeat && whole(x.beat * 2) && layers.get(x.top.id) !== 1) layers.set(x.top.id, 2);
+    if (x.barStart) for (const n of x.g) if (n !== x.top) layers.set(n.id, 2);
+  }
+  return layers;
+}
+
+// Sets the layers of proposeLayers on the free notes `ids` (no id: all the free notes).
+export function applyLayers(ids, tuning) {
+  return cmd('proposer les paliers', (d) => {
+    const set = new Set(ids?.length ? ids : d.notes.map((n) => n.id));
+    const map = proposeLayers(d.notes.filter((n) => set.has(n.id)), d.beatsPerBar, tuning);
+    return putLayers(d, set, (n) => map.get(n.id)).draft;
+  });
 }
 
 /* ---------- Validation ---------- */
@@ -706,6 +778,9 @@ export function validate(d, tuning) {
     if (first < 1) warnings.push({ ids: d.notes.filter((n) => n.beat === first).map((n) => n.id), beat: first,
       text: "La première note arrive tôt : l'élève a peu de temps pour se préparer." });
   }
+  if (d.notes.length && !d.notes.some((n) => (n.layer ?? 1) === 1)) {
+    warnings.push({ ids: [], beat: 0, text: 'Le palier 1 est vide : la version Simple n\'a pas de note.' });
+  }
   const byString = [...d.notes].sort((a, b) => a.string - b.string || a.beat - b.beat);
   byString.forEach((b, k) => {
     const a = byString[k - 1];
@@ -725,7 +800,8 @@ export function draftToLesson(d, tuning) {
   const sec = 60 / d.bpm;
   const notes = expand(d, tuning).notes.map((n) => {
     const s = tuning.strings[n.string];
-    return { time: n.beat * sec, beat: n.beat, midi: s.midi, string: n.string, hand: s.hand, duration: n.length * sec };
+    return { time: n.beat * sec, beat: n.beat, midi: s.midi, string: n.string, hand: s.hand, duration: n.length * sec,
+      layer: n.layer ?? 1 };
   }).sort((a, b) => a.time - b.time || a.string - b.string);
   notes.forEach((n, id) => { n.id = id; });
   const end = notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);

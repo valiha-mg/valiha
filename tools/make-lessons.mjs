@@ -5,6 +5,8 @@
 // Notation of a part: tokens separated by spaces, '|' is ignored (bar line).
 // A token is 'C4' (one note), 'C4+E4' (notes together), with an optional
 // duration in beats after ':' ('G4:2', 'A4:0.5'). The default duration is 1.
+// '@2' or '@3' after a note puts it in layer 2 or 3 ('C4+C5@2', 'G4+G5@3:2'). With no '@', layer 1.
+// A lesson with layer 2 or 3 notes gets one track per layer, named 'Palier 1', 'Palier 2', 'Palier 3' (FORMAT.md 1.3).
 // The parts of a lesson follow each other from beat 2. Each part is a section.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -99,11 +101,11 @@ const LESSONS = [
   },
   {
     id: '10-ah-vous-dirai-je', title: 'Ah ! vous dirai-je, maman', bpm: 80, ...TRAD,
-    instruction: 'Jouez la mélodie passage par passage, puis en entier.',
+    instruction: 'Jouez la mélodie, puis choisissez la version Enrichie ou Complète pour ajouter l\'octave.',
     parts: [
-      ['Partie A', 'C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2'],
-      ['Partie B', 'G4 G4 F4 F4 | E4 E4 D4:2 | G4 G4 F4 F4 | E4 E4 D4:2'],
-      ['Reprise de A', 'C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2'],
+      ['Partie A', 'C4+C5@2 C4 G4+G5@3 G4 | A4+A5@2 A4 G4+G5@3:2 | F4+F5@2 F4 E4+E5@3 E4 | D4+D5@2 D4 C4+C5@3:2'],
+      ['Partie B', 'G4+G5@2 G4 F4+F5@3 F4 | E4+E5@2 E4 D4+D5@3:2 | G4+G5@2 G4 F4+F5@3 F4 | E4+E5@2 E4 D4+D5@3:2'],
+      ['Reprise de A', 'C4+C5@2 C4 G4+G5@3 G4 | A4+A5@2 A4 G4+G5@3:2 | F4+F5@2 F4 E4+E5@3 E4 | D4+D5@2 D4 C4+C5@3:2'],
     ],
   },
 ];
@@ -118,19 +120,26 @@ const toMidi = (name) => {
 function build(lesson) {
   const midi = new Midi();
   midi.header.setTempo(lesson.bpm);
-  const track = midi.addTrack();
-  const sections = [];
+  const notes = [], sections = [];
   let beat = START_BEAT;
   for (const [name, text] of lesson.parts) {
     const startBeat = sections.length ? beat : 0; // The first section keeps the two empty beats.
     for (const token of text.split(/\s+/).filter((t) => t && t !== '|')) {
-      const [notes, dur = '1'] = token.split(':');
-      for (const n of notes.split('+')) {
-        track.addNote({ midi: toMidi(n), ticks: beat * PPQ, durationTicks: Number(dur) * PPQ });
+      const [chord, dur = '1'] = token.split(':');
+      for (const n of chord.split('+')) {
+        const [note, layer = '1'] = n.split('@');
+        if (!/^[123]$/.test(layer)) throw new Error(`Bad layer: ${n}`);
+        notes.push({ layer: Number(layer), midi: toMidi(note), ticks: beat * PPQ, durationTicks: Number(dur) * PPQ });
       }
       beat += Number(dur);
     }
     sections.push({ name, startBeat, endBeat: beat });
+  }
+  const layers = [...new Set(notes.map((n) => n.layer))].sort((a, b) => a - b);
+  for (const layer of layers) {
+    const track = midi.addTrack();
+    if (layers.some((l) => l > 1)) track.name = `Palier ${layer}`;
+    for (const { midi: m, ticks, durationTicks } of notes.filter((n) => n.layer === layer)) track.addNote({ midi: m, ticks, durationTicks });
   }
   const { id, title, instruction, bpm, author, source, licence } = lesson;
   return {

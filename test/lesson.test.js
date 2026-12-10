@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { buildTuning, buildInstrument, defaultStrings } from '../app/src/tuning.js';
-import { parseLesson, fitNotes, loadLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENTS_KEY } from '../app/src/lesson.js';
+import {
+  parseLesson, fitNotes, loadLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENTS_KEY,
+  trackLayer, layersOf, versionNames, splitVersion, loadVersions, saveVersions, versionFor, VERSIONS_KEY,
+} from '../app/src/lesson.js';
 import { createScorer } from '../app/src/score.js';
 
 // app/vendor/package.json marks the UMD file as CommonJS.
@@ -184,4 +187,69 @@ test('loadLesson: a function gives the reference tuning from the field tuning', 
   assert.deepEqual(asked, ['valiha-16-sol']);
   assert.equal(l.notes.length, 4);
   await assert.rejects(loadLesson('b', 'none', sol));
+});
+
+/* ---------- Layers and versions ---------- */
+
+test('trackLayer: "Palier 2" and "Palier 3" (trim, any case), else 1', () => {
+  assert.deepEqual(['Palier 2', ' palier 3 ', 'PALIER2', 'Palier 1', 'Palier 4', 'Mélodie', '', undefined, null].map(trackLayer),
+    [2, 3, 2, 1, 1, 1, 1, 1, 1]);
+});
+
+test('layersOf: the layers present, sorted; no note or no field gives [1]', () => {
+  assert.deepEqual(layersOf([]), [1]);
+  assert.deepEqual(layersOf([{}, {}]), [1]);
+  assert.deepEqual(layersOf([{ layer: 3 }, {}, { layer: 3 }]), [1, 3]);
+  assert.deepEqual(layersOf([{ layer: 3 }, { layer: 2 }]), [2, 3]);
+});
+
+test('versionNames: no choice for one layer, then Simple ... Complète', () => {
+  assert.deepEqual(versionNames(0), []);
+  assert.deepEqual(versionNames(1), []);
+  assert.deepEqual(versionNames(2), ['Simple', 'Complète']);
+  assert.deepEqual(versionNames(3), ['Simple', 'Enrichie', 'Complète']);
+});
+
+test('splitVersion: layers 1 and 3 give 2 versions; same objects, same order; the version is bounded', () => {
+  const notes = [{ id: 0 }, { id: 1, layer: 3 }, { id: 2, layer: 1 }, { id: 3, layer: 3 }];
+  const one = splitVersion(notes, 1);
+  assert.deepEqual(one.played.map((n) => n.id), [0, 2]);
+  assert.deepEqual(one.ghosts.map((n) => n.id), [1, 3]);
+  assert.equal(one.played[0], notes[0]);
+  assert.deepEqual(splitVersion(notes, 2), { played: notes, ghosts: [] });
+  assert.deepEqual(splitVersion(notes, 9).ghosts, []);
+  assert.deepEqual(splitVersion(notes, 0).ghosts.map((n) => n.id), [1, 3]);
+  assert.deepEqual(splitVersion(notes, 0), splitVersion(notes, Number.NaN));
+});
+
+test('versions of the learner: a section, else the whole lesson, else 1; bad values go', () => {
+  const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
+  assert.deepEqual(loadVersions(broken), {});
+  assert.equal(saveVersions({}, broken), false);
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(loadVersions(storage), {});
+  const all = { a: { all: 2, 1: 3 } };
+  assert.ok(saveVersions(all, storage));
+  assert.deepEqual(loadVersions(storage), { a: { all: 2, 1: 3 } });
+  assert.equal(versionFor(all, 'a', 1), 3);
+  assert.equal(versionFor(all, 'a', 0), 2);
+  assert.equal(versionFor(all, 'a', -1), 2);
+  assert.equal(versionFor(all, 'a', 'custom'), 2);
+  assert.equal(versionFor({ a: { 1: 3 } }, 'a', -1), 1);
+  assert.equal(versionFor(all, 'b', 1), 1);
+  mem.set(VERSIONS_KEY, JSON.stringify({ a: { all: 4, 0: 0, 1: 2.5, 2: '2', 3: 3, x: 2 }, b: { all: 0 }, c: 'x', d: [2] }));
+  assert.deepEqual(loadVersions(storage), { a: { 3: 3 } });
+  mem.set(VERSIONS_KEY, '{bad');
+  assert.deepEqual(loadVersions(storage), {});
+});
+
+test('parseLesson: a note gets the layer of its track; lesson 10 has 3 layers', () => {
+  assert.deepEqual(layersOf(load('01-cordes').notes), [1]);
+  const l = load('10-ah-vous-dirai-je');
+  assert.deepEqual(layersOf(l.notes), [1, 2, 3]);
+  // Bar 1: C4 + C5 (layer 2), C4, G4 + G5 (layer 3), G4.
+  assert.deepEqual(l.notes.slice(0, 6).map((n) => [n.beat, n.midi, n.layer]),
+    [[2, 60, 1], [2, 72, 2], [3, 60, 1], [4, 67, 1], [4, 79, 3], [5, 67, 1]]);
+  assert.equal(splitVersion(l.notes, 1).played.length, 42);
+  assert.ok(fitNotes(l.notes, tuning).notes.every((n) => n.layer >= 1));
 });

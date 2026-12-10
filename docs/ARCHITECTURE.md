@@ -120,7 +120,7 @@ accounts and the payment are not built (task 3b).
 
 ## Lesson format
 
-The spec is `valiha-library/FORMAT.md` (format version 1.1). A lesson is a
+The spec is `valiha-library/FORMAT.md` (format version 1.3). A lesson is a
 folder `lessons/<id>/` with `song.mid` (the notes) and `lesson.json` (title,
 instruction, tuning id, tempo, sections, comments, author, source, licence). Tunings
 are `tunings/<id>.json`. The path is `lessons/index.json`.

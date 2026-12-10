@@ -1,4 +1,5 @@
 // Learner progress, saved on the device. Dates are local 'YYYY-MM-DD' strings.
+import { versionNames } from './lesson.js';
 
 export const KEY = 'valiha.progress.v1';
 
@@ -45,20 +46,31 @@ export function practiceDay(p, today) {
   return { ...p, days: p.days.includes(today) ? p.days : [...p.days, today] };
 }
 
-export function recordRun(p, lessonId, stats, today) {
+// version: the version played (1 to count), count: the number of versions of the lesson. With 2 versions or more,
+// the entry also keeps count and the record of each version; `best` is the record of the last version (Complète).
+export function recordRun(p, lessonId, stats, today, version = 1, count = 1) {
   const prev = p.lessons[lessonId] ?? { best: 0 };
-  return practiceDay({
-    ...p,
-    lessons: {
-      ...p.lessons,
-      [lessonId]: {
-        best: Math.max(prev.best, stats.accuracy),
-        plays: (prev.plays ?? 0) + 1,
-        last: today,
-      },
-    },
-  }, today);
+  const entry = { best: Math.max(prev.best, stats.accuracy), plays: (prev.plays ?? 0) + 1, last: today };
+  if (count >= 2) {
+    const versions = isObject(prev.versions) ? prev.versions : {};
+    entry.best = version === count ? Math.max(prev.best ?? 0, stats.accuracy) : prev.best ?? 0;
+    entry.count = count;
+    entry.versions = { ...versions, [version]: Math.max(versions[version] ?? 0, stats.accuracy) };
+  }
+  return practiceDay({ ...p, lessons: { ...p.lessons, [lessonId]: entry } }, today);
 }
+
+// The record on the label of a disc: { acc, version } or null. version is null for the record of the lesson (best),
+// else the name of the highest version with a record.
+export function recordOf(rec) {
+  if (rec?.best > 0) return { acc: rec.best, version: null };
+  const names = versionNames(rec?.count), v = isObject(rec?.versions) ? rec.versions : {};
+  const top = Object.keys(v).map(Number).filter((k) => Number.isFinite(v[k]) && names[k - 1]).sort((a, b) => b - a)[0];
+  return top ? { acc: v[top], version: names[top - 1] } : null;
+}
+
+// The record of one version, for the run summary.
+export const versionBest = (rec, version, count) => (count < 2 ? rec?.best : rec?.versions?.[version]);
 
 export function addPracticeTime(p, today, seconds) {
   return { ...p, time: { ...p.time, [today]: (p.time?.[today] ?? 0) + seconds } };

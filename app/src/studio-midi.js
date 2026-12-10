@@ -1,12 +1,14 @@
 // Studio files: read a MIDI file for import, map its notes to strings, write song.mid, lesson.json and a zip. Pure, no DOM.
 import { noteName, stringForMidi } from './tuning.js';
+import { layersOf, trackLayer } from './lesson.js';
 import { MIN_LENGTH, BPM_MIN, BPM_MAX, clean, newDraft, expand } from './studio-model.js';
 
 const BARS = [2, 3, 4, 6];
 export const pitchLabel = (midi) => { const n = noteName(midi); return `${n.name} ${n.octave}`; };
 
 // bytes: ArrayBuffer or Uint8Array. Throws on a file that is not a MIDI file.
-// Returns { bpm, beatsPerBar, tempoCount, tracks: [{ index, name, channel, drum, count }], notes: [{ track, midi, beat, length }] }.
+// Returns { bpm, beatsPerBar, tempoCount, tracks: [{ index, name, channel, drum, count }],
+// notes: [{ track, midi, beat, length, layer }] }. layer: see trackLayer.
 export function readMidi(bytes, MidiClass = globalThis.Midi) {
   const midi = new MidiClass(bytes);
   const { header } = midi, ppq = header.ppq;
@@ -15,9 +17,10 @@ export function readMidi(bytes, MidiClass = globalThis.Midi) {
   const tracks = [], notes = [];
   midi.tracks.forEach((t, index) => {
     if (!t.notes.length) return;
+    const layer = trackLayer(t.name);
     tracks.push({ index, name: t.name.trim() || `Piste ${tracks.length + 1}`, channel: t.channel,
       drum: t.channel === 9 || Boolean(t.instrument?.percussion), count: t.notes.length });
-    for (const n of t.notes) notes.push({ track: index, midi: n.midi, beat: n.ticks / ppq, length: n.durationTicks / ppq });
+    for (const n of t.notes) notes.push({ track: index, midi: n.midi, beat: n.ticks / ppq, length: n.durationTicks / ppq, layer });
   });
   const bpm = Math.round(header.tempos[0]?.bpm ?? 120);
   return {
@@ -68,10 +71,10 @@ export function nearestString(tuning, midi) {
   return best.index;
 }
 
-// notes: [{ midi, beat, length }]. grid: beats (0 = no alignment).
+// notes: [{ midi, beat, length, layer? }]. grid: beats (0 = no alignment).
 // fixes[midi after shift] = 'drop' | string index: what to do with a note that has no string (default: drop).
-// Notes on the same string at the same beat merge into one (the longest stays).
-// Returns { notes: [{ string, beat, length }], unplayable: [{ midi, name, count, nearest }], merged }.
+// Notes on the same string at the same beat merge into one (the longest length and the lowest layer stay).
+// Returns { notes: [{ string, beat, length, layer? }] (layer only when 2 or 3), unplayable: [{ midi, name, count, nearest }], merged }.
 export function mapNotes(notes, tuning, shift = 0, grid = 0, fixes = {}) {
   const q = (x) => (grid > 0 ? Math.round(x / grid) * grid : x);
   const min = grid > 0 ? grid : MIN_LENGTH;
@@ -86,8 +89,13 @@ export function mapNotes(notes, tuning, shift = 0, grid = 0, fixes = {}) {
       string = fixes[m];
     }
     const beat = clean(q(n.beat)), length = clean(Math.max(min, q(n.length)));
-    const key = `${string}|${beat}`, old = out.get(key);
-    if (old) { merged++; old.length = Math.max(old.length, length); } else out.set(key, { string, beat, length });
+    const key = `${string}|${beat}`, old = out.get(key), layer = n.layer === 2 || n.layer === 3 ? n.layer : 1;
+    if (!old) out.set(key, { string, beat, length, ...(layer > 1 ? { layer } : {}) });
+    else {
+      merged++;
+      old.length = Math.max(old.length, length);
+      if (layer < (old.layer ?? 1)) { if (layer > 1) old.layer = layer; else delete old.layer; }
+    }
   }
   return {
     notes: [...out.values()].sort((a, b) => a.beat - b.beat || a.string - b.string),
@@ -99,15 +107,19 @@ export function mapNotes(notes, tuning, shift = 0, grid = 0, fixes = {}) {
 
 /* ---------- Lesson folder ---------- */
 
-// song.mid of a draft: one tempo, the time signature, one track, the blocks as plain notes (expand). Returns a Uint8Array.
+// song.mid of a draft: one tempo, the time signature, the blocks as plain notes (expand). All the notes in layer 1: one
+// track with no name. Else one track per layer present, named "Palier 1", "Palier 2", "Palier 3" (FORMAT.md 1.3).
+// Returns a Uint8Array.
 export function draftToMidi(d, tuning, MidiClass = globalThis.Midi) {
   const midi = new MidiClass(), { header } = midi;
   header.setTempo(d.bpm);
   header.timeSignatures.push({ ticks: 0, timeSignature: [d.beatsPerBar, 4] });
   header.update();
-  const track = midi.addTrack();
-  for (const n of expand(d, tuning).notes.sort((a, b) => a.beat - b.beat || a.string - b.string)) {
-    track.addNote({
+  const notes = expand(d, tuning).notes.sort((a, b) => a.beat - b.beat || a.string - b.string), layers = layersOf(notes);
+  for (const layer of layers) {
+    const track = midi.addTrack();
+    if (layers.some((l) => l > 1)) track.name = `Palier ${layer}`;
+    for (const n of notes.filter((x) => (x.layer ?? 1) === layer)) track.addNote({
       midi: tuning.strings[n.string].midi,
       ticks: Math.round(n.beat * header.ppq),
       durationTicks: Math.round(n.length * header.ppq),

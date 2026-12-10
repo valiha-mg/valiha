@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KEY, loadProgress, saveProgress, recordRun, practiceDay, streak, week, addPracticeTime, storageOK, firstToPlay,
+  recordOf, versionBest,
 } from '../app/src/progress.js';
 
 const memory = (init = {}) => {
@@ -94,4 +95,33 @@ test('loadProgress and saveProgress', () => {
   const p = addPracticeTime(recordRun(empty, 'a', { accuracy: 1 }, '2026-12-02'), '2026-12-02', 61.5);
   saveProgress(p, m);
   assert.deepEqual(loadProgress(m), p);
+});
+
+test('recordRun with versions: a record per version, best changes only on the last version', () => {
+  let p = recordRun(empty, 'a', { accuracy: 0.8 }, '2026-12-10', 1, 3);
+  assert.deepEqual(p.lessons.a, { best: 0, plays: 1, last: '2026-12-10', count: 3, versions: { 1: 0.8 } });
+  p = recordRun(p, 'a', { accuracy: 0.6 }, '2026-12-10', 1, 3);
+  p = recordRun(p, 'a', { accuracy: 0.5 }, '2026-12-10', 3, 3);
+  assert.deepEqual(p.lessons.a, { best: 0.5, plays: 3, last: '2026-12-10', count: 3, versions: { 1: 0.8, 3: 0.5 } });
+  p = recordRun(p, 'a', { accuracy: 0.9 }, '2026-12-11', 2, 3);
+  assert.equal(p.lessons.a.best, 0.5);
+  assert.equal(versionBest(p.lessons.a, 2, 3), 0.9);
+  assert.equal(versionBest(p.lessons.a, 1, 3), 0.8);
+  // One version: no new field.
+  assert.deepEqual(recordRun(empty, 'b', { accuracy: 0.7 }, '2026-12-10', 1, 1).lessons.b, { best: 0.7, plays: 1, last: '2026-12-10' });
+  assert.equal(versionBest({ best: 0.7 }, 1, 1), 0.7);
+});
+
+test('recordOf: the record of the lesson, else the highest version with a record, else null', () => {
+  assert.equal(recordOf(undefined), null);
+  assert.equal(recordOf({ best: 0, plays: 1 }), null);
+  assert.deepEqual(recordOf({ best: 0.9 }), { acc: 0.9, version: null });
+  assert.deepEqual(recordOf({ best: 0.4, count: 3, versions: { 1: 0.9, 3: 0.4 } }), { acc: 0.4, version: null });
+  assert.deepEqual(recordOf({ best: 0, count: 3, versions: { 1: 0.9, 2: 0.7 } }), { acc: 0.7, version: 'Enrichie' });
+  assert.deepEqual(recordOf({ best: 0, count: 2, versions: { 1: 0.6 } }), { acc: 0.6, version: 'Simple' });
+});
+
+test('loadProgress keeps the version fields', () => {
+  const lessons = { a: { best: 0, plays: 1, last: '2026-12-10', count: 2, versions: { 1: 0.5 } } };
+  assert.deepEqual(loadProgress(memory({ [KEY]: JSON.stringify({ lessons, days: [], time: {} }) })).lessons, lessons);
 });

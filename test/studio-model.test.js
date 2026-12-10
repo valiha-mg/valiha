@@ -11,6 +11,7 @@ import {
   repeatNotes, repeatBlocks, shiftBlocks, moveBlocks, removeBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock,
   renameMotif, removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio,
   addTemplate, removeTemplate, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, pruneKeys, RECENT_MAX,
+  setLayer, proposeLayers, applyLayers,
 } from '../app/src/studio-model.js';
 import { draftToMidi, lessonMeta } from '../app/src/studio-midi.js';
 
@@ -657,4 +658,74 @@ test('key switch: setMeta tuning is one command, the notes stay on their strings
   assert.ok(h.undo());
   assert.equal(h.draft, d);
   assert.equal(lessonMeta(h.draft).tuning, 'valiha-16');
+});
+
+/* ---------- Layers ---------- */
+
+test('setLayer: an undoable command on the free notes; layer 1 has no key; no change gives the same draft', () => {
+  const h = createHistory(draft());
+  assert.ok(h.push(setLayer([1, 3, 99], 2)));
+  assert.equal(h.undoLabel, 'palier 2 pour 2 notes');
+  assert.deepEqual(h.draft.notes.map((n) => n.layer), [2, undefined, 2, undefined]);
+  assert.equal(h.push(setLayer([1], 2)), false);
+  assert.ok(h.push(setLayer([1, 2], 1)));
+  assert.equal(h.undoLabel, 'palier 1 pour une note');
+  assert.equal('layer' in h.draft.notes[0], false);
+  h.undo();
+  h.undo();
+  assert.deepEqual(h.draft, draft());
+});
+
+test('proposeLayers: rules 1 to 6 on a small song (4 beats per bar)', () => {
+  // valiha-16 strings: 1 C4, 2 D4, 3 E4, 4 F4, 5 G4, 6 A4, 8 C5, 9 D5.
+  const notes = [
+    [1, 1, 0], [2, 8, 0], // bar 1, first beat: C5 is the top note (layer 1), C4 is layer 2 (rule 5).
+    [3, 5, 1], // on a beat (rule 3).
+    [4, 3, 1.5], // half beat (rule 5).
+    [5, 4, 1.25], // other (rule 6).
+    [6, 2, 2], [7, 6, 2.03], // one group (less than 1/16 beat apart): A4 top (rule 3), D4 other (rule 6).
+    [8, 9, 4.5], [9, 1, 4.5], [10, 3, 5.25], // bar 2 has no note on a beat: D5 top of its first group (rule 4).
+    [11, 3, 9.25], [12, 5, 9.5], // bar 3: E4 first group (rule 4), G4 half beat (rule 5).
+  ].map(([id, string, beat]) => ({ id, string, beat, length: 0.25 }));
+  const layers = proposeLayers(notes, 4, tuning);
+  assert.deepEqual([...layers].sort((a, b) => a[0] - b[0]).map((x) => x[1]), [2, 1, 1, 2, 3, 3, 1, 1, 3, 3, 1, 2]);
+  assert.deepEqual([...proposeLayers([], 4, tuning)], []);
+});
+
+test('applyLayers: proposeLayers on the chosen free notes, or all; no change gives the same draft', () => {
+  const h = createHistory(draft());
+  assert.ok(h.push(applyLayers([], tuning)));
+  assert.equal(h.undoLabel, 'proposer les paliers');
+  // Beat 2: C4 and E4 together, E4 is the top note; C4 goes to layer 3.
+  assert.deepEqual(h.draft.notes.map((n) => n.layer ?? 1), [3, 1, 1, 1]);
+  assert.equal(h.push(applyLayers(undefined, tuning)), false);
+  assert.ok(h.push(setLayer([2], 3)));
+  assert.ok(h.push(applyLayers([1], tuning))); // C4 alone: top of its group on a beat.
+  assert.deepEqual(h.draft.notes.map((n) => n.layer ?? 1), [1, 3, 1, 1]);
+});
+
+test('layers: expand, draftToLesson and the note commands keep the layer', () => {
+  const d = { ...draft(), notes: [{ id: 1, string: 1, beat: 2, length: 1, layer: 3 }, { id: 2, string: 3, beat: 3, length: 1 }],
+    motifs: [{ id: 'm-1', name: 'M', length: 1, notes: [{ id: 1, string: 5, beat: 0, length: 1, layer: 2 }] }],
+    blocks: [{ id: 1, motif: 'm-1', beat: 4, shift: 1 }] };
+  assert.deepEqual(expand(d, tuning).notes.map((n) => n.layer ?? 1), [3, 1, 2]);
+  assert.deepEqual(draftToLesson(d, tuning).notes.map((n) => n.layer), [3, 1, 2]);
+  const layers = (x) => x.notes.map((n) => n.layer ?? 1);
+  assert.deepEqual(layers(paste(copyNotes(d, [1, 2]), 8).apply(d)), [3, 1, 3, 1]);
+  assert.deepEqual(layers(duplicate([1]).apply(d)), [3, 1, 3]);
+  assert.deepEqual(layers(repeatNotes([1], 2, 4).apply(d)), [3, 1, 3]);
+  assert.deepEqual(layers(moveNotes([1], 1, 1, tuning).apply(d)), [3, 1]);
+  assert.deepEqual(layers(detachBlock(1, tuning).apply(d)), [3, 1, 2]);
+  const m = makeMotif([1, 2], 'N', 2, 2).apply(d);
+  assert.deepEqual(m.motifs[1].notes.map((n) => n.layer ?? 1), [3, 1]);
+  // A move inside the motif keeps the layer of the motif note.
+  const x = inMotif(moveNotes([1], 1, 0, tuning), 1, tuning).apply(d);
+  assert.deepEqual(x.motifs[0].notes.map((n) => [n.beat, n.layer]), [[1, 2]]);
+});
+
+test('validate: a warning when no note is in layer 1', () => {
+  const d = { ...draft(), notes: draft().notes.map((n) => ({ ...n, layer: 2 })) };
+  const w = validate(d, tuning).warnings;
+  assert.deepEqual(w, [{ ids: [], beat: 0, text: "Le palier 1 est vide : la version Simple n'a pas de note." }]);
+  assert.deepEqual(validate({ ...d, notes: [...d.notes.slice(1), { ...d.notes[0], layer: undefined }] }, tuning).warnings, []);
 });

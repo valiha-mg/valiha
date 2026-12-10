@@ -1,7 +1,7 @@
 {
   "id": "10-ah-vous-dirai-je",
   "title": "Ah ! vous dirai-je, maman",
-  "instruction": "Jouez la mélodie passage par passage, puis en entier.",
+  "instruction": "Jouez la mélodie, puis choisissez la version Enrichie ou Complète pour ajouter l'octave.",
   "tuning": "valiha-16",
   "bpm": 80,
   "sections": [

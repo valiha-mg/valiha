@@ -42,6 +42,10 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | to play again | À rejouer | Tag of a lesson or a disc played once or more, last played 21 days ago or more (`toReplay`, `REPLAY_DAYS`). A reminder only: no points, no counter. |
 | lesson | leçon | A song or exercise with its sections, tempo and short instruction. |
 | section | passage | A part of a lesson that the learner can loop. The teacher sets it in the studio ("Passages" tab). |
+| layer | palier | The layer of a note, 1 to 3. The notes of a track named "Palier 2" or "Palier 3" in `song.mid` are in that layer, all the others in layer 1 (`FORMAT.md` 1.3). Studio word only. |
+| version | version | What the learner plays: "Simple", "Enrichie", "Complète" (2 layers: "Simple", "Complète"). A version has the notes of its layer and of the layers below. Learner word only: never "niveau" in the UI. Key `valiha.versions.v1`. |
+| ghost note | note fantôme | A note above the version of the learner: pale, played by the app, with no score. Not played while the microphone is on. |
+| layer proposal | proposer les paliers | Studio command (`applyLayers`, rules in `proposeLayers`): a layer for each chosen note. In short: the top note of each chord on a beat goes to layer 1, on a half beat to layer 2, the other notes to layer 3. |
 | path | parcours | An ordered list of lessons. All the lessons are open: no lock. |
 | learner | élève | A person who learns. |
 | teacher | enseignant | A person who writes lessons and follows a class. |

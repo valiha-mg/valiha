@@ -4,6 +4,10 @@ import { buildTuning, stringForMidi } from './tuning.js';
 const DEFAULT_BPM = 120;
 export const COMMENT_MAX = 200; // Characters of a comment (FORMAT.md 1.1).
 export const COMMENTS_KEY = 'valiha.comments.v1'; // Comments of the learner: { [lessonId]: [{ start, end, text }] }.
+export const VERSIONS_KEY = 'valiha.versions.v1'; // Version of the learner: { [lessonId]: { all: n, '<section index>': n } }.
+
+// The layer of the notes of a song.mid track (FORMAT.md 1.3): 2 or 3 for a track named "Palier 2" or "Palier 3", else 1.
+export const trackLayer = (name) => Number(/^palier\s*([23])$/i.exec(String(name ?? '').trim())?.[1] ?? 1);
 
 // bytes: ArrayBuffer or Uint8Array of a standard MIDI file.
 export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
@@ -16,6 +20,7 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
   const notes = [];
   const unplayable = new Set();
   for (const track of midi.tracks) {
+    const layer = trackLayer(track.name);
     for (const n of track.notes) {
       const string = stringForMidi(tuning, n.midi);
       if (string < 0) {
@@ -29,6 +34,7 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
         string,
         hand: tuning.strings[string].hand,
         duration: n.duration,
+        layer,
       });
     }
   }
@@ -103,6 +109,61 @@ export function saveComments(all, storage) {
   } catch {
     return false;
   }
+}
+
+/* ---------- Versions ---------- */
+// A version plays the notes of its layer and of the layers below. The other notes are ghost notes.
+
+// The layers of the notes, sorted. A note with no layer is in layer 1. No note gives [1].
+export function layersOf(notes) {
+  const set = new Set(notes.map((n) => n.layer ?? 1));
+  return set.size ? [...set].sort((a, b) => a - b) : [1];
+}
+
+// The names of the versions of a lesson with `count` layers. One layer: no choice.
+export const versionNames = (count) => (count >= 3 ? ['Simple', 'Enrichie', 'Complète'] : count === 2 ? ['Simple', 'Complète'] : []);
+
+// version: 1 to layersOf(notes).length (other values go to the nearest one). Version k plays the notes of the k-th
+// layer present and of the layers below. Returns { played, ghosts }: the same note objects, in the same order.
+export function splitVersion(notes, version) {
+  const layers = layersOf(notes);
+  const top = layers[Math.min(layers.length, Math.max(1, Math.trunc(version) || 1)) - 1];
+  const played = [], ghosts = [];
+  for (const n of notes) ((n.layer ?? 1) <= top ? played : ghosts).push(n);
+  return { played, ghosts };
+}
+
+// Versions of the learner (key VERSIONS_KEY). Never throws: a bad entry or no storage gives {} or skips the entry.
+// A value is an integer from 1 to 3; a key is 'all' (whole lesson and free range) or a section index.
+export function loadVersions(storage) {
+  const out = {};
+  const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  try {
+    const v = JSON.parse((storage ?? globalThis.localStorage).getItem(VERSIONS_KEY));
+    for (const [id, e] of Object.entries(isObject(v) ? v : {})) {
+      const ok = Object.entries(isObject(e) ? e : {})
+        .filter(([k, n]) => (k === 'all' || /^\d+$/.test(k)) && Number.isInteger(n) && n >= 1 && n <= 3);
+      if (ok.length) out[id] = Object.fromEntries(ok);
+    }
+  } catch { /* No storage or bad JSON: no version. */ }
+  return out;
+}
+
+// Returns false when the storage refuses the write.
+export function saveVersions(all, storage) {
+  try {
+    (storage ?? globalThis.localStorage).setItem(VERSIONS_KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The version for the range `sel`: -1 (whole lesson), a section index, or 'custom' (free range).
+// A section: its own version, else the version of the whole lesson, else 1.
+export function versionFor(all, lessonId, sel) {
+  const e = all?.[lessonId];
+  return (Number.isInteger(sel) && sel >= 0 ? e?.[sel] : undefined) ?? e?.all ?? 1;
 }
 
 // Places the notes of a lesson (read with its reference tuning) on the valiha of the learner.

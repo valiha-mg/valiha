@@ -41,7 +41,7 @@ test('readMidi gives tempo, bar, tracks and notes in beats', () => {
   assert.equal(r.beatsPerBar, 3);
   assert.equal(r.tempoCount, 2);
   assert.deepEqual(r.tracks.map((t) => [t.name, t.drum, t.count]), [['Mélodie', false, 2], ['Piste 2', true, 1]]);
-  assert.deepEqual(r.notes[1], { track: 0, midi: 62, beat: 1.5, length: 1 });
+  assert.deepEqual(r.notes[1], { track: 0, midi: 62, beat: 1.5, length: 1, layer: 1 });
 });
 
 test('readMidi throws on a file that is not MIDI', () => {
@@ -235,4 +235,46 @@ test('key Sol: lessonMeta writes the tuning of the draft, song.mid has fa♯, le
   assert.equal(back.tuning, 'valiha-16-sol');
   assert.deepEqual(back.notes.map((n) => n.string), [4, 11]);
   assert.deepEqual(lessonMeta(back), meta);
+});
+
+/* ---------- Layers ---------- */
+
+test('readMidi and mapNotes: the layer of the track; a merge keeps the lowest layer', () => {
+  const r = readMidi(song([{ name: 'Palier 3', notes: [[60, 0], [64, 1]] }, { name: 'Palier 2', notes: [[60, 0], [67, 2]] }, { notes: [[72, 3]] }]), Midi);
+  assert.deepEqual(r.notes.map((n) => [n.midi, n.layer]), [[60, 3], [64, 3], [60, 2], [67, 2], [72, 1]]);
+  const m = mapNotes(r.notes, tuning);
+  assert.equal(m.merged, 1);
+  assert.deepEqual(m.notes, [
+    { string: 1, beat: 0, length: 1, layer: 2 }, { string: 3, beat: 1, length: 1, layer: 3 },
+    { string: 5, beat: 2, length: 1, layer: 2 }, { string: 8, beat: 3, length: 1 },
+  ]);
+  const one = mapNotes([{ midi: 60, beat: 0, length: 1, layer: 3 }, { midi: 60, beat: 0, length: 1, layer: 1 }], tuning);
+  assert.deepEqual(one.notes, [{ string: 1, beat: 0, length: 1 }]);
+});
+
+test('draftToMidi: one track per layer named "Palier k"; lessonToDraft gives the layers back', () => {
+  const d = {
+    ...newDraft(1), id: 'paliers', title: 'Paliers', instruction: 'Jouez.', bpm: 60, author: 'Valiha',
+    notes: [{ id: 1, string: 1, beat: 2, length: 1 }, { id: 2, string: 9, beat: 2, length: 1, layer: 3 }],
+    motifs: [{ id: 'm-1', name: 'M', length: 1, notes: [{ id: 1, string: 5, beat: 0, length: 1, layer: 2 }] }],
+    blocks: [{ id: 1, motif: 'm-1', beat: 3, shift: 0 }],
+  };
+  const bytes = draftToMidi(d, tuning, Midi);
+  assert.deepEqual(new Midi(bytes).tracks.map((t) => [t.name, t.notes.length]), [['Palier 1', 1], ['Palier 2', 1], ['Palier 3', 1]]);
+  const back = lessonToDraft(lessonMeta(d), bytes, tuning, Midi).draft;
+  assert.deepEqual(back.notes.map((n) => [n.string, n.beat, n.layer ?? 1]), [[1, 2, 1], [9, 2, 3], [5, 3, 2]]);
+  assert.deepEqual(draftToMidi(back, tuning, Midi), bytes);
+});
+
+test('draftToMidi with no layer: one track with no name, as before', () => {
+  const d = { ...newDraft(1), bpm: 60, notes: [{ id: 1, string: 1, beat: 2, length: 1 }, { id: 2, string: 3, beat: 3, length: 1 }] };
+  const m = new Midi(draftToMidi(d, tuning, Midi));
+  assert.deepEqual(m.tracks.map((t) => [t.name, t.notes.length]), [['', 2]]);
+  const before = new Midi();
+  before.header.setTempo(60);
+  before.header.timeSignatures.push({ ticks: 0, timeSignature: [4, 4] });
+  before.header.update();
+  const t = before.addTrack();
+  for (const [midi, beat] of [[60, 2], [64, 3]]) t.addNote({ midi, ticks: beat * 480, durationTicks: 480, velocity: 0.8 });
+  assert.deepEqual(draftToMidi(d, tuning, Midi), before.toArray());
 });
