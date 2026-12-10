@@ -80,6 +80,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | free range | sélection | A loop range that the learner drags on the overview. Chip "Sélection", left of the overview strip with "Tout". The section chips are above the strip. |
 | loop | boucle | The range plays again at its end. |
 | listen mode | écouter | The app plays the lesson itself, with no scoring. Button "Écouter la leçon". |
+| lead-in | entrée | The bars before the start of a range: the song clock runs, the first notes come from the far end of the lanes, the count-in clicks and numbers its beats. At least the fall time of a note and the count-in, in whole bars. |
 | tap tempo | taper le tempo | The learner taps (key T, Space, the button) or claps at least 4 beats; the median interval sets the tempo (`tap.js`). The microphone hears the claps. |
 | base tempo | tempo de base | The `bpm` of the lesson. The learner sets 50 % to 150 % of it. |
 | metronome | métronome | One click per beat, accent on the first beat of the bar. |

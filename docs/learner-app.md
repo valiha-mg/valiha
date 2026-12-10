@@ -581,7 +581,7 @@ cabinet" and section "Repertoire").
 | `sound` | `standard`, `metal`, `bambou`, `doux` | "Son du valiha": the sound of the valiha (`SOUNDS` of `audio.js`). A bad value gives `standard` |
 | `metronomeVolume` | number 0 to 1 | Volume of the metronome and count-in clicks |
 | `metronome` | boolean | Metronome on or off (transport button, not in the dialog) |
-| `countIn` | integer 0 to 2 | Bars of count-in before play |
+| `countIn` | integer 0 to 2 | Bars of count-in before play: the least length of the lead-in, with clicks and beat numbers |
 | `effects` | boolean | Hit effects |
 | `handGuide` | boolean | Palms and finger markers on the ring ("Position des mains sur le cercle"), default true. Off: the class `no-hands` hides them; the sheet still names the finger |
 | `handPictures` | boolean | Hand pictures in the bottom corners of the ring ("Illustration des mains"), default true. Off: the class `no-handpics` hides them |
@@ -1654,11 +1654,25 @@ From the mockup D.
 - Metronome: one click per beat, accent on the first beat of the bar. The
   state is the `metronome` setting. While wait mode holds the clock, there
   is no click.
-- Count-in: `countIn` bars of clicks before play, only when wait mode and
-  listen are off. The clicks go to the audio clock. The beat numbers show
-  over the lanes, or at the centre of the ring with the radial lanes (the 1
-  in the bamboo colour). The play button reads
-  "Arrêter le décompte". Space or Escape stops the count-in.
+- Lead-in (since 2026-12-10, in place of a count-in with a stopped clock):
+  the start of a range (`rewind`: load, section, selection, "Reprendre au
+  début", Home, loop, "Rejouer", the end of the summary) puts the song
+  clock whole bars before `range.start`, so that the first notes come from
+  the far end of the lanes or of the ring and never wait on their strings,
+  also when the teacher gave no space before the first note. Length
+  (`leadIn` of `lesson.js`): the fewest whole bars that hold `FALL` song
+  seconds before the first note of the range, and at least `countIn` bars
+  (count-in on, not in listen mode). Play from pause at the start of the
+  range or in its lead-in starts the lead-in again. During the lead-in the
+  clock and the overview show `range.start`, the clock runs at the tempo of
+  the learner, the notes move, nothing waits (wait mode holds at the first
+  note), and a press is scored as at any time.
+- Count-in (`countIn` bars, in all modes but listen): during the lead-in, a
+  click on each beat (accent on 1, frame clock like the metronome) and the
+  beat number over the lanes, or at the centre of the ring with the radial
+  lanes (the 1 in the bamboo colour), counted from the start of the
+  lead-in. With "Aucun" the lead-in is silent and has no numbers (the
+  metronome, when on, clicks it). Pause or Escape stops it like the song.
 - Tempo trainer (`trainer` setting): at the end of a loop with accuracy
   >= 90 % below the base tempo, the tempo goes up 4 bpm, toast "Tempo : N
   bpm".
@@ -1928,7 +1942,7 @@ its tuning (tuner screen) are the only setting. Tune first.
     minus the input latency `micLatencyMs`. A note is a miss later, at
     `t - (0.25 s + max(0, micLatencyMs))` in song seconds (`HEAR_DELAY`),
     because the event comes about 0.2 s after the attack.
-  - Out of a run (pause, no lesson, count-in): the string lights on the
+  - Out of a run (pause, no lesson): the string lights on the
     ring and in its column, with no score ("essai libre"). The learner
     checks that the app hears each string.
 - App sounds: all go through `audio.pluck` or `audio.click` (touch, keys,

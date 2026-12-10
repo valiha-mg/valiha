@@ -3,7 +3,7 @@
 // preview.
 import {
   parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, commentAt, loadComments, saveComments, COMMENT_MAX,
-  layersOf, versionNames, splitVersion, loadVersions, saveVersions, versionFor,
+  layersOf, versionNames, splitVersion, loadVersions, saveVersions, versionFor, leadIn as leadOf,
 } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
 import {
@@ -20,7 +20,7 @@ import { tourSeen, startTour } from './tour.js';
 import { norm, matches, session, keyName, daysSince } from './repertoire.js';
 import { createRing } from './ring.js';
 import { createMembrane, lift, noteColor } from './membrane.js';
-import { createLanes, createOverview } from './lanes.js';
+import { createLanes, createOverview, FALL } from './lanes.js';
 import { createRadial } from './radial.js';
 import { createAudio } from './audio.js';
 import { buildInstrument, KEYS, keyOf as tuningKey } from './tuning.js';
@@ -103,7 +103,7 @@ let scorer = createScorer([]), runFrom = 0, runClosed = true;
 let t = 0, playing = false, wait = true, loop = false, listen = false, bpm = 60;
 let listenNext = 0, listenLit = 0; // Listen mode: next note to pluck, next note to light.
 const heardIds = new Set(); // Listen mode: the notes that the app played, shown as hit on time (an example).
-let lastBeat = -1, countin = null, practiced = 0, drag = null, midiPrev = 'idle', outsideShown = false;
+let lastBeat = -1, leadBeat = null, practiced = 0, drag = null, midiPrev = 'idle', outsideShown = false;
 const audio = createAudio();
 let settings = loadSettings(store);
 
@@ -186,7 +186,6 @@ function saveState(patch) {
 function openTuning() {
   if (!tuning || tuneOn()) return;
   endTap(true);
-  if (countin) stopCountIn();
   setPlaying(false);
   setDrawer(false);
   micResume = micState !== 'off'; // The tuner opens its own microphone. Play on the microphone comes back after it.
@@ -248,7 +247,6 @@ function tunerChange(next) {
 }
 // Makes the valiha `id` current: the lesson pauses and its notes go on the new strings.
 function useInstrument(id) {
-  if (countin) stopCountIn();
   setPlaying(false);
   saveState({ current: id });
   applyInstrument(true);
@@ -592,6 +590,7 @@ function seek(time) {
   if (ghostNext < 0) ghostNext = ghosts.length;
   heardIds.clear();
   lastBeat = Math.ceil(t / lesson.beat - 1e-9) - 1; // A beat exactly at t clicks when play starts.
+  leadBeat = null;
   if (!listen) newRun(t);
   series = 0;
   showSeries();
@@ -615,7 +614,7 @@ function selectRange(k, r = null, at = null) {
   for (const b of document.querySelectorAll('.track [data-k]')) b.setAttribute('aria-pressed', b.dataset.k === String(sel));
   $('custom').hidden = sel !== 'custom';
   renderCommentBtn();
-  seek(at ?? range.start);
+  if (at === null) rewind(); else seek(at);
 }
 
 // The judgement of a note, on the sheet and at the centre of the ring. offset: the press time minus the note time
@@ -676,23 +675,26 @@ function press(i, velocity = 100, at = null, real = performance.now()) {
 
 /* ---------- Transport ---------- */
 function setPlaying(value) {
-  if (!value) flushTime();
+  if (!value) { flushTime(); showCount(0); leadBeat = null; }
   playing = value;
   setIcon($('play'), value ? 'pause' : 'play', value ? 'Pause' : 'Jouer');
   spin();
 }
 // The platter of the record player turns while the lesson plays, listens or counts in (style.css, .spinning).
-function spin() { app.classList.toggle('spinning', playing || countin !== null); }
-// Start from pause. The count-in runs only when the song clock does not wait for the learner.
+function spin() { app.classList.toggle('spinning', playing); }
+// Start from pause. At the start of the range (or in its lead-in), the play starts again at the start of the lead-in.
 function play() {
-  if (settings.countIn > 0 && !wait && !listen) startCountIn();
-  else setPlaying(true);
+  if (t <= range.start + 1e-6) rewind();
+  setPlaying(true);
+}
+// Back to the start of the lead-in of the range: the first notes wait up in the lanes, never on their strings.
+function rewind() {
+  seek(range.start - leadIn());
 }
 function togglePlay() {
   if (!lesson || modalOpen() || tuneOn()) return;
-  if (countin) { stopCountIn(); return; }
   if (playing) { setPlaying(false); return; }
-  if (!$('summary').hidden || t >= range.end) seek(range.start);
+  if (!$('summary').hidden || t >= range.end) rewind();
   play();
 }
 function setLoop(value) {
@@ -700,42 +702,41 @@ function setLoop(value) {
   $('loop').setAttribute('aria-pressed', loop);
 }
 
-/* ---------- Count-in: clicks on the audio clock, beat numbers over the lanes ---------- */
-// Two places for the numbers: over the lanes, and at the centre of the ring for the radial lanes (style.css shows one).
+/* ---------- Lead-in and count-in ---------- */
+// The lead-in: the song clock starts whole bars before the range, so that the notes come from the far end of the
+// lanes or of the ring and never start on their strings. The count-in (setting countIn, not while listening) gives
+// it at least countIn bars, a click on each beat (accent on 1) and the beat numbers over the lanes, or at the centre
+// of the ring for the radial lanes (style.css shows one).
 const counts = document.querySelectorAll('.countin');
-function startCountIn() {
-  const now = performance.now() / 1000, interval = 60 / bpm;
-  countin = { at: audio.now + 0.05, real: now + 0.05, interval, n: settings.countIn * lesson.beatsPerBar, k: 0, shown: -1 };
-  setIcon($('play'), 'pause', 'Arrêter le décompte');
-  spin();
-}
-function stopCountIn() {
-  countin = null;
-  for (const el of counts) el.textContent = '';
-  setIcon($('play'), 'play', 'Jouer');
-  spin();
-}
-function tickCountIn(now) {
-  const c = countin;
-  // Clicks go to the audio clock 0.1 s ahead, so that a cancel stops the next ones.
-  for (; c.k < c.n && c.at + c.k * c.interval < audio.now + 0.1; c.k++) audio.click(c.k % lesson.beatsPerBar === 0, c.at + c.k * c.interval);
-  const b = Math.floor((now - c.real) / c.interval);
-  if (b >= c.n) { stopCountIn(); setPlaying(true); return; }
-  if (b < 0 || b === c.shown) return;
-  c.shown = b;
-  const beat = b % lesson.beatsPerBar;
+const countOn = () => settings.countIn > 0 && !listen;
+// Song seconds of the lead-in of the range (lesson.js).
+const leadIn = () => leadOf(lesson, range.start, drawn.find((n) => n.time >= range.start - 1e-9)?.time ?? null, FALL, countOn() ? settings.countIn : 0);
+// n: the beat number in the bar, 0 for none.
+function showCount(n) {
   for (const el of counts) {
-    el.textContent = beat + 1;
-    el.classList.toggle('one', beat === 0);
-    restartAnim(el, 'tick');
+    if (el.textContent === String(n || '')) continue;
+    el.textContent = n || '';
+    el.classList.toggle('one', n === 1);
+    if (n) restartAnim(el, 'tick');
   }
+}
+// Each frame of play: the beats of the lead-in, numbered from the start of the lead-in (1 on its bar lines).
+function tickLead() {
+  if (t >= range.start - 1e-9) { if (leadBeat !== null) { leadBeat = null; showCount(0); } return; }
+  const k = Math.floor((t - range.start) / lesson.beat + 1e-9); // Negative: beats before the range.
+  if (k === leadBeat) return;
+  leadBeat = k;
+  const n = (((k % lesson.beatsPerBar) + lesson.beatsPerBar) % lesson.beatsPerBar) + 1;
+  // ponytail: clicks follow the frame clock (up to 16 ms jitter), like the metronome.
+  if (countOn() || settings.metronome) audio.click(n === 1);
+  showCount(countOn() ? n : 0);
 }
 
 /* ---------- End of a run and summary ---------- */
 function endRange() {
   if (listen) {
     if (!loop) setPlaying(false);
-    seek(range.start);
+    rewind();
     return;
   }
   const full = fullRun(), before = versionBest(progress.lessons[lesson.id], version, count);
@@ -747,7 +748,7 @@ function endRange() {
       toast(`Tempo : ${bpm} bpm`);
     }
     offerRise(s);
-    seek(range.start);
+    rewind();
     return;
   }
   setPlaying(false);
@@ -777,14 +778,14 @@ function advice(s) {
     const name = versionNames(count)[version];
     return [`${mastered()}. Ajoutez les notes de la version ${name}.`, `Version ${name}`, () => {
       setVersion(version + 1);
-      seek(range.start);
+      rewind();
       play();
     }];
   }
   if (sel === -1 && s.accuracy >= 0.95 && bpm < lesson.bpm) {
     return [`Essayez au tempo de base (${Math.round(lesson.bpm)} bpm).`, 'Tempo de base', () => {
       setBpm(lesson.bpm);
-      seek(range.start);
+      rewind();
       play();
     }];
   }
@@ -884,7 +885,6 @@ let tapping = null; // The session: { times (performance.now(), ms), detector, m
 function tap() {
   if (tapping) { addTap(performance.now()); return; }
   if (!lesson || tuneOn()) return;
-  if (countin) stopCountIn();
   setPlaying(false);
   if (listen) setListen(false);
   const s = tapping = { times: [], detector: null, mic: null, idle: 0, limit: setTimeout(() => endTap(), 16000) };
@@ -988,8 +988,9 @@ function advance(dt) {
   }
   // Metronome on each beat, accent on the first beat of the bar.
   // ponytail: clicks follow the frame clock (up to 16 ms jitter); schedule on the audio clock ahead if a player hears it.
+  tickLead();
   const beat = Math.floor(t / lesson.beat + 1e-9);
-  if (beat > lastBeat && settings.metronome) audio.click(beat % lesson.beatsPerBar === 0);
+  if (beat > lastBeat && settings.metronome && t >= range.start - 1e-9) audio.click(beat % lesson.beatsPerBar === 0);
   lastBeat = Math.max(lastBeat, beat);
   if (!listen && !wait && !runClosed) {
     // With the microphone on, a note is a miss later: the microphone hears a string late.
@@ -1048,7 +1049,6 @@ function frame(ts) {
   const now = ts / 1000, dt = Math.min(0.05, now - last);
   last = now;
   if (lesson && !tuneOn()) {
-    if (countin) tickCountIn(now);
     if (playing) {
       if (!listen) practiced += dt;
       advance(dt);
@@ -1068,9 +1068,9 @@ function frame(ts) {
         effects: settings.effects,
       });
     } else radial.draw(at, drawn, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
-    overview.draw(t, map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
+    overview.draw(Math.max(range.start, t), map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     showRemark(commentAt(remarks, at));
-    $('clock').textContent = `${mmss(t)} / ${mmss(lesson.duration)}`;
+    $('clock').textContent = `${mmss(Math.max(range.start, t))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
   hearing?.expect(lesson && playing && !listen && !runClosed ? scorer.expect(t, wait, (EXPECT_AHEAD * bpm) / lesson.bpm) : []);
@@ -1550,7 +1550,7 @@ function renderChips() {
   custom.className = 'custom';
   custom.id = 'custom';
   custom.innerHTML = `<button type="button" class="chip" aria-pressed="true">Sélection</button><button type="button" class="chipx" aria-label="Effacer la sélection" title="Effacer la sélection">${icon('x')}</button>`;
-  custom.firstChild.onclick = () => seek(range.start);
+  custom.firstChild.onclick = rewind;
   custom.lastChild.onclick = () => selectRange(-1, null, t);
   $('chips').replaceChildren(chip('Tout', -1), custom, $('commentbtn'), $('verchip'));
   $('seclab').replaceChildren(...lesson.sections.map((sec, k) => {
@@ -1691,7 +1691,6 @@ function showLesson() {
 async function openLesson(id) {
   endTap(true);
   if (lesson) closeRun(false);
-  if (countin) stopCountIn();
   setPlaying(false);
   const slow = slowLoad();
   try {
@@ -1943,7 +1942,7 @@ function heard(string, strength, index, weak = false) {
   if (tuneOn() || (listen && playing) || diskAudio) return;
   bump(string, strength, true);
   if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
-  if (kept && !playing && !countin) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
+  if (kept && !playing) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
   press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs), at);
@@ -2017,7 +2016,6 @@ async function fillKeyHelp() {
 /* ---------- Keyboard shortcuts (the string keys and Space are in bindKeys) ---------- */
 // Step through: the next or previous group of notes of the range, played and lit, no scoring.
 function step(dir) {
-  if (countin) stopCountIn();
   if (playing) setPlaying(false);
   const n = dir > 0 ? shown.find((x) => x.time > t + 1e-3) : shown.findLast((x) => x.time < t - 1e-3);
   if (!n) return;
@@ -2034,9 +2032,8 @@ function escape() {
   if (app.dataset.drawer === 'open') setDrawer(false);
   else if (helpOpen()) return; // The browser closes the popover.
   else if (tapping) endTap(true);
-  else if (countin) stopCountIn();
   else if (playing) setPlaying(false);
-  else if (lesson && !$('summary').hidden) seek(range.start);
+  else if (lesson && !$('summary').hidden) rewind();
 }
 addEventListener('keydown', (e) => {
   if (isTextField(e.target) || e.ctrlKey || e.metaKey || e.altKey || modalOpen()) return;
@@ -2055,7 +2052,7 @@ addEventListener('keydown', (e) => {
     ArrowLeft: () => (e.shiftKey ? chipStep(-1) : step(-1)),
     ArrowUp: () => setBpm(bpm + 4),
     ArrowDown: () => setBpm(bpm - 4),
-    Home: () => seek(range.start),
+    Home: rewind,
     KeyB: () => setLoop(!loop),
     KeyM: () => setSetting('metronome', !settings.metronome),
     KeyT: tap,
@@ -2094,7 +2091,7 @@ $('arrival').addEventListener('keydown', (e) => {
   b.focus();
 });
 on('play', togglePlay);
-on('restart', () => seek(range.start));
+on('restart', rewind);
 on('loop', () => setLoop(!loop));
 on('wait', () => { wait = !wait; $('wait').setAttribute('aria-pressed', wait); });
 // One click plays the lesson to listen to it; a second click stops it.
@@ -2111,7 +2108,7 @@ $('sound').onclick = (e) => {
 };
 holdStep('slower', -4);
 holdStep('faster', 4);
-$('again').onclick = () => { seek(range.start); play(); };
+$('again').onclick = () => { rewind(); play(); };
 on('next', () => openLesson(path[lessonIndex() + 1]));
 
 // Overview: a click moves the playhead, a drag of 4 px or more selects a custom range (whole beats),

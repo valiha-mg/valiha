@@ -245,3 +245,15 @@ test('parseLesson: a note gets the layer of its track; lesson 10 has 3 layers', 
   assert.equal(splitVersion(l.notes, 1).played.length, 42);
   assert.ok(fitNotes(l.notes, tuning).notes.every((n) => n.layer >= 1));
 });
+
+test('leadIn: whole bars, the count-in, the fall of the first note', async () => {
+  const { leadIn } = await import('../app/src/lesson.js');
+  const L = { beat: 0.5, beatsPerBar: 4 }; // 120 bpm: a bar is 2 s.
+  assert.equal(leadIn(L, 0, 0, 2.6, 0), 4); // A note at 0 needs 2.6 s: 2 bars.
+  assert.equal(leadIn(L, 0, 0, 2.6, 3), 6); // The count-in is longer.
+  assert.equal(leadIn(L, 0, 3, 2.6, 0), 0); // An intro of 3 s: no lead-in.
+  assert.equal(leadIn(L, 0, 3, 2.6, 1), 2); // The count-in only.
+  assert.equal(leadIn(L, 8, 9, 2.6, 0), 2); // A section: from its start.
+  assert.equal(leadIn(L, 0, null, 2.6, 0), 0); // No note.
+  assert.equal(leadIn(L, 0, 0.6, 2.6, 0), 2); // 2.0 s exactly: one bar.
+});

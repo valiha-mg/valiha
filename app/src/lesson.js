@@ -114,6 +114,14 @@ export function saveComments(all, storage) {
 /* ---------- Versions ---------- */
 // A version plays the notes of its layer and of the layers below. The other notes are ghost notes.
 
+// Song seconds of the lead-in before a range that starts at `start`: whole bars, at least `bars` (the count-in), and
+// at least `fall` song seconds before the first note (`first`: its time, or null with no note), so that it comes
+// from the far end of the lanes.
+export function leadIn(lesson, start, first, fall, bars = 0) {
+  const bar = lesson.beat * lesson.beatsPerBar, need = first == null ? 0 : fall - (first - start);
+  return bar * Math.max(Math.ceil(need / bar - 1e-9), bars);
+}
+
 // The layers of the notes, sorted. A note with no layer is in layer 1. No note gives [1].
 export function layersOf(notes) {
   const set = new Set(notes.map((n) => n.layer ?? 1));

@@ -232,6 +232,10 @@ Done:
   The notes count only when played together (0.15 s apart at most, plus
   the span of a strum): notes played one by one, far apart, pass nothing,
   and no note is graded before the chord counts.
+- Lead-in before each start of a range: whole bars, the first notes come
+  from the far end of the lanes (no note waits on its string, also with
+  no space before the first note in the studio); the count-in clicks and
+  numbers these bars, also in wait mode, while the notes move.
 - "Taper le tempo": button near the tempo (phone: right of the
   metronome), key T, Space, claps or strings on the microphone; 4 taps or
   more set the tempo (`tap.js`).
