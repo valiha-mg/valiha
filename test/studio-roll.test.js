@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildTuning } from '../app/src/tuning.js';
 import { newDraft, createHistory, removeNotes, removeBlocks, makeMotif, moveNotes, shiftBlocks } from '../app/src/studio-model.js';
-import { vibration, chain, what, selText, repeatSpan, copyClip, pasteClip, movedIndex } from '../app/src/studio-roll.js';
+import { vibration, chain, what, selText, repeatSpan, copyClip, pasteClip, movedIndex, withLayer } from '../app/src/studio-roll.js';
 
 const tuning = buildTuning(JSON.parse(fs.readFileSync(new URL('../app/tunings/valiha-16.json', import.meta.url))));
 
@@ -90,6 +90,21 @@ test('copyClip and pasteClip: a linked block in the same draft, plain notes else
   // The motif is gone: its notes come back as plain notes.
   const gone = { ...d, motifs: [], blocks: [] };
   assert.equal(pasteClip(clip, 0, d.uid).apply(gone).notes.length, 5);
+});
+
+test('withLayer: the key layer for layer 2 or 3 only', () => {
+  const n = { string: 4, beat: 0, length: 1 };
+  assert.equal(withLayer(n, 1), n);
+  assert.equal(withLayer(n, undefined), n);
+  assert.deepEqual(withLayer(n, 3), { ...n, layer: 3 });
+});
+
+test('copyClip and pasteClip keep the layer of each note', () => {
+  const d = { ...newDraft(1), notes: [{ id: 1, string: 4, beat: 1, length: 1, layer: 2 }, { id: 2, string: 5, beat: 2, length: 1 }] };
+  const clip = copyClip(d, [1, 2], [], tuning);
+  assert.deepEqual(clip.notes, [{ string: 4, beat: 0, length: 1, layer: 2 }, { string: 5, beat: 1, length: 1 }]);
+  const a = pasteClip(clip, 8, d.uid).apply(d);
+  assert.deepEqual(a.notes.slice(2).map((n) => n.layer), [2, undefined]);
 });
 
 test('movedIndex: the place of each passage after one passage moves', () => {

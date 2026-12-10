@@ -3,7 +3,8 @@
 The studio is the page `app/studio.html` of the same PWA. A teacher writes a
 lesson on the 16 strings, listens to it, sees it as the learner sees it, and
 exports the lesson folder for the library (`valiha-library/FORMAT.md`,
-format version 1.2: the field `tuning` gives the key, Do or Sol). The studio needs no account and no server.
+format version 1.3: the field `tuning` gives the key, Do or Sol; the tracks
+"Palier 2" and "Palier 3" of `song.mid` give the layers). The studio needs no account and no server.
 
 ## Files
 
@@ -12,7 +13,7 @@ format version 1.2: the field `tuning` gives the key, Do or Sol). The studio nee
 | `app/studio.html` | Page: header, quick access (left column), overview, toolbar, roll, status line, right column (learner preview, lesson panel with its tabs), explorer, dialogs, menus. |
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` and the ring rules (`.str`, `.rot`, `.handpic`, `.radial`, `.ringhud`) come from `style.css`. Hand palette from `settings.css`. |
 | `app/src/studio.js` | Page logic: drafts, autosave, theme, overview, form, sections tab, comments tab and editor, quick access, explorer, motifs tab, motif edit mode, block bar, arpeggio panel, transport, learner preview and big preview, right column, import, export, menus, drop zone. |
-| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
+| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`, `withLayer`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates, favourites and recent items. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`) and by the MIDI keyboard (`keyBeat`, `keyLength`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
@@ -42,7 +43,7 @@ tuning), not MIDI numbers.
   tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
   sections: [{ name: 'Montée', startBeat: 0, endBeat: 8 }],
   comments: [{ startBeat: 8, endBeat: 12, text: 'Main gauche plus légère ici.' }],
-  notes: [{ id: 1, string: 4, beat: 2, length: 0.5 }],
+  notes: [{ id: 1, string: 4, beat: 2, length: 0.5 }, { id: 2, string: 11, beat: 2.5, length: 0.5, layer: 2 }],
   motifs: [{ id: 'm-1', name: 'Appel', length: 4, notes: [{ id: 1, string: 4, beat: 0, length: 0.5 }] }],
   blocks: [{ id: 1, motif: 'm-1', beat: 8, shift: 0 }],
   updated: '2026-12-07T21:30:00.000Z'
@@ -63,7 +64,8 @@ author from the most recent draft. A draft saved before the comments (no
 In the same way, a draft with no `motifs` or `blocks` array reads as `[]`.
 
 `notes` are the free notes. `motifs` and `blocks` hold the repeated figures:
-see "Motifs and blocks".
+see "Motifs and blocks". `layer` (format 1.3) is 2 or 3; a note of layer 1
+has no `layer` key. Free notes and motif notes both have it. See "Layers".
 
 `comments` (format 1.1): the comments of the teacher on time ranges, in
 beats, sorted by `startBeat`. Two comments can overlap. A comment is never on
@@ -105,6 +107,8 @@ undo restores the previous state exactly. One gesture is one command.
 | `moveSection(k, to)` | déplacer le passage « name » |
 | `addArpeggio(opts, beat, tuning)` | ajouter un arpège |
 | `chordsToArpeggio(ids, figure, step, tuning)` | arpéger un accord / arpéger n accords |
+| `setLayer(ids, layer)` | palier k pour une note / palier k pour n notes (n: the notes that change) |
+| `applyLayers(ids, tuning)` | proposer les paliers (no id: all the free notes) |
 
 A label that names a motif or a section of the draft ("poser le motif",
 "supprimer le motif", "reprendre le passage", "déplacer le passage",
@@ -303,7 +307,7 @@ block beat) and `block` (the block id).
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, templates: [template], favs: [key], recents: [key] }`. `favs` and `recents`: see "Quick access and explorer"; a store with no such arrays reads with `[]`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `zoom` is a boolean, the big preview; `chip` is `lessons`, `motifs`, `templates` or `favs` and `sort` is `recent` or `name`, the explorer; `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 0.5, true, 40, true, true, false, null, `lessons`, `recent`, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, layer, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, templates: [template], favs: [key], recents: [key] }`. `favs` and `recents`: see "Quick access and explorer"; a store with no such arrays reads with `[]`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `layer` is 1, 2 or 3, the active layer; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `zoom` is a boolean, the big preview; `chip` is `lessons`, `motifs`, `templates` or `favs` and `sort` is `recent` or `name`, the explorer; `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 1, 0.5, true, 40, true, true, false, null, `lessons`, `recent`, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | The lamp button writes `theme` (see "Layout"), "Son du valiha" writes `sound`, "Octave du clavier" writes `midiOctave` (the learner app uses the same settings). Read only: hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
@@ -335,8 +339,10 @@ draft, else the most recent one).
   version 1 file).
 - `draftToMidi(draft, tuning)` (the tuning of the key of the draft, so a fa
   string in Sol writes fa♯): one tempo (`bpm`), time signature
-  `[beatsPerBar, 4]` at tick 0, one track, `ticks = round(beat * 480)`,
-  velocity 0.8. It writes the notes of `expand(draft, tuning)`: the blocks
+  `[beatsPerBar, 4]` at tick 0, `ticks = round(beat * 480)`, velocity 0.8.
+  With notes of layer 1 only: one track with no name (the same bytes as
+  before the layers). Else one track per layer, named "Palier 1",
+  "Palier 2", "Palier 3" (empty layers have no track). It writes the notes of `expand(draft, tuning)`: the blocks
   become plain notes. The lesson format does not change, and the preview and
   the share link carry the same notes. `lessonToDraft` gives plain notes, no
   motif.
@@ -395,7 +401,10 @@ px per beat by default, zoom 16 to 256.
   its note name and octave in hand colour and its string number. A pluck
   (`light(i)`) gives a short warm glow (`--glow`) on the bridge.
 - Notes: capsules on their string, in hand colour, the note name inside
-  when the note is 24 px wide or more. Selected: outline in `--fg`. Warning:
+  when the note is 24 px wide or more. A note of layer 2 or 3 has its layer
+  number at its start (14 px wide or more; then the name needs 34 px). A
+  note above the active layer is drawn at 35 % and stays editable (see
+  "Layers"). Selected: outline in `--fg`. Warning:
   dashed outline in `--bamboo`. The notes before "Nettoyer": dashed capsules.
 - Blocks: see "Motifs in the studio". The roll draws the notes of
   `expand(draft)`: free notes and block notes look the same; a block also has
@@ -456,18 +465,22 @@ opens a menu: "Gratter vers l'aigu", "Gratter vers le grave" (active with 2
 notes or more selected) and the spread between two strings: 20, 40, 60 or
 90 ms (default 40). The roll menu also has "Aligner sur la grille" and the
 two strum commands. The clock is right of the overview strip (section
-"Layout"). Toolbar width (container query), so that no control is cut: from
-1280 px the motif buttons "Répéter", "Créer un motif" and "Arpège" show their
-text (else icon only, the text in the tooltip); below 1360 px the "Grille"
-label hides and the separators get narrower; below 1050 px the toolbar
-buttons are 28 px; below 930 px they are 25 px wide and the separators hide.
+"Layout"). Toolbar width (container query, the width inside its padding), so
+that no control is cut. Each step comes from the sum of the controls: from
+1408 px the motif buttons "Répéter", "Créer un motif" and "Arpège" show their
+text (else icon only, the text in the tooltip); below 1500 px the "Grille"
+label hides and the separators get narrower; below 1190 px the toolbar
+buttons are 28 px; below 1056 px they are 25 px wide, the separators hide and
+the layer group becomes one button (`#layerbtn`, see "Layers"); below 803 px
+the buttons are 24 px wide with 1 px between them.
 From 900 to 999 px of window the toolbar takes two rows (68 px high).
 
 Ctrl+wheel zooms, wheel scrolls, two fingers scroll and zoom. Keys (roll
 focused): Enter adds a note at the playhead, arrows move the selected notes
 and blocks by one grid step or one string (playhead and keyboard row when
 nothing is selected), Shift+arrows change the length of the notes, Alt+Up and
-Alt+Down shift by one string ("Décaler"), Delete, Ctrl+A (notes and blocks),
+Alt+Down shift by one string ("Décaler"), Shift+1, Shift+2, Shift+3 (the layer of the
+selected notes, else the active layer; by key position), Delete, Ctrl+A (notes and blocks),
 C, X, V, D, Z, Y, Ctrl+Shift+Z, Escape (empties the selection, then ends the
 motif edit mode),
 Space, Home, 1, 2, 3 (tool, by key position, so AZERTY needs no Shift), G
@@ -879,6 +892,68 @@ Limit: a fast run of single notes in pitch order, less than `STRUM_GAP` apart,
 is taken as a strum group and keeps its spread. Use "Aligner sur la grille"
 (Q) for it.
 
+## Layers
+
+A note has a layer: 1 (no `layer` key), 2 or 3. The learner chooses a
+version ("Simple", "Enrichie", "Complète"); the notes above it are ghost
+notes that the app plays (`docs/learner-app.md`). UI word in the studio:
+"palier". The word "niveau" is not in the UI.
+
+- Active layer (`view.layer`, 1 by default): the toolbar group "Palier",
+  after the strum menu. Three buttons "1", "2", "3" (`data-layer`,
+  `aria-pressed`, the `.st-group` of the tools), tooltips "Palier 1 : notes
+  de base, version Simple", "Palier 2 : notes ajoutées, version Enrichie",
+  "Palier 3 : notes ajoutées, version Complète". `readView` does not keep it:
+  each load starts at 1.
+- New notes get the active layer (`withLayer` of `studio-roll.js`): pencil,
+  double click, Enter, the strum tool, the entry by the valiha and the MIDI
+  keyboard (step and take), "Ajouter" of the arpeggio panel (the notes of the
+  new motif, or the notes added to the open motif). Copy and paste,
+  duplicate, repeat, move and the blocks keep the layer of each note.
+  "Arpéger les accords" gives each figure the lowest layer of its chord.
+- Roll: a note above the active layer is at 35 % and stays editable. A note
+  of layer 2 or 3 has its number at its start. Active layer 3: nothing is
+  dimmed. The same holds for the block notes and in the motif edit mode.
+- Note bar (`#notebar`, 2 notes or more selected): "Palier" and three
+  buttons (`data-setlayer`). The common layer of the selected notes is
+  pressed, none when they differ. A click runs `setLayer(ids, k)` (through
+  `inMotif` in the motif edit mode), then the toast "Palier 2 pour 4 notes."
+  with "Annuler". No change: no command, no toast.
+- Keys (roll focused): Shift+1, Shift+2, Shift+3 (key position, so AZERTY works).
+  With selected notes: `setLayer`, as the note bar. Else: the active layer.
+- "Proposer les paliers" (`#layerprop`, layers icon, after the group): runs
+  `applyLayers(ids, tuning)` on the selected free notes, else on all the free
+  notes; in the motif edit mode on the notes of the motif. Toast "Paliers
+  proposés : 12 au palier 2, 5 au palier 3." with "Annuler" (counts of the
+  target notes after the command). No change: the toast "Rien à changer : les
+  paliers proposés sont déjà en place." and no history entry. Inactive with no free
+  note ("Aucune note libre. Ajoutez des notes ou modifiez un motif.").
+  Rules of `proposeLayers(notes, beatsPerBar, tuning)`. A group is the notes
+  that start less than 1/16 beat after the first note of the group (as
+  `chordsToArpeggio`). The lead note of a group is its note nearest in
+  pitch to the melody: the median pitch of the notes alone in their group
+  (the higher note on a tie). With no note alone, the lead note is the
+  highest note. So an octave over the melody is not taken for the melody.
+  1. Layer 1: the lead note of each group on a beat (whole beat).
+  2. A bar with notes and no layer 1 note: the lead note of its first group
+     goes to layer 1.
+  3. Layer 2: the lead note of each group on a half beat, and the other notes
+     of the groups on the first beat of a bar.
+  4. Layer 3: all the other notes.
+- Narrow toolbar (below 1056 px, see "Roll"): the group and "Proposer les
+  paliers" become one button (`#layerbtn`) that shows the active layer
+  number. Its menu (`#layermenu`) has the three layers (radios) and
+  "Proposer les paliers".
+- Warning of `validate`: "Le palier 1 est vide : la version Simple n'a pas de
+  note." (`ids: []`, beat 0). "Points à vérifier" goes to beat 0 and selects
+  nothing.
+- Learner preview: the version of the active layer. The notes above it go to
+  `lanes.draw`, `radial.draw` and `overview.draw` with `ghost: true` (new
+  objects, the memo of `draftToLesson` does not change). They give no hit and
+  no guide. The sound of the studio plays all the notes.
+- Export, share link and "Essayer dans l'appli élève": `draftToMidi`, one
+  track per layer ("Palier k"), see "Export".
+
 ## Layout
 
 Direction A of the redesign ("Le valiha à plat",
@@ -928,7 +1003,8 @@ the toolbar, the roll and the status line; on the right the learner preview
   pointer and keeps the playhead (`roll.scrollTo`). Right of the strip: the
   clock "0:06 / 0:20" (`#clock`, fixed width: the strip does not move when
   the time gets longer).
-- Toolbar, in this order: undo, redo; tools, strum menu; "Saisie au valiha",
+- Toolbar, in this order: undo, redo; tools, strum menu; the layer group and
+  "Proposer les paliers" (see "Layers"); "Saisie au valiha",
   the MIDI keyboard indicator (`#midiind`, its place stays), "Nettoyer"; "Répéter", "Décaler vers l'aigu", "Décaler vers le grave",
   "Créer un motif", "Arpège" (see "Motifs in the studio"); grid, snap; zoom out, zoom in, "Tout afficher"; "Commenter"
   (`#commentbtn`: the range of the selection, else the passage that loops;
@@ -953,6 +1029,7 @@ the toolbar, the roll and the status line; on the right the learner preview
   settings apply. It follows the studio playhead. While the studio plays, a
   string that sounds flashes on the ring and the notes that the playhead
   passes show as hits (as the listen mode of the app). No pointer input.
+  The preview shows the version of the active layer: see "Layers".
 - Big preview (`#pvzoom` in the preview header, before the x button,
   `aria-pressed`, "Agrandir l'aperçu" or "Réduire l'aperçu", key P,
   `view.zoom`): the ring box (ring, radial notes or lanes) takes the place of

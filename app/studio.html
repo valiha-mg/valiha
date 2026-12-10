@@ -75,6 +75,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-vol" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
   <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 12h20M6 12v4M10 12v4M14 12v4M18 12v4"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
@@ -171,6 +172,16 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       </div>
       <button class="ibtn" id="strumbtn" type="button" aria-haspopup="menu" aria-label="Gratter : sens et écart" title="Gratter : sens et écart"><svg class="i"><use href="#i-updown"/></svg></button>
       <span class="st-sep"></span>
+      <!-- Layers: the active layer (new notes get it) and "Proposer les paliers". A narrow toolbar shows #layerbtn and its
+           menu instead (studio.css). -->
+      <div class="st-group st-layers" role="group" aria-label="Palier">
+        <button class="ibtn st-num" type="button" data-layer="1" aria-pressed="true" aria-label="Palier 1 : notes de base, version Simple" title="Palier 1 : notes de base, version Simple">1</button>
+        <button class="ibtn st-num" type="button" data-layer="2" aria-pressed="false" aria-label="Palier 2 : notes ajoutées, version Enrichie" title="Palier 2 : notes ajoutées, version Enrichie">2</button>
+        <button class="ibtn st-num" type="button" data-layer="3" aria-pressed="false" aria-label="Palier 3 : notes ajoutées, version Complète" title="Palier 3 : notes ajoutées, version Complète">3</button>
+      </div>
+      <button class="ibtn st-layers" id="layerprop" type="button" aria-label="Proposer les paliers (sélection, sinon tout)" title="Proposer les paliers (sélection, sinon tout)"><svg class="i"><use href="#i-layers"/></svg></button>
+      <button class="ibtn st-num" id="layerbtn" type="button" aria-haspopup="menu" aria-label="Palier 1 : changer de palier ou proposer les paliers" title="Palier 1 : changer de palier ou proposer les paliers">1</button>
+      <span class="st-sep"></span>
       <button class="ibtn st-capture" id="capturebtn" type="button" aria-haspopup="menu" aria-pressed="false" aria-label="Saisie au valiha" title="Saisie au valiha"><svg class="i"><use href="#i-mic"/></svg><span class="dot" hidden></span></button>
       <!-- MIDI keyboard: shows while a keyboard is connected. Its place stays when it hides: the toolbar does not move. -->
       <span class="st-midi" id="midiind" role="img" hidden><svg class="i"><use href="#i-keys"/></svg></span>
@@ -234,6 +245,12 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
         <button class="btn" id="nb-up" type="button" title="Décaler vers l'aigu : une corde plus haut, dans la gamme (Alt+↑)"><svg class="i"><use href="#i-up"/></svg>Aigu</button>
         <button class="btn" id="nb-down" type="button" title="Décaler vers le grave : une corde plus bas, dans la gamme (Alt+↓)"><svg class="i"><use href="#i-down"/></svg>Grave</button>
         <button class="btn" id="nb-arp" type="button" aria-haspopup="dialog" aria-controls="arppop" title="Arpéger les accords : ouvre le panneau d'arpège, choisissez la figure et le rythme"><svg class="i"><use href="#i-arp"/></svg>Arpéger les accords</button>
+        <div class="st-barlayer" role="group" aria-label="Palier des notes choisies">
+          <span aria-hidden="true">Palier</span>
+          <button class="btn st-num" type="button" data-setlayer="1" aria-pressed="false" aria-label="Palier 1 pour les notes choisies (Maj+1)" title="Palier 1 pour les notes choisies (Maj+1)">1</button>
+          <button class="btn st-num" type="button" data-setlayer="2" aria-pressed="false" aria-label="Palier 2 pour les notes choisies (Maj+2)" title="Palier 2 pour les notes choisies (Maj+2)">2</button>
+          <button class="btn st-num" type="button" data-setlayer="3" aria-pressed="false" aria-label="Palier 3 pour les notes choisies (Maj+3)" title="Palier 3 pour les notes choisies (Maj+3)">3</button>
+        </div>
       </div>
     </div>
     <div class="st-status"><p class="st-hint" id="hint" aria-live="polite"></p><span class="st-pos" id="pos"></span></div>
@@ -346,6 +363,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
 </div>
 <div id="ctxmenu" class="st-menu" role="menu" popover></div>
 <div id="strummenu" class="st-menu" role="menu" aria-label="Gratter" popover></div>
+<div id="layermenu" class="st-menu" role="menu" aria-label="Palier" popover></div>
 <div id="capturemenu" class="st-menu" role="menu" aria-label="Saisie au valiha" popover></div>
 <div id="soundmenu" class="st-menu" role="menu" aria-label="Son du valiha" popover></div>
 <div id="repeatmenu" class="st-menu" role="menu" aria-label="Répéter" popover></div>
@@ -437,6 +455,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
         <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Changer de corde</dd>
         <dt><kbd>Maj</kbd>+<kbd>←</kbd> <kbd>→</kbd></dt><dd>Changer la durée</dd>
         <dt><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Décaler d'une corde, notes et blocs</dd>
+        <dt><kbd>Maj</kbd>+<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Palier des notes choisies, sinon palier actif</dd>
         <dt>Double-clic sur un bloc</dt><dd>Modifier le motif</dd>
         <dt><kbd>G</kbd></dt><dd>Aimanter à la grille ou non</dd>
         <dt><kbd>Alt</kbd> en glissant</dt><dd>Inverser l'aimantation</dd>

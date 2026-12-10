@@ -637,7 +637,8 @@ export function chordsToArpeggio(ids, figure, step, tuning) {
     const chords = groups.map((g, k) => {
       const start = g[0].beat, end = groups[k + 1]?.[0].beat ?? start + Math.max(...g.map((n) => n.length));
       const tones = [...new Set(g.map((n) => n.string))].sort((a, b) => rank[a] - rank[b]);
-      return { g, notes: figureNotes(tones, figure, step, end - start).map((n) => ({ ...n, beat: start + n.beat })) };
+      const layer = Math.min(...g.map((n) => n.layer ?? 1)); // The figure keeps the lowest layer of its chord.
+      return { g, notes: figureNotes(tones, figure, step, end - start).map((n) => ({ ...n, beat: start + n.beat, ...layerKey({ layer }) })) };
     }).filter((x) => x.g.length > 1);
     if (!chords.length) return d;
     c.label = `arpéger ${chords.length === 1 ? 'un accord' : `${chords.length} accords`}`;
@@ -674,19 +675,26 @@ export function setLayer(ids, layer) {
   return c;
 }
 
-// A layer for each note: Map(id -> 1, 2 or 3). notes: [{ id, string, beat, length }]. Groups: see chordGroups; the top
-// note of a group is the one with the highest pitch.
-// 1. Layer 1: the top note of each group on a beat (whole beat).
-// 2. A bar with notes and no layer 1 note: the top note of its first group goes to layer 1.
-// 3. Layer 2: the top note of each group on a half beat; the other notes of the groups on the first beat of a bar.
+// A layer for each note: Map(id -> 1, 2 or 3). notes: [{ id, string, beat, length }]. Groups: see chordGroups. The lead
+// note of a group is its note nearest in pitch to the melody: the median pitch of the notes alone in their group (the
+// higher note on a tie). With no note alone, the lead note is the highest note. So an octave over the melody is not
+// taken for the melody.
+// 1. Layer 1: the lead note of each group on a beat (whole beat).
+// 2. A bar with notes and no layer 1 note: the lead note of its first group goes to layer 1.
+// 3. Layer 2: the lead note of each group on a half beat; the other notes of the groups on the first beat of a bar.
 // 4. Layer 3: all the other notes.
 export function proposeLayers(notes, beatsPerBar, tuning) {
   const whole = (x) => Math.abs(x - Math.round(x)) < 1e-6;
   const pitch = (n) => tuning.strings[n.string].midi;
   const layers = new Map(notes.map((n) => [n.id, 3]));
-  const groups = chordGroups(notes).map((g) => {
+  const chords = chordGroups(notes);
+  const alone = chords.filter((g) => g.length === 1).map((g) => pitch(g[0])).sort((a, b) => a - b);
+  const ref = alone.length ? (alone[(alone.length - 1) >> 1] + alone[alone.length >> 1]) / 2 : Infinity;
+  const far = (n) => Math.abs(pitch(n) - ref);
+  const lead = (g) => g.reduce((a, b) => (far(b) < far(a) || (far(b) === far(a) && pitch(b) > pitch(a)) ? b : a));
+  const groups = chords.map((g) => {
     const beat = g[0].beat, r = beat % beatsPerBar;
-    return { g, beat, top: g.reduce((a, b) => (pitch(b) > pitch(a) ? b : a)), onBeat: whole(beat),
+    return { g, beat, top: lead(g), onBeat: whole(beat),
       bar: Math.floor(clean(beat / beatsPerBar) + 1e-9), barStart: r < 1e-6 || beatsPerBar - r < 1e-6 };
   });
   const bars = new Map(); // bar -> { first group, has a layer 1 note }
@@ -825,9 +833,10 @@ export const SORTS = ['recent', 'name']; // Sort of the explorer.
 // (learner preview, lesson panel) from 1280 px, the big learner preview (zoom), the chip and the sort of the explorer,
 // and the last choices of the arpeggio panel. Invalid values give the default.
 export function readView(v) {
-  const view = { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null,
+  const view = { tool: 'select', layer: 1, grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null,
     chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 1 / 2, bars: 1 } };
   if (TOOLS.includes(v?.tool)) view.tool = v.tool;
+  if ([1, 2, 3].includes(v?.layer)) view.layer = v.layer;
   if (GRIDS.includes(v?.grid)) view.grid = v.grid;
   if (typeof v?.snap === 'boolean') view.snap = v.snap;
   if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;

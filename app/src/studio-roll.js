@@ -17,6 +17,7 @@ const MAX_FX = 8; // Live flashes at most: on a dense passage the oldest flash s
 const WAVE = 90, HZ = 8, STEP = 4; // Half wavelength of the vibration (px), its frequency (Hz), px between its points.
 const CATCH = 1 / 16; // Beats before the playhead that a jump (play, loop, seek) still counts as crossed.
 const PLAYED = 0.3; // Mix with white of the part of a note before the playhead, during playback.
+const LAYER_DIM = 0.35; // Opacity of a note above the active layer.
 const TAGH = 14; // px, height of the name tag of a block, on the top line of its frame.
 // Colour mark of a motif in the name tag of its blocks: the note colours, by the place of the motif in the draft.
 const MARKS = ['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`);
@@ -43,6 +44,9 @@ export const HINTS = {
 };
 
 let clipboard = null; // Shared by all drafts of the page (copyClip).
+
+// A new note in layer k (1 to 3): the key `layer` for layer 2 or 3 only (layer 1 has no key).
+export const withLayer = (n, k) => (k > 1 ? { ...n, layer: k } : n);
 
 // "2 notes et le bloc": the notes and blocks that a command changes, for its label.
 export function what(n, b) {
@@ -88,7 +92,7 @@ export function copyClip(d, ids, bids, tuning) {
   if (!notes.length && !blocks.length) return null;
   const start = Math.min(...notes.map((n) => n.beat), ...blocks.map((b) => b.beat));
   const ex = blocks.length ? expand(d, tuning).notes : [];
-  const rel = (n, at) => ({ string: n.string, beat: clean(n.beat - at), length: n.length });
+  const rel = (n, at) => withLayer({ string: n.string, beat: clean(n.beat - at), length: n.length }, n.layer);
   return {
     uid: d.uid,
     notes: notes.map((n) => rel(n, start)),
@@ -129,7 +133,8 @@ export function vibration(age) {
   editComment(k) (click on a comment pin), commentRange() -> { start, end } of the open comment editor | null,
   base() -> the draft with its motifs and blocks (draft() is the motif seen in place in motif edit mode),
   editing() -> the block id of the motif edit mode | null, editMotif(blockId), endMotif(),
-  phantom() -> notes drawn as a preview of a result (arpeggio, motif dropped on the roll) | null
+  phantom() -> notes drawn as a preview of a result (arpeggio, motif dropped on the roll) | null,
+  layer() -> 1 | 2 | 3: the active layer (new notes get it; the notes above it are dimmed), layerKey(k) (Shift+1 to Shift+3)
 } */
 export function createRoll(canvas, o) {
   const ctx = canvas.getContext('2d');
@@ -163,6 +168,7 @@ export function createRoll(canvas, o) {
   // Start of a new note: the grid step under the pointer, or the free beat.
   const cell = (beat, g) => Math.max(0, g > 0 ? Math.floor(clean(beat / g)) * g : snap(beat, 0));
   const base = () => o.base?.() ?? o.draft();
+  const layer = () => o.layer?.() ?? 1;
   const editing = () => o.editing?.() ?? null;
   const maxScroll = () => Math.max(0, Math.max(songEnd(base()), o.playhead()) + 16 - (W - HEAD) / ppb);
   const setScroll = (b) => { scroll = Math.min(maxScroll(), Math.max(0, b)); dirty = true; };
@@ -282,7 +288,7 @@ export function createRoll(canvas, o) {
 
   /* ---------- Edit actions ---------- */
   function add(string, beat, e) {
-    if (run(addNotes([{ string, beat: cell(beat, step(e)), length: lastLength || o.grid() }]))) {
+    if (run(addNotes([withLayer({ string, beat: cell(beat, step(e)), length: lastLength || o.grid() }, layer())]))) {
       o.pluck(string);
       cursorRow = rank[string];
     }
@@ -407,7 +413,7 @@ export function createRoll(canvas, o) {
   // Preview and command of the notes that the pencil or the strum tool creates.
   function newNotes() {
     const spread = drag.kind === 'strumdraw' ? o.strumBeats() : 0;
-    const notes = drag.rows.map((r, k) => ({ string: order[r], beat: snap(drag.beat + k * spread, 0), length: drag.length }));
+    const notes = drag.rows.map((r, k) => withLayer({ string: order[r], beat: snap(drag.beat + k * spread, 0), length: drag.length }, layer()));
     drag.cmd = addNotes(notes, notes.length > 1 ? `gratter ${notes.length} notes` : undefined);
     drag.preview = drag.cmd.apply(o.draft());
   }
@@ -590,6 +596,7 @@ export function createRoll(canvas, o) {
     else if (mod && key === 'd') actions.duplicate();
     else if (mod) return;
     else if (e.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) actions.shift(key === 'ArrowUp' ? 1 : -1);
+    else if (e.shiftKey && digit) o.layerKey?.(digit);
     else if (key === 'Delete' || key === 'Backspace') actions.remove();
     else if (digit) o.setView({ tool: TOOLS[digit - 1] });
     else if (key === 'g') o.setView({ snap: !o.snap() });
@@ -783,21 +790,30 @@ export function createRoll(canvas, o) {
     ctx.globalAlpha = 1;
 
     // Notes: capsules on their string in hand colour, the name inside when the note is 24 px wide or more. During
-    // playback, the part of each note before the playhead is lighter (played).
+    // playback, the part of each note before the playhead is lighter (played). A note above the active layer is dimmed
+    // (LAYER_DIM); a note of layer 2 or 3 has its layer number at its start when it is 14 px wide or more.
     const lite = playing ? { left: rgba(C.left, 1, PLAYED), right: rgba(C.right, 1, PLAYED) } : null;
-    ctx.font = `600 ${h > 14 ? 12 : 10.5}px "Source Serif 4", serif`; ctx.textAlign = 'left';
+    const nameFont = `600 ${h > 14 ? 12 : 10.5}px "Source Serif 4", serif`, numSize = h > 14 ? 11 : 9.5;
+    const numFont = `700 ${numSize}px "Courier Prime", monospace`, numW = numSize * 0.6 + 4; // Monospace digit and a gap.
+    ctx.font = nameFont; ctx.textAlign = 'left';
+    const active = layer();
     // a: opacity (dimmed in motif edit mode), on: selected, warned: dashed outline.
     const note = (n, a, on, warned) => {
       const x0 = xOf(n.beat), x1 = xOf(n.beat + n.length);
       if (x1 < HEAD || x0 > W) return;
       const s = S[n.string], y = mid(rank[n.string]) - rad, w = Math.max(6, x1 - x0 - 1.5), r = Math.min(rad, w / 2);
-      ctx.globalAlpha = a;
+      const k = n.layer ?? 1, num = k > 1 && w >= 14;
+      let tx = x0 + Math.max(num ? 4 : 6, h * (num ? 0.3 : 0.42));
+      ctx.globalAlpha = k > active ? a * LAYER_DIM : a;
       ctx.fillStyle = C[s.hand]; capsule(x0, y, w, h, r); ctx.fill();
       if (lite && head > n.beat) {
         const pw = Math.min(w, (head - n.beat) * ppb);
         ctx.fillStyle = lite[s.hand]; capsule(x0, y, pw, h, Math.min(r, pw / 2)); ctx.fill();
       }
-      if (w >= 24) { ctx.fillStyle = C['on-accent']; ctx.fillText(s.name, x0 + Math.max(6, h * 0.42), y + rad + 0.5); }
+      ctx.fillStyle = C['on-accent'];
+      if (num) { ctx.font = numFont; ctx.fillText(String(k), tx, y + rad + 0.5); ctx.font = nameFont; tx += numW; }
+      if (w >= (num ? 34 : 24)) ctx.fillText(s.name, tx, y + rad + 0.5);
+      ctx.globalAlpha = a;
       if (on) { ctx.strokeStyle = C.fg; ctx.lineWidth = 2; capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); }
       else if (warned) { ctx.strokeStyle = C.bamboo; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); capsule(x0 - 3, y - 3, w + 6, h + 6, r + 3); ctx.stroke(); ctx.setLineDash([]); }
       ctx.globalAlpha = 1;

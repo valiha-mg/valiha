@@ -229,16 +229,18 @@ test('storage: never throws, keeps the drafts and the open draft', () => {
   assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView(), templates: [], favs: [], recents: [] });
   assert.equal(saveStore({ drafts: [] }, broken), false);
   const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null, chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 0.5, bars: 1 } }, templates: [], favs: [], recents: [] });
+  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', layer: 1, grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null, chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 0.5, bars: 1 } }, templates: [], favs: [], recents: [] });
   assert.ok(saveStore({ drafts: [draft()], open: 'd-1' }, storage));
   const back = loadStore(storage);
   assert.deepEqual(back.drafts[0], draft());
   assert.equal(back.open, 'd-1');
-  const kept = { tool: 'strum', grid: 1 / 3, snap: false, strumMs: 60, preview: false, panel: true, zoom: true, arrival: 'in', chip: 'favs', sort: 'name', arp: { size: 4, figure: 'alberti', step: 1 / 3, bars: 4 } };
+  const kept = { tool: 'strum', layer: 2, grid: 1 / 3, snap: false, strumMs: 60, preview: false, panel: true, zoom: true, arrival: 'in', chip: 'favs', sort: 'name', arp: { size: 4, figure: 'alberti', step: 1 / 3, bars: 4 } };
   saveStore({ drafts: [], open: null, view: kept }, storage);
   assert.deepEqual(loadStore(storage).view, kept);
   assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50, preview: 'non', panel: 0, zoom: 1, arrival: 'haut', chip: 'tout', sort: 'date' }), readView());
   assert.equal(readView({ arrival: 'fall' }).arrival, 'fall');
+  assert.equal(readView({ layer: 3 }).layer, 3);
+  assert.equal(readView({ layer: 4 }).layer, 1);
   assert.deepEqual(readView({ arp: { size: 5, figure: 'zigzag', step: 0.2, bars: 3 } }).arp, readView().arp);
   assert.deepEqual(readView({ arp: { size: 4, figure: 'down', step: 0.25, bars: 2 } }).arp, { size: 4, figure: 'down', step: 0.25, bars: 2 });
   mem.set(STORE_KEY, '{bad');
@@ -633,6 +635,11 @@ test('chordsToArpeggio: each chord fills until the next start, single notes stay
   assert.equal(chordsToArpeggio([4, 5], 'up', 0.5, tuning).apply(d), d);
 });
 
+test('chordsToArpeggio: the figure keeps the lowest layer of its chord', () => {
+  const d = { ...draft(), notes: [{ id: 1, string: 5, beat: 0, length: 1, layer: 3 }, { id: 2, string: 3, beat: 0, length: 1, layer: 2 }] };
+  assert.deepEqual(chordsToArpeggio([1, 2], 'up', 0.5, tuning).apply(d).notes.map((n) => n.layer), [2, 2]);
+});
+
 test('inMotif keeps the label that a command sets in apply', () => {
   const d = { ...withBlocks(), motifs: [{ id: 'm-1', name: 'Accords', length: 2,
     notes: [{ id: 1, string: 1, beat: 0, length: 2 }, { id: 2, string: 3, beat: 0, length: 2 }] }] };
@@ -679,16 +686,20 @@ test('setLayer: an undoable command on the free notes; layer 1 has no key; no ch
 test('proposeLayers: rules 1 to 6 on a small song (4 beats per bar)', () => {
   // valiha-16 strings: 1 C4, 2 D4, 3 E4, 4 F4, 5 G4, 6 A4, 8 C5, 9 D5.
   const notes = [
-    [1, 1, 0], [2, 8, 0], // bar 1, first beat: C5 is the top note (layer 1), C4 is layer 2 (rule 5).
+    // The notes alone (ids 3, 4, 5, 10, 11, 12) have the median pitch 64.5: the melody is near E4 and F4.
+    [1, 1, 0], [2, 8, 0], // bar 1, first beat: C4 is the lead note (layer 1), the octave C5 is layer 2 (rule 5).
     [3, 5, 1], // on a beat (rule 3).
     [4, 3, 1.5], // half beat (rule 5).
     [5, 4, 1.25], // other (rule 6).
-    [6, 2, 2], [7, 6, 2.03], // one group (less than 1/16 beat apart): A4 top (rule 3), D4 other (rule 6).
-    [8, 9, 4.5], [9, 1, 4.5], [10, 3, 5.25], // bar 2 has no note on a beat: D5 top of its first group (rule 4).
+    [6, 2, 2], [7, 6, 2.03], // one group (less than 1/16 beat apart): D4 lead (rule 3), A4 other (rule 6).
+    [8, 9, 4.5], [9, 1, 4.5], [10, 3, 5.25], // bar 2 has no note on a beat: C4 lead of its first group (rule 4).
     [11, 3, 9.25], [12, 5, 9.5], // bar 3: E4 first group (rule 4), G4 half beat (rule 5).
   ].map(([id, string, beat]) => ({ id, string, beat, length: 0.25 }));
   const layers = proposeLayers(notes, 4, tuning);
-  assert.deepEqual([...layers].sort((a, b) => a[0] - b[0]).map((x) => x[1]), [2, 1, 1, 2, 3, 3, 1, 1, 3, 3, 1, 2]);
+  assert.deepEqual([...layers].sort((a, b) => a[0] - b[0]).map((x) => x[1]), [1, 2, 1, 2, 3, 1, 3, 3, 1, 3, 1, 2]);
+  // No note alone: the lead note is the highest note.
+  const chordsOnly = [[1, 1, 0], [2, 8, 0]].map(([id, string, beat]) => ({ id, string, beat, length: 1 }));
+  assert.deepEqual([...proposeLayers(chordsOnly, 4, tuning)].sort((a, b) => a[0] - b[0]).map((x) => x[1]), [2, 1]);
   assert.deepEqual([...proposeLayers([], 4, tuning)], []);
 });
 

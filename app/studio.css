@@ -153,28 +153,38 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 /* The motif group: "Répéter", "Créer un motif" and "Arpège" show their text when the toolbar is wide. */
 .st-lbl span { display: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .st-toolbar .ibtn[aria-expanded="true"] { background: var(--fg); color: var(--surface); }
-@container (min-width: 1280px) {
+/* Layers: digits in the tool group style. #layerbtn (the active layer, with a menu) shows only in a narrow toolbar. */
+.st-num { font: 700 13px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.st-toolbar #layerbtn { display: none; }
+@container (min-width: 1408px) {
   .st-toolbar .ibtn.st-lbl { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
   .st-lbl span { display: inline; }
 }
-/* Narrow roll: the grid label hides, then the motif texts, then the buttons get smaller, then the separators go, so
-   that no control is cut. From 900 to 999 px of window the toolbar takes two rows (see the end of this file). */
-@container (max-width: 1359px) {
+/* Narrow roll: the grid label hides, then the motif texts, then the buttons get smaller, then the separators go and
+   the layer group becomes one menu button, so that no control is cut. The widths come from the sum of the controls
+   in each step. From 900 to 999 px of window the toolbar takes two rows (see the end of this file). */
+@container (max-width: 1499px) {
   .st-gridlabel { display: none; }
   .st-toolbar .st-sep { margin: 0 3px; }
 }
-@container (max-width: 1049px) {
+@container (max-width: 1189px) {
   .st-toolbar .ibtn { width: 28px; height: 28px; }
   .st-toolbar .st-group .ibtn { width: 26px; height: 26px; }
   .st-toolbar .st-play, .st-toolbar .st-play:hover { width: 32px; height: 32px; }
   .st-toolbar select { max-width: 112px; }
 }
-@container (max-width: 929px) {
+@container (max-width: 1055px) {
   .st-toolbar .ibtn:not(.st-play) { width: 25px; height: 26px; }
   .st-toolbar .st-group .ibtn { width: 23px; }
   .st-toolbar .st-play, .st-toolbar .st-play:hover { width: 28px; height: 28px; }
   .st-toolbar select { max-width: 100px; }
-  .st-toolbar .st-sep { display: none; }
+  .st-toolbar .st-sep, .st-toolbar .st-layers { display: none; }
+  .st-toolbar #layerbtn { display: grid; }
+}
+@container (max-width: 802px) {
+  .st-toolbar { gap: 1px; }
+  .st-toolbar .ibtn:not(.st-play) { width: 23px; }
+  .st-toolbar .st-group .ibtn { width: 22px; }
 }
 /* Entry by the valiha: the dot shows the input level (still under reduced motion). */
 .st-capture { position: relative; }
@@ -194,6 +204,11 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
   background: var(--surface); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--fg) 45%, transparent); }
 .st-blockbar .btn { height: 28px; padding: 0 8px; gap: 5px; font-size: 12px; }
 .st-blockbar svg.i { width: 15px; height: 15px; }
+/* Note bar: the layer of the chosen notes, the common layer pressed (none when they differ). */
+.st-barlayer { display: flex; align-items: center; gap: 2px; padding-left: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.st-barlayer span { padding-right: 4px; }
+.st-blockbar .st-barlayer .btn { width: 28px; padding: 0; justify-content: center; }
+.st-barlayer .btn[aria-pressed="true"] { background: var(--fg); color: var(--surface); border-color: var(--fg); }
 /* Block bar: the full name of the motif and its count of linked blocks. */
 .st-barname { display: grid; padding: 0 8px 0 4px; line-height: 1.2; white-space: nowrap; }
 .st-barname b { font-size: 12px; font-weight: 600; }

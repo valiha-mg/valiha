@@ -7,14 +7,15 @@ import { createRing } from './ring.js';
 import { createRadial } from './radial.js';
 import { firstGroup, CHORD } from './score.js';
 import { isTextField, createMidi } from './input.js';
-import { createRoll, chain, selText, repeatSpan, movedIndex } from './studio-roll.js';
+import { createRoll, chain, selText, repeatSpan, movedIndex, withLayer } from './studio-roll.js';
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
   addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder, ARRIVALS, clean, fmtBeat,
   expand, blockSpan, repeatNotes, repeatBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock, renameMotif,
   removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio, addTemplate,
-  removeTemplate, MOTIF_MAX, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, RECENT_MAX,
+  removeTemplate, MOTIF_MAX, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, RECENT_MAX, setLayer,
+  applyLayers,
 } from './studio-model.js';
 import { openMic, micProblem, micPerf } from './mic.js';
 import { createHearing } from './hear.js';
@@ -46,7 +47,7 @@ const SHORT = {
 /* ---------- State ---------- */
 let tuning = null, roll = null, overview = null, ring = null, radial = null, lanes = null, hist = null, lessonMemo = null;
 let store = loadStore();
-const view = store.view; // { tool, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, kept in the store.
+const view = store.view; // { tool, layer, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, kept in the store.
 let playing = false, loop = false, metro = false, playhead = 0, section = -1, playFrom = 0; // playFrom: beat where the sound started.
 let checks = { errors: [], warnings: [] }, warnIds = new Set();
 const touched = new Set(); // Form fields that show their error.
@@ -76,7 +77,7 @@ function cur() {
     curD = d;
     curB = motifEdit;
     curV = { ...d, notes: full().notes.filter((n) => n.from?.block === motifEdit)
-      .map((n) => ({ id: n.from.note, string: n.string, beat: n.beat, length: n.length })) };
+      .map((n) => withLayer({ id: n.from.note, string: n.string, beat: n.beat, length: n.length }, n.layer)) };
   }
   return curV;
 }
@@ -801,7 +802,7 @@ function frame(ts) {
     renderTools();
     renderBar();
     roll.draw(ts);
-    const l = lesson(), t = (playhead * 60) / draft().bpm;
+    const l = shown(), t = (playhead * 60) / draft().bpm;
     overview.draw(t, l, l.sections[section] ?? null, () => null);
     renderFrame(l);
     if (sideOn('preview')) drawPreview(l, t, ts / 1000);
@@ -813,6 +814,18 @@ function frame(ts) {
 }
 
 /* ---------- Learner preview ---------- */
+// The lesson in the version of the active layer: the notes above it are ghost notes (new objects, so that lessonMemo
+// does not change). The sound of the studio plays all the notes.
+let shownL = null, shownOf = null, shownK = 0;
+function shown() {
+  const l = lesson(), k = view.layer;
+  if (l !== shownOf || k !== shownK) {
+    shownOf = l;
+    shownK = k;
+    shownL = l.notes.some((n) => n.layer > k) ? { ...l, notes: l.notes.map((n) => (n.layer > k ? { ...n, ghost: true } : n)) } : l;
+  }
+  return shownL;
+}
 // The notes as the learner sees them, at the playhead, in the arrival of the switch over the preview (view.arrival;
 // null: the arrival of the learner settings). "fall": the lanes of the learner sheet. "out", "in": the ring of the
 // learner app with its radial notes; the centre names the next string and its hand. While the studio plays, the
@@ -826,13 +839,13 @@ function renderArrival() {
 for (const b of $('pvarrival').children) b.onclick = () => { setView({ arrival: b.dataset.arrival }); renderArrival(); };
 arrows($('pvarrival'), (b) => b.click());
 function drawPreview(l, t, now) {
-  const pending = l.notes.filter((n) => n.time >= t - 1e-6), group = firstGroup(pending), targets = {};
+  const pending = l.notes.filter((n) => !n.ghost && n.time >= t - 1e-6), group = firstGroup(pending), targets = {};
   for (const hand of ['left', 'right']) {
     const own = group.filter((n) => n.hand === hand), mine = pending.filter((n) => n.hand === hand);
     targets[hand] = (own.length ? own : mine.slice(0, 3).filter((n) => n.time - mine[0].time <= CHORD)).map((n) => n.string);
   }
   ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
-  const heard = (id) => (playing && l.notes[id].beat >= playFrom - 1e-6 && l.notes[id].time <= t ? 'perfect' : null);
+  const heard = (id) => (playing && !l.notes[id].ghost && l.notes[id].beat >= playFrom - 1e-6 && l.notes[id].time <= t ? 'perfect' : null);
   const a = arrival();
   if (a === 'fall') lanes.draw(t, l.notes, heard, now, { grid: { beat: l.beat, perBar: l.beatsPerBar }, labels: settings.labels, effects: settings.effects });
   else radial.draw(t, l.notes, heard, now, { mode: a, beat: l.beat, effects: settings.effects });
@@ -1038,6 +1051,11 @@ function setView(patch) {
 }
 function renderView() {
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === view.tool));
+  for (const b of document.querySelectorAll('[data-layer]')) b.setAttribute('aria-pressed', String(Number(b.dataset.layer) === view.layer));
+  const lb = $('layerbtn'), lt = `Palier ${view.layer} : changer de palier ou proposer les paliers`;
+  lb.textContent = String(view.layer);
+  lb.title = lt;
+  lb.setAttribute('aria-label', lt);
   $('grid').value = String(view.grid);
   $('snap').setAttribute('aria-pressed', String(view.snap));
   for (const el of $('seclist').querySelectorAll('input[type="number"]')) el.step = view.grid;
@@ -1048,6 +1066,7 @@ function renderView() {
 $('undo').onclick = (e) => { if (!disabled(e.currentTarget)) undo(); };
 $('redo').onclick = (e) => { if (!disabled(e.currentTarget)) redo(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setView({ tool: b.dataset.tool });
+for (const b of document.querySelectorAll('[data-layer]')) b.onclick = () => setView({ layer: Number(b.dataset.layer) });
 $('grid').onchange = (e) => setView({ grid: Number(e.target.value) });
 $('snap').onclick = () => setView({ snap: !view.snap });
 $('strumbtn').onclick = (e) => showStrumMenu(e.currentTarget);
@@ -1297,7 +1316,7 @@ function heard(string, index) {
 // Step entry: one command per group, at the playhead. No timing: the tempo does not matter.
 function stepAdd(strings) {
   const beat = playhead, id = nextId(draft());
-  if (commit(addNotes(strings.map((string) => ({ string, beat, length: entryLength() }))))) steps.push({ beat, ids: strings.map((_, k) => id + k) });
+  if (commit(addNotes(strings.map((string) => withLayer({ string, beat, length: entryLength() }, view.layer))))) steps.push({ beat, ids: strings.map((_, k) => id + k) });
   stepTo(beat + entryLength());
 }
 function stepTo(beat) {
@@ -1337,7 +1356,7 @@ function finishTake() {
   for (const osc of t.clicks) osc.disconnect(); // Cancels the clicks planned ahead.
   if (!n) return toast(withMic ? 'Aucune corde entendue pendant la prise.' : 'Aucune touche jouée pendant la prise.');
   const id = nextId(draft());
-  if (!commit(addNotes(t.notes, `enregistrer ${n === 1 ? 'une note' : `${n} notes`}`))) return;
+  if (!commit(addNotes(t.notes.map((n) => withLayer(n, view.layer)), `enregistrer ${n === 1 ? 'une note' : `${n} notes`}`))) return;
   lastTake = t.notes.map((_, k) => id + k);
   roll.select(lastTake);
 }
@@ -1465,8 +1484,8 @@ function renderTools() {
   const cleanOff = !cleanIds().length, sel = roll.selection.length + roll.blocks.length > 0, comOff = !commentTarget();
   const cleanTxt = cleanOff ? CLEAN_WHY : roll.selection.length ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
   const com = comOff ? COMMENT_WHY : sel ? 'Commenter la sélection' : 'Commenter le passage';
-  const rep = repeatTarget(), why = motifWhy();
-  const key = [cleanTxt, com, rep ? (rep.passage ? 'p' : 's') : '', sel, why, arpOpen && `${roll.selection.join()}|${motifEdit}`].join('|');
+  const rep = repeatTarget(), why = motifWhy(), noNotes = !cur().notes.length;
+  const key = [cleanTxt, com, rep ? (rep.passage ? 'p' : 's') : '', sel, why, noNotes, arpOpen && `${roll.selection.join()}|${motifEdit}`].join('|');
   if (key === shownTools) return;
   shownTools = key;
   setDisabled($('cleanbtn'), cleanOff, CLEAN_WHY, cleanTxt);
@@ -1478,6 +1497,7 @@ function renderTools() {
   setDisabled($('shiftdown'), !sel, PICK_WHY, 'Décaler vers le grave : une corde plus bas, dans la gamme (Alt+↓)');
   setDisabled($('motifbtn'), Boolean(why), why && lead('Créer un motif', why), 'Créer un motif avec les notes choisies : écrit une fois, posé partout');
   setDisabled($('mcreate'), Boolean(why), why, 'Créer un motif avec les notes choisies : écrit une fois, posé partout');
+  setDisabled($('layerprop'), noNotes, LAYER_EMPTY, LAYER_PROP);
   if (arpOpen) renderArpChords();
 }
 $('capturebtn').onclick = (e) => showCaptureMenu(e.currentTarget);
@@ -1699,8 +1719,8 @@ $('motifdone').onclick = () => { endMotif(); $('roll').focus(); };
 // over 2 selected notes or more.
 let shownBar = '';
 function renderBar() {
-  const b = roll.blockBox(), r = b ?? roll.noteBox(), chords = !b && r && hasChords(), why = motifWhy();
-  const key = r ? `${b ? 'b' : 'n'}|${Math.round(r.x0)}|${Math.round(r.y0)}|${Math.round(r.y1)}|${roll.blocks.join()}|${chords}|${why}` : '';
+  const b = roll.blockBox(), r = b ?? roll.noteBox(), chords = !b && r && hasChords(), why = motifWhy(), k = !b && r ? selLayer() : 0;
+  const key = r ? `${b ? 'b' : 'n'}|${Math.round(r.x0)}|${Math.round(r.y0)}|${Math.round(r.y1)}|${roll.blocks.join()}|${chords}|${why}|${k}` : '';
   if (key === shownBar) return;
   shownBar = key;
   $('blockbar').hidden = !b;
@@ -1716,8 +1736,19 @@ function renderBar() {
   } else if (r) {
     setDisabled($('nb-motif'), Boolean(why), why, 'Créer un motif avec ces notes : écrit une fois, posé partout');
     $('nb-arp').hidden = !chords;
+    for (const x of $('notebar').querySelectorAll('[data-setlayer]')) x.setAttribute('aria-pressed', String(Number(x.dataset.setlayer) === k));
     placeBar($('notebar'), r);
   }
+}
+// The layer of all the chosen notes, or 0 when they differ. Kept per selection and draft.
+let layerMemo = { d: null, key: '', v: 0 };
+function selLayer() {
+  const d = cur(), key = roll.selection.join();
+  if (layerMemo.d !== d || layerMemo.key !== key) {
+    const set = new Set(roll.selection), ks = new Set(d.notes.filter((n) => set.has(n.id)).map((n) => n.layer ?? 1));
+    layerMemo = { d, key, v: ks.size === 1 ? [...ks][0] : 0 };
+  }
+  return layerMemo.v;
 }
 // Above the frame r, else under it, else at the top of the rows; inside the roll box.
 function placeBar(bar, r) {
@@ -2109,11 +2140,19 @@ $('arplisten').onclick = () => {
   const spb = 60 / draft().bpm;
   listenTimers = arpNotes().map((n) => setTimeout(() => { audio.pluck(tuning.strings[n.string].midi); roll.light(n.string); lightRing(n.string); }, n.beat * spb * 1000));
 };
+// The arpeggio motif and its block, with the notes in the active layer (addArpeggio adds the motif at the end).
+function arpMotif(beat) {
+  const c = addArpeggio(arpOpts(), beat, tuning), k = view.layer;
+  return k < 2 ? c : { label: c.label, apply: (d) => {
+    const x = c.apply(d), m = x.motifs.at(-1);
+    return { ...x, motifs: [...x.motifs.slice(0, -1), { ...m, notes: m.notes.map((n) => withLayer(n, k)) }] };
+  } };
+}
 // "Ajouter": a new motif and its block at the playhead, selected. In motif edit mode: the notes go into the motif.
 $('arpadd').onclick = () => {
   const beat = here();
-  const done = motifEdit === null ? roll.run(addArpeggio(arpOpts(), beat, tuning))
-    : roll.run(addNotes(arpNotes().map((n) => ({ string: n.string, beat: n.beat + beat, length: n.length })), 'ajouter un arpège'));
+  const done = motifEdit === null ? roll.run(arpMotif(beat))
+    : roll.run(addNotes(arpNotes().map((n) => withLayer({ string: n.string, beat: n.beat + beat, length: n.length }, view.layer)), 'ajouter un arpège'));
   if (!done) return;
   closeArp();
   $('roll').focus();
@@ -2129,6 +2168,43 @@ $('repeatbtn').onclick = (e) => showRepeatMenu(e.currentTarget);
 $('shiftup').onclick = (e) => { if (!disabled(e.currentTarget)) roll.actions.shift(1); };
 $('shiftdown').onclick = (e) => { if (!disabled(e.currentTarget)) roll.actions.shift(-1); };
 $('motifbtn').onclick = (e) => { if (!disabled(e.currentTarget)) createMotif(e.currentTarget); };
+
+/* ---------- Layers ---------- */
+// See docs/studio.md, "Layers". The commands go through run: in motif edit mode they change the motif.
+const LAYER_EMPTY = 'Aucune note libre. Ajoutez des notes ou modifiez un motif.';
+const LAYER_PROP = 'Proposer les paliers (sélection, sinon tout)';
+// The layer k for the chosen notes ("Palier" of the note bar, Shift+1 to Shift+3).
+function putLayer(k) {
+  if (run(setLayer(roll.selection, k))) toast(`${hist.undoLabel[0].toUpperCase()}${hist.undoLabel.slice(1)}.`, undo);
+}
+// Shift+1 to Shift+3 in the roll: the layer of the chosen notes, else the active layer.
+function layerKey(k) {
+  if (roll.selection.length) putLayer(k);
+  else setView({ layer: k });
+}
+// "Proposer les paliers": applyLayers on the chosen notes, else on all the free notes (in motif edit mode: the notes
+// of the motif).
+function suggestLayers() {
+  const ids = roll.selection;
+  if (!run(applyLayers(ids, tuning))) return toast('Rien à changer : les paliers proposés sont déjà en place.');
+  const set = new Set(ids), notes = cur().notes.filter((n) => !ids.length || set.has(n.id));
+  const count = (k) => notes.filter((n) => n.layer === k).length;
+  toast(`Paliers proposés : ${count(2)} au palier 2, ${count(3)} au palier 3.`, undo);
+}
+$('layerprop').onclick = (e) => { if (!disabled(e.currentTarget)) suggestLayers(); };
+for (const b of $('notebar').querySelectorAll('[data-setlayer]')) b.onclick = () => putLayer(Number(b.dataset.setlayer));
+// Narrow toolbar: one button with the active layer; its menu has the three layers and "Proposer les paliers".
+$('layerbtn').onclick = (e) => {
+  const m = $('layermenu'), names = ['notes de base, version Simple', 'notes ajoutées, version Enrichie', 'notes ajoutées, version Complète'];
+  m.replaceChildren(...names.map((name, i) => {
+    const on = view.layer === i + 1, b = menuItem(m, `Palier ${i + 1} : ${name}`, '', false, '', () => setView({ layer: i + 1 }));
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(on));
+    b.lastChild.replaceWith(on ? icon('check') : '');
+    return b;
+  }), h('hr'), menuItem(m, 'Proposer les paliers', '', !cur()?.notes.length, LAYER_EMPTY, suggestLayers));
+  openMenuAt(m, e.currentTarget);
+};
 
 /* ---------- Menus ---------- */
 function openMenu(menu, x, y) {
@@ -2565,7 +2641,9 @@ async function start() {
     undo, redo,
     play: togglePlay,
     view: renderZoom,
-    preview: () => (take?.notes.length ? addNotes(take.notes).apply(draft()) : null),
+    preview: () => (take?.notes.length ? addNotes(take.notes.map((n) => withLayer(n, view.layer))).apply(draft()) : null),
+    layer: () => view.layer,
+    layerKey,
     cursor: () => (mode === 'step' && ready() ? { beat: playhead, length: entryLength() } : null),
     ghost: () => ghost?.notes ?? null,
     clean: cleanUp,
