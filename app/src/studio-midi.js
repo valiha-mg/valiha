@@ -129,15 +129,17 @@ export function draftToMidi(d, tuning, MidiClass = globalThis.Midi) {
   return midi.toArray();
 }
 
-// lesson.json object, keys in the order of FORMAT.md. `comments` only when the draft has one or more (format 1.1).
+// lesson.json object, keys in the order of FORMAT.md. `comments` only when the draft has one or more (format 1.1),
+// `group` only when the draft has one (format 1.4: kept from an imported lesson, the studio has no field for it).
 export function lessonMeta(d) {
-  const comments = (d.comments ?? []).map((c) => ({ startBeat: c.startBeat, endBeat: c.endBeat, text: c.text.trim() }));
+  const group = (d.group ?? '').trim(), comments = (d.comments ?? []).map((c) => ({ startBeat: c.startBeat, endBeat: c.endBeat, text: c.text.trim() }));
   return {
     id: d.id,
     title: d.title.trim(),
     instruction: d.instruction.trim(),
     tuning: d.tuning,
     bpm: d.bpm,
+    ...(group ? { group } : {}),
     sections: d.sections.map((s) => ({ name: s.name.trim(), startBeat: s.startBeat, endBeat: s.endBeat })),
     ...(comments.length ? { comments } : {}),
     author: d.author.trim(),
@@ -161,7 +163,7 @@ export function lessonToDraft(meta, bytes, tuning, MidiClass = globalThis.Midi, 
       id: text(meta.id), title: text(meta.title), instruction: text(meta.instruction),
       bpm: Number.isFinite(meta.bpm) ? Math.round(meta.bpm) : m.bpm,
       beatsPerBar: m.beatsPerBar, tuning: tuning.id,
-      author: text(meta.author), source: text(meta.source, base.source),
+      author: text(meta.author), source: text(meta.source, base.source), group: text(meta.group),
       sections: (Array.isArray(meta.sections) ? meta.sections : [])
         .map((s) => ({ name: text(s.name), startBeat: Number(s.startBeat) || 0, endBeat: Number(s.endBeat) || 0 })),
       comments: (Array.isArray(meta.comments) ? meta.comments : [])
