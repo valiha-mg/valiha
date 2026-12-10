@@ -16,7 +16,8 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   // Every lesson of the path: lesson.json and song.mid.
   const { path } = await (await fetch('lessons/index.json', { cache: 'no-cache' })).json();
-  await cache.addAll([...SHELL, ...path.flatMap((id) => [`lessons/${id}/lesson.json`, `lessons/${id}/song.mid`])]);
+  const urls = [...SHELL, ...path.flatMap((id) => [`lessons/${id}/lesson.json`, `lessons/${id}/song.mid`])];
+  await cache.addAll(urls.map((u) => new Request(u, { cache: 'no-cache' })));
   await self.skipWaiting();
 })()));
 
@@ -33,14 +34,14 @@ async function put(req, res) {
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
-  // The page and the path of the lessons: a new release or a new lesson shows at once when online.
-  const fresh = req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/lessons/index.json');
-  if (fresh && url.origin === location.origin) {
-    // Network first, the cache when offline.
-    e.respondWith(fetch(req).then((res) => put(req, res))
-      .catch(async () => (await caches.match(req, { ignoreSearch: true })) ?? caches.match('index.html')));
-  } else if (url.origin === location.origin || FONTS.includes(url.origin)) {
-    // Cache first for the rest. Google Fonts go to the cache on first load.
+  if (url.origin === location.origin) {
+    // Network first for all app files, the cache when offline. Cache first gave a new page with the
+    // old CSS and JS on the first load after a change. no-cache: the server revalidates (304), so the
+    // HTTP cache cannot give an old file either.
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => put(req, res))
+      .catch(async () => (await caches.match(req, { ignoreSearch: true })) ?? (req.mode === 'navigate' ? caches.match('index.html') : Response.error())));
+  } else if (FONTS.includes(url.origin)) {
+    // Cache first for Google Fonts: they go to the cache on first load.
     e.respondWith(caches.match(req).then((hit) => hit ?? fetch(req).then((res) => put(req, res))));
   }
 });
