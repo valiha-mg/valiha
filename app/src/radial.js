@@ -10,7 +10,7 @@
 //    colour of the note, a white core and white arcs of lightning that crackle. A blur of the canvas gives a glow.
 // 3. Approach circle (always): a circle closes on the string point and touches it when it is time to play. A hit
 //    gives a flash, a shock wave and small electric bolts, a miss breaks the circle and gives smoke (effects only).
-import { FALL } from './lanes.js';
+import { FALL, GHOST } from './lanes.js';
 import { noteToken } from './membrane.js';
 
 // Units of the viewBox of ring.js (600 x 600, centre 300, 300).
@@ -105,8 +105,9 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
   let last = 0;
 
   return {
-    // t: song time. gradeOf(noteId): 'perfect' | 'good' | 'miss' | null. now: seconds of the frame clock.
-    // opts: { mode: 'out' | 'in', waiting: Set(noteId), beat: song seconds of one beat, effects: false to stop the
+    // t: song time. notes: sorted by time, ghost notes included (note.ghost: pale orb, no trail, no approach circle,
+    // no effect). gradeOf(noteId): 'perfect' | 'good' | 'miss' | null, never called for a ghost note.
+    // now: seconds of the frame clock. opts: { mode: 'out' | 'in', waiting: Set(noteId), beat: song seconds of one beat, effects: false to stop the
     // fade of the hit notes, the flame and the hit and miss effects }.
     draw(t, notes, gradeOf, now, opts) {
       const { size } = F;
@@ -154,7 +155,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > ahead) break; // Notes are sorted by time.
-        if (dt >= -GONE && !gradeOf(n.id)) soon[S[n.string].hand] = true;
+        if (dt >= -GONE && !n.ghost && !gradeOf(n.id)) soon[S[n.string].hand] = true;
       }
       const ease = reduce ? 1 : Math.min(1, (now - last) * 6);
       last = now;
@@ -175,7 +176,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break;
-        if (dt < -LATE) continue; // Past the string point: effects run for at most 1 s after the grade.
+        if (dt < -LATE || n.ghost) continue; // Past the string point: effects run for at most 1 s after the grade.
         const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
         if (!grade) { hitAt.delete(n); missAt.delete(n); } // A new run clears the grades.
         else { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, now); }
@@ -240,10 +241,13 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         const dt = n.time - t;
         if (dt > FALL) break;
         if (dt < -LATE) continue;
-        const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
-        const hit = grade === 'perfect' || grade === 'good';
-        let alpha = 1, smoke = -1; // smoke: 0 to 1 while a missed note turns to smoke.
-        if (hit) {
+        const ghost = n.ghost === true, grade = ghost ? null : gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
+        // A ghost note past its time stays on the string point and fades as a hit note (song seconds here).
+        const hit = grade === 'perfect' || grade === 'good' || (ghost && dt < 0);
+        let alpha = ghost ? GHOST : 1, smoke = -1; // smoke: 0 to 1 while a missed note turns to smoke.
+        if (ghost) {
+          if (dt < 0) { if (!fx || -dt >= FADE) continue; alpha *= 1 + dt / FADE; }
+        } else if (hit) {
           // A hit note fades on the string point.
           const age = now - hitAt.get(n);
           if (!fx || !(age < FADE)) continue;
@@ -270,7 +274,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
           }
           continue;
         }
-        const trail = fx && !hit, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
+        const trail = fx && !hit && !ghost, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
         // R: radius of the orb in units, larger with the heat. A waited note breathes, or is larger with no motion.
         const R = R0 * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
         const [hx, hy] = P(r, 0, sa, ca);
@@ -341,7 +345,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         }
         // Orb: the colour of the note with a glow, and a hot core.
         ctx.globalAlpha = alpha;
-        ctx.shadowColor = col; ctx.shadowBlur = fx ? (8 + 14 * heat + (wait ? 8 : 0)) * u : 0;
+        ctx.shadowColor = col; ctx.shadowBlur = fx && !ghost ? (8 + 14 * heat + (wait ? 8 : 0)) * u : 0;
         ctx.fillStyle = col; disc(hx, hy, R * u);
         ctx.shadowBlur = 0;
         ctx.fillStyle = rgba(col, 1, 0.9); disc(hx, hy, R * 0.6 * u);

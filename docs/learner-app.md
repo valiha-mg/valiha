@@ -285,6 +285,7 @@ All data stays in `localStorage` on the device. Every read and write is in
 | `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`). The learner app reads it for "Mes disques". It writes it only to add a draft ("Keep what I just played"), through `loadStore` and `saveStore` of `studio-model.js`; `open` and `view` do not change |
 | `valiha.disks.v1` | `disks.js` | Received discs of "Mes disques": `{ list: [{ id, meta, midi, added }] }` (section "Mes disques") |
 | `valiha.comments.v1` | `lesson.js` | Comments of the learner: `{ [lessonId]: [{ start, end, text }] }`, seconds at the base tempo, sorted by start (section "Comments"). Not a setting: "Rétablir les réglages par défaut" keeps them. Never written by the studio preview |
+| `valiha.versions.v1` | `lesson.js` | Versions of the learner: `{ [lessonId]: { all: n, '<section index>': n } }`, n from 1 to 3 (section "Versions and ghost notes"). Never written by the studio preview |
 | `valiha.instruments.v1` | `instruments.js` | Valihas of the learner: `{ current: id, list: [instrument], way: 'follow' \| 'tune' }` (below). Not a setting: the settings reset keeps it |
 | `valiha.tuning.v1` | `instruments.js` | Old tuning of the learner (until 2026-12-08): `{ base: 'valiha-16', pitches: [16 numbers], way }`. Read once by the migration, then removed |
 
@@ -350,7 +351,7 @@ what I just played"). The studio reads it and deletes it with its draft.
   beat,                // seconds per beat at base tempo: 60 / bpm
   beatsPerBar,         // numerator of the first time signature of song.mid, 4 if none
   duration,            // seconds at base tempo, last note end + 1 s
-  notes: [{ id, time, beat, midi, string, hand, duration }], // sorted by time, then string
+  notes: [{ id, time, beat, midi, string, hand, duration, layer }], // sorted by time, then string; layer 1 to 3
   sections: [{ name, start, end }],   // seconds at base tempo
   comments: [{ start, end, text }],   // seconds at base tempo, sorted by start (readComments)
   unplayable: [midi]   // MIDI notes with no string, removed from notes
@@ -378,6 +379,13 @@ what I just played"). The studio reads it and deletes it with its draft.
   `hand` of the valiha, sorted by time then string, `id` again from 0.
   `midi` stays the note of the lesson. `moved`: notes on another string.
   `removed`: notes with no string.
+- Versions (format 1.3, section "Versions and ghost notes"): `layersOf(notes)`
+  gives the sorted layers (`[1]` for no note); `versionNames(count)` gives
+  `[]`, `['Simple', 'Complète']` or `['Simple', 'Enrichie', 'Complète']`;
+  `splitVersion(notes, version)` gives `{ played, ghosts }` (the same
+  objects, in the same order); `loadVersions(storage)`,
+  `saveVersions(all, storage)` and `versionFor(all, lessonId, sel)` read and
+  write `VERSIONS_KEY` (`valiha.versions.v1`).
 - `loadPath(base)` fetches `${base}/lessons/index.json`, returns the array
   of ids.
 - `loadTuning(base, id)` fetches `${base}/tunings/${id}.json`, returns
@@ -463,10 +471,16 @@ Progress object:
 - `saveProgress(p, storage)`: never throws.
 - `storageOK(storage)`: writes and removes `valiha.progress.v1.test`.
   Returns `true` or `false`, never throws.
-- `recordRun(p, lessonId, stats, today)`: returns a new object. Keeps the
-  best accuracy (`stats.accuracy`), adds 1 to `plays`, sets `last` to
-  `today`, adds `today` to `days` once. The new entry is
-  `{ best, plays, last }`.
+- `recordRun(p, lessonId, stats, today, version = 1, count = 1)`: returns
+  a new object. Keeps the best accuracy (`stats.accuracy`), adds 1 to
+  `plays`, sets `last` to `today`, adds `today` to `days` once. The new
+  entry is `{ best, plays, last }`. With `count` of 2 or more it also has
+  `count` and `versions: { [version]: best of that version }`, and `best`
+  changes only for the last version ("Complète").
+- `recordOf(rec)`: the record on a label, `{ acc, version }` or `null`.
+  `version` is `null` for `best`, else the name of the highest version with
+  a record. `versionBest(rec, version, count)`: the record of one version
+  (`best` with one layer).
 - `practiceDay(p, today)`: returns a new object with `today` in `days` once
   (called on the first scored note of the day).
 - `addPracticeTime(p, today, seconds)`: returns a new object with
@@ -988,8 +1002,15 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   spark(i, grade, noteId), draw(t, notes, gradeOf, now, opts) }`. `opts` is
   optional: `{ grid: { beat, perBar }, waiting: Set(noteId), labels,
   keyOf(i), effects }`. The studio calls `draw` with 4 arguments.
+- Ghost notes (lanes, overview and radial lanes): a note with `ghost: true`
+  (set by the caller, `GHOST = 0.3` exported). It has the colour of its
+  note at alpha 0.3, no link, no outline, no effect, no "miss" look, and
+  `gradeOf` is not called for it. At its time it stays on the bridge and
+  fades in 0.15 song seconds, as a hit note (it goes at once with reduced
+  motion or effects off). The studio uses the same contract.
 - `createOverview(canvas, tuning, C)` returns `{ draw(t, lesson, range,
-  gradeOf), timeAt(clientX, duration) }`.
+  gradeOf), timeAt(clientX, duration) }`. A ghost note of `lesson.notes`
+  is at alpha 0.15.
 - `FALL = 2.6`: the song seconds from the top of the lanes to the bridge.
   The radial lanes use the same lead time.
 
@@ -1023,6 +1044,10 @@ l'intérieur".
   (down to 45 %) while it crosses the note names (radius 156).
 - The lanes of a hand with no unjudged note in the next 2 beats are at
   30 %; the change eases in about 0.2 s (at once with reduced motion).
+  Ghost notes do not count.
+- A ghost note (`ghost: true`, see `lanes.js`): an orb at alpha 0.3 with
+  no glow, no trail, no approach circle and no hit or miss effect. It
+  fades on the string point as a hit note.
 
 ### `app/src/hands.js`
 
@@ -1150,7 +1175,7 @@ Wiring in `app.js` (`bump(i, strength, follow)`). `bump` gives the membrane
 | `07-arpeges` | Arpèges | C4 E4 G4 C5 E5 G5 C6 and back, then G4 B4 D5 G5 and back, then F4 A4 C5 F5 and back | 72 |
 | `08-deux-cordes` | Deux cordes ensemble | Simultaneous thirds C4+E4, D4+F4 ... A5+C6, one per beat | 60 |
 | `09-frere-jacques` | Frère Jacques | Traditional, in C, uses G3 | 80 |
-| `10-ah-vous-dirai-je` | Ah ! vous dirai-je, maman | Traditional, in C | 80 |
+| `10-ah-vous-dirai-je` | Ah ! vous dirai-je, maman | Traditional, in C. 3 layers: the melody, then the octave of the 1st note, then of the 3rd beat of each bar | 80 |
 
 Each lesson has 2 to 4 sections with French names, a one-sentence
 instruction, `author: "Valiha"`, `source: "Exercice original"` or
@@ -1282,7 +1307,8 @@ Same visual identity as the mockup.
 - Hover or keyboard focus: the disc comes out of the sleeve and turns
   (`rotateY`, perspective, 0.35 s) to face the learner in the middle of its
   level. Its face shows the grooves and a round paper label: the number,
-  the full title, then "Record N %" or "À découvrir". With
+  the full title, then "Record N %", "Record N % (Simple)" (`recordOf`:
+  only a lower version has a record) or "À découvrir". With
   `prefers-reduced-motion` it turns with no transition. The face is a
   square from the foot of the sleeve, `0.95 rem x --h` wide (the size of
   a sleeve in a level of 21.2 rem), never wider than the level: it does
@@ -1296,8 +1322,9 @@ Same visual identity as the mockup.
 - The sleeve of the current lesson sticks out a little and has a silk
   bookmark (`aria-current="step"`).
 - Each sleeve is a `button`. `aria-label`: "Leçon N, title, record N %" or
-  "Leçon N, title, à découvrir". A played lesson has the tooltip "Jouée N
-  fois, record N %". A click loads the lesson (and closes the phone
+  "Leçon N, title, à découvrir". A played lesson with a record has the
+  tooltip "Jouée N fois, record N %". The record is the text of the label
+  ("92 % (Simple)" for a lower version). A click loads the lesson (and closes the phone
   drawer). All the lessons are open: no lock, no star.
 - The sleeves are materials: under the light layer, as the cabinet (at
   night the lamp lights them). The instruction of the current lesson is on
@@ -1397,7 +1424,8 @@ Same visual identity as the mockup.
   one row per section of the lesson (name, a bar, the accuracy of the
   current run with `scorer.accuracyIn`, "-" while no note of the section is
   judged, and in listen mode), then "Record de la leçon" with the record or
-  "À découvrir" (hidden in the preview). A long section name ends with an
+  "À découvrir" (hidden in the preview; `recordOf`, "92 % (Simple)" for a
+  lower version). A long section name ends with an
   ellipsis, with the full name in a tooltip. The run summary, the states
   and the tuner panel keep their place on the sheet; under a state panel
   the figures are hidden.
@@ -1432,10 +1460,11 @@ Same visual identity as the mockup.
   bar): left, the control "Arrivée des notes" (against the centre); centre,
   wait mode, "Reprendre au début", "Jouer", loop, "Écouter la leçon" (2
   buttons on each side of "Jouer"); right, "Métronome", "Son de la valiha",
-  tempo (against the centre). "Jouer" is a cream disc of 7 rem, 1.4 times
+  tempo, version (against the centre). "Jouer" is a cream disc of 7 rem, 1.4 times
   its old size (5 rem); the other buttons are 4.2 rem.
   At 1024 x 768 (1 rem = 8 px) the side columns are 46 rem wide: the
-  arrival control takes 28 rem, the right zone 26 rem.
+  arrival control takes 28 rem, the right zone 26 rem plus about 12 rem
+  for the version ("Complète").
 - On the floor, round buttons; "Jouer" and the pressed toggles are cream
   discs. Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
   the selected range, wait mode (on by default, inactive while listening),
@@ -1560,17 +1589,75 @@ in the studio, no scroll):
   - "Nouveau record" when a complete run beats an earlier record.
   - Précision, Parfait, Bien, Raté, "Fausses notes" (only when > 0), on
     one row. No stars, no combo, no XP.
-  - "Record : N %", or "Ancien record : N %" with a new record.
+  - "Record : N %", or "Ancien record : N %" with a new record. It is the
+    record of the version played (`versionBest`); a lesson with 2 layers or
+    more names it: "Record (Simple) : 92 %".
   - One advice line, the first rule that applies: the weakest section under
     85 % ("À revoir : name", button "Travailler ce passage": loop on this
     section, tempo minus 8 bpm, play); wait mode off and a mean offset over
     40 ms ("Vous jouez en avance de N ms en moyenne." or "en retard");
-    the whole lesson with an accuracy of 95 % or more below the base tempo
+    the next version (section "Versions and ghost notes"); the whole lesson with an accuracy of 95 % or more below the base tempo
     ("Essayez au tempo de base (N bpm).", button "Tempo de base").
   - Buttons "Rejouer" and "Leçon suivante" (always active; hidden at the
     last lesson, in the preview and for a disc of "Mes disques"). "Leçon suivante" has the focus when it
     shows. Escape closes the summary and moves the playhead to the start of
     the range.
+
+### Versions and ghost notes
+
+- A lesson has 1 to 3 layers (`note.layer`, format 1.3). With 2 layers or
+  more the learner chooses a version: "Simple", "Enrichie", "Complète"
+  (`versionNames`; 2 layers: "Simple", "Complète"). A version plays the
+  notes of its layer and of the layers below. The word "niveau" never shows.
+- Memory: `valiha.versions.v1`, one version per lesson for "Tout" and the
+  free range (key `all`) and one per section (its index). A section with no
+  version of its own takes the version of `all`, else "Simple"
+  (`versionFor`). The studio preview reads it and writes nothing.
+- `selectRange` splits the notes of the range with `splitVersion`. The
+  played notes are the score, the guide, wait mode, the microphone, "puis"
+  and the hands, as before. The other notes are ghost notes: copies with
+  `ghost: true`, made once per `selectRange`. The lanes and the radial
+  lanes get the played notes and the ghost notes sorted by time; the
+  overview gets the lesson with the ghost notes of the range.
+- Sound of a ghost note: when the time passes it, the app plucks it at
+  velocity 70 (100 for a note of the learner), lights its string on the
+  ring and gives a small bump of the membrane. In wait mode a ghost note at
+  the time of the waited group sounds after the group is hit. Not in listen
+  mode (it plays all the notes already). Not with the microphone on: the
+  microphone would hear it as a wrong string, so it is drawn only.
+- Selector: in the bottom bar after the tempo, the icon of layers and the
+  name of the version, `aria-label` and tooltip "Version : Simple". On a
+  phone (960 px or less) there is no room near the tempo: an icon button
+  next to "Tout" and the comment button opens the same menu. With one
+  layer, no lesson or on the tuner screen the button keeps its place but
+  does not show (`visibility: hidden`, attribute `data-off`). The menu: one
+  `menuitemradio` per version, the current one checked, with the number of
+  notes that the learner plays in the range ("42 notes"). A choice saves
+  the version (key of the range), starts the run again at the playhead
+  (`selectRange`) and gives the toast "Version Enrichie : 12 notes de
+  plus." ("de moins" for a lower version, "aucune note" for no change).
+- Records: a complete run of the whole lesson goes to `recordRun` with the
+  version of `all` and the number of layers. The labels of the discs use
+  `recordOf`: "Record N %" for the record of the lesson ("Complète"), else
+  "Record N % (Simple)" with the highest version played.
+- Next version. Rule: a version below the last one, a tempo at the base
+  tempo or more (the tempo first, then the notes), an accuracy of 90 % or
+  more and one judged note or more. Nothing changes by itself: the learner
+  clicks.
+  - Run summary (loop off): the advice "Passage maîtrisé. Ajoutez les notes
+    de la version Enrichie." ("Leçon maîtrisée." for the whole lesson,
+    "Sélection maîtrisée." for a free range), button "Version Enrichie":
+    the next version, from the start of the range, and play. It comes after
+    "À revoir" and the mean offset, before "Essayez au tempo de base".
+  - Loop: 2 good loops in a row give the toast "Passage maîtrisé : 2
+    boucles réussies." for 6 s with the button "Version Enrichie" (the loop
+    goes on with the new version). A loop that is not good, a new range, a
+    new version or a new tempo sets the count to 0. One offer per range and
+    version while the page is open.
+- `toast(text, ms, action, label = 'Annuler')`: `label` is the text of the
+  button of the toast.
+- Key V: the next version (after the last one, "Simple"), with 2 layers or
+  more.
 
 ### Keyboard
 
@@ -1589,7 +1676,8 @@ in the studio, no scroll):
   and lit, no scoring); Shift with left and right arrows select the
   previous or next section; up and down arrows change the tempo by 4 bpm;
   Home goes to the start of the range; digits 0 to 9 select a section (0 is
-  "Tout"); B loop; M metronome; ? opens the help.
+  "Tout"); B loop; M metronome; V the next version (2 layers or more);
+  ? opens the help.
 - Keys do nothing in a text field, with Ctrl, Meta or Alt, or when a modal
   dialog is open.
 
@@ -1702,7 +1790,8 @@ its tuning (tuner screen) are the only setting. Tune first.
   pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle
   jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il
   la touche. Le centre du cercle montre la note à jouer, les suivantes, le
-  jugement et le nombre de notes réussies d'affilée.", then the focus
+  jugement et le nombre de notes réussies d'affilée.", then the versions:
+  "Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.", then the focus
   mode: "Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec
   « Tombent », la feuille prend la place et le valiha devient une
   miniature."
@@ -1928,7 +2017,8 @@ series does not pulse.
   "Précision"; then "Parcours", "Entrée", "Accorder", "Mode focus",
   "Réglages", the lamp, "Aide", 44 px targets), the sheet with the lanes on
   its bamboo ledge, the ring (`min(88vw, 33dvh - 3rem)`), the floor (19.1
-  rem): "Tout" and the chapters of the sections; the time and the overview
+  rem): "Tout", the comment button and the version button (an icon, its
+  place kept with one layer), then the chapters of the sections; the time and the overview
   strip; the bottom bar on 2 rows, with "Jouer" (60 px) at the centre of
   the floor.
 - Bottom bar in portrait. Row 1: "Arrivée des notes" on the left (short
@@ -2121,7 +2211,7 @@ and opens `index.html?preview` in a new tab.
 - The tag "Aperçu du studio" with the link "Retour au studio" shows in the
   header, and the sheet says "Aperçu" in place of "Leçon N". The path shows only this lesson.
 - No progress is saved: no `practiceDay`, `recordRun`, `addPracticeTime`,
-  no record and no "Leçon suivante" in the summary. No guided tour, no
+  no version (`saveVersions`), no record and no "Leçon suivante" in the summary. No guided tour, no
   storage toast.
 - The comments of the draft show as comments of the teacher. The learner
   cannot write a comment there ("Commenter" is inactive) and the comments of

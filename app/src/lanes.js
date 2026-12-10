@@ -10,6 +10,10 @@ const NOTE_H = 22;
 const LIFE = 0.6; // Seconds of the longest hit effect (the string vibration).
 const FADE = 0.15; // Seconds a hit note stays on the bridge.
 const HAND_TEXT = { left: 'G', right: 'D' };
+// A ghost note (note.ghost true, set by the caller): a note above the version of the learner. It is pale, has no
+// link, no grade and no effect, and goes on the bridge as a hit note. Also the radial lanes (radial.js).
+export const GHOST = 0.3; // Alpha of a ghost note.
+const GHOST_MAP = 0.15; // Alpha of a ghost note on the overview.
 
 // One size watcher per canvas: the app makes the lanes and the overview again when the valiha changes.
 const fitted = new WeakMap();
@@ -56,7 +60,8 @@ export function createLanes(canvas, tuning, C, reduce) {
       });
       hits.push({ s: i, grade, id: noteId, t0: performance.now() / 1000, parts });
     },
-    // t: song time. gradeOf(noteId): 'perfect' | 'good' | 'miss' | null. now: seconds of the frame clock.
+    // t: song time. notes: sorted by time, ghost notes included. gradeOf(noteId): 'perfect' | 'good' | 'miss' | null,
+    // never called for a ghost note. now: seconds of the frame clock.
     // opts: { grid: { beat, perBar }, waiting: Set(noteId), labels: 'solfege' | 'keys' | 'hand' | 'none',
     // keyOf(stringIndex), effects: false to stop the hit effects }. All optional.
     draw(t, notes, gradeOf, now, opts = {}) {
@@ -116,11 +121,13 @@ export function createLanes(canvas, tuning, C, reduce) {
       // Links under the notes: a thin line joins the falling notes of one group (chord or strum),
       // with an arrow at the end of a strum to show the direction.
       const falling = (n) => { const g = gradeOf(n.id); return g !== 'perfect' && g !== 'good' && n.time - t >= -0.35; };
+      // Ghost notes have no link.
+      const real = notes.filter((n) => !n.ghost);
       ctx.globalAlpha = 0.5; ctx.strokeStyle = ctx.fillStyle = C.muted; ctx.lineWidth = 1.5;
-      for (let a = 0, b = 1; a < notes.length && notes[a].time - t <= FALL; a = b++) {
-        while (b < notes.length && notes[b].time - notes[b - 1].time <= STRUM_GAP) b++;
-        if (b - a < 2 || notes[b - 1].time - t < -0.35) continue;
-        const g = notes.slice(a, b).filter(falling);
+      for (let a = 0, b = 1; a < real.length && real[a].time - t <= FALL; a = b++) {
+        while (b < real.length && real[b].time - real[b - 1].time <= STRUM_GAP) b++;
+        if (b - a < 2 || real[b - 1].time - t < -0.35) continue;
+        const g = real.slice(a, b).filter(falling);
         if (g.length < 2) continue;
         const P = g.map((n) => [mid(n.string), yAt(n.time - t)]);
         ctx.beginPath(); P.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
@@ -138,9 +145,14 @@ export function createLanes(canvas, tuning, C, reduce) {
       for (const n of notes) {
         const dt = n.time - t;
         if (dt > FALL) break; // Notes are sorted by time.
-        const g = gradeOf(n.id), s = S[n.string];
+        const g = n.ghost ? null : gradeOf(n.id), s = S[n.string];
         let x = cx(n.string) + 3, nw = cw - 6, y = yAt(dt) - NOTE_H / 2;
-        if (g === 'perfect' || g === 'good') {
+        if (n.ghost) {
+          // A ghost note fades on the bridge as a hit note (song seconds here). No effects: it goes at once.
+          if (dt < 0 && (!fx || -dt >= FADE)) continue;
+          ctx.globalAlpha = GHOST * (dt < 0 ? 1 + dt / FADE : 1);
+          if (dt < 0) y = hitY - NOTE_H / 2;
+        } else if (g === 'perfect' || g === 'good') {
           // A hit note fades on the bridge and grows a little.
           const hit = fx && hits.find((p) => p.id === n.id), age = hit ? now - hit.t0 : FADE;
           if (age >= FADE) continue;
@@ -202,7 +214,8 @@ export function createOverview(canvas, tuning, C) {
   const M = fit(canvas), S = tuning.strings, col = columns(tuning);
   const X = (t, d) => 8 + (t / d) * (M.w - 16);
   return {
-    // range: { start, end } of the selected section or custom range, or null for the whole lesson.
+    // range: { start, end } of the selected section or custom range, or null for the whole lesson. lesson.notes can
+    // have ghost notes (paler, gradeOf not called).
     draw(t, lesson, range, gradeOf) {
       const { ctx, w, h } = M;
       if (!w) return;
@@ -216,7 +229,7 @@ export function createOverview(canvas, tuning, C) {
       });
       if (range) { ctx.globalAlpha = 0.28; ctx.fillRect(X(range.start, d), 0, X(range.end, d) - X(range.start, d), h); }
       for (const n of lesson.notes) {
-        ctx.globalAlpha = gradeOf(n.id) === 'miss' ? 0.2 : n.time < t ? 1 : 0.45;
+        ctx.globalAlpha = n.ghost ? GHOST_MAP : gradeOf(n.id) === 'miss' ? 0.2 : n.time < t ? 1 : 0.45;
         ctx.fillStyle = C[`note-${noteToken(S[n.string].name)}`];
         rr(ctx, X(n.time, d), Y(n.string) - 2, Math.max(4, X(n.duration * 0.8, d) - X(0, d)), 4, 2);
       }

@@ -2,10 +2,12 @@
 // header, path, "Mes disques", sheet, summary, progress, settings, shortcuts, the microphone play and the studio preview.
 import {
   parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, shortTitle, commentAt, loadComments, saveComments, COMMENT_MAX,
+  layersOf, versionNames, splitVersion, loadVersions, saveVersions, versionFor,
 } from './lesson.js';
 import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
 import {
-  loadProgress, saveProgress, recordRun, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay, toReplay,
+  loadProgress, saveProgress, recordRun, recordOf, versionBest, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay,
+  toReplay,
 } from './progress.js';
 import {
   DISKS_KEY, TUNINGS, BAD_LINK, BAD_FILE, decodeDisk, encodeDisk, shareUrl, diskId, metaProblem, readZip, loadDisks, saveDisks, fromBase64,
@@ -84,7 +86,14 @@ let instruments = loadInstruments(store); // { current, list, way }: the valihas
 // raw: the lesson read with the reference tuning. lesson: the same lesson with its notes on the valiha of the learner.
 let path = [], titles = {}, raw = null, lesson = null, progress = loadProgress();
 let range = { start: 0, end: 0 }, sel = -1; // sel: -1 for the whole lesson, a section index, or 'custom'.
-let shown = []; // Notes of the range.
+let shown = []; // Notes of the range that the learner plays (the version).
+// Versions (lesson.js): count, the number of layers of the lesson; version, the version of the range (1 to count);
+// versions, the versions of the learner (valiha.versions.v1). ghosts: the other notes of the range, as copies with
+// ghost: true. drawn: shown and ghosts, sorted by time. map: the lesson for the overview, with the ghosts of the range.
+let count = 1, version = 1, versions = loadVersions(store), ghosts = [], drawn = [], map = null;
+let ghostNext = 0; // Next ghost note to pluck.
+let loopWins = 0; // Good loops in a row that can go to the next version.
+const offered = new Set(); // Range and version keys that already got the loop offer, for the life of the page.
 let scorer = createScorer([]), runFrom = 0, runClosed = true;
 let t = 0, playing = false, wait = true, loop = false, listen = false, bpm = 60;
 let listenNext = 0, listenLit = 0; // Listen mode: next note to pluck, next note to light.
@@ -251,6 +260,7 @@ let laterToast = ''; // A toast for the end of the tuner screen, where the toast
 function fitLesson(announce) {
   const { notes, moved, removed } = fitNotes(raw.notes, tuning), n = tuning.strings.length;
   lesson = { ...raw, notes };
+  count = layersOf(notes).length;
   showKeyHint();
   if (!announce || !(moved || removed)) return;
   const text = [
@@ -277,9 +287,11 @@ function menuItem(menu, label, fn, { why = '', checked = null, note = '' } = {})
   return b;
 }
 // The menu stays invisible (no data-placed) until it has its place, so that it does not show at a wrong place first.
-// button: the button, or its id when the button is made again (the "+N" of Mes disques).
+// button: the button, or its id when the button is made again (the "+N" of Mes disques), or a function that gives the
+// button that shows (the version: two buttons, one for the computer and one for the phone).
 function bindMenu(menu, button, fill) {
-  const btn = typeof button === 'string' ? { get el() { return $(button); } } : { el: button };
+  const btn = typeof button === 'string' ? { get el() { return $(button); } }
+    : typeof button === 'function' ? { get el() { return button(); } } : { el: button };
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState !== 'open') return;
     delete menu.dataset.placed;
@@ -426,10 +438,11 @@ helpTabs.addEventListener('keydown', (e) => {
   tab.focus();
 });
 
-// One toast at a time. Problems stay 5 s. action: the function of the button "Annuler", or null.
-function toast(text, ms = 2800, action = null) {
+// One toast at a time. Problems stay 5 s. action: the function of the button, or null. label: the text of the button.
+function toast(text, ms = 2800, action = null, label = 'Annuler') {
   const T = $('toast');
   $('toasttxt').textContent = text;
+  $('toastbtn').textContent = label;
   $('toastbtn').hidden = !action;
   $('toastbtn').onclick = () => { T.hidden = true; action(); };
   T.hidden = true; void T.offsetWidth; T.hidden = false;
@@ -444,6 +457,7 @@ let ready = false; // A lesson is loaded.
 function setReady(value) {
   ready = value;
   if (!value) showRemark(null);
+  showVersion();
   renderCommentBtn();
   for (const id of TRANSPORT) setDisabled($(id), !ready || tuneOn(), ready ? TUNING_ON : NO_LESSON, $(id).dataset.label);
   if (ready && !tuneOn()) { setBpm(bpm); refreshWait(); }
@@ -469,6 +483,52 @@ function showState(kind, retry = null) {
 const hideState = () => { $('state').hidden = true; };
 // The loading text shows only when the load is slow, so that a fast load does not flash.
 const slowLoad = () => setTimeout(() => showState('load'), 200);
+
+/* ---------- Versions and ghost notes ---------- */
+const rangeNotes = () => lesson.notes.filter((n) => n.time >= range.start && n.time < range.end);
+const versionKey = () => (typeof sel === 'number' && sel >= 0 ? String(sel) : 'all');
+const plural = (n) => `${n} note${n > 1 ? 's' : ''}`;
+const GHOST_VELOCITY = 70; // A ghost note sounds softer than a note of the learner (100).
+// The version buttons: one in the bottom bar (computer), one next to "Tout" (phone). With one layer, or no lesson, they
+// keep their place but do not show.
+function showVersion() {
+  const name = versionNames(count)[version - 1] ?? '', off = !ready || count < 2, label = `Version : ${name}`;
+  for (const b of document.querySelectorAll('.verbtn')) {
+    b.toggleAttribute('data-off', off);
+    b.setAttribute('aria-label', label);
+    b.title = label;
+  }
+  $('vername').textContent = name;
+}
+// The learner chooses version v for the range: saved (not in the preview), then the run starts again at the playhead.
+function setVersion(v) {
+  if (!lesson || v === version || v < 1 || v > count) return;
+  const was = shown.length, up = v > version;
+  versions = { ...versions, [lesson.id]: { ...versions[lesson.id], [versionKey()]: v } };
+  if (!preview) saveVersions(versions, store);
+  selectRange(sel, range, t);
+  const d = Math.abs(shown.length - was);
+  toast(`Version ${versionNames(count)[version - 1]} : ${d ? plural(d) : 'aucune note'} de ${up ? 'plus' : 'moins'}.`);
+}
+const rangeKey = () => `${lesson.id}|${sel === 'custom' ? `${range.start}-${range.end}` : sel}|${version}`;
+const mastered = () => (sel === -1 ? 'Leçon maîtrisée' : sel === 'custom' ? 'Sélection maîtrisée' : 'Passage maîtrisé');
+// A run that can lead to the next version: base tempo first, then the notes.
+const canRise = (s) => version < count && bpm >= Math.round(lesson.bpm) && s.judged > 0 && s.accuracy >= 0.9;
+// Loop: after 2 good loops in a row, one offer of the next version per range and version.
+function offerRise(s) {
+  loopWins = canRise(s) ? loopWins + 1 : 0;
+  const key = rangeKey();
+  if (loopWins < 2 || offered.has(key)) return;
+  offered.add(key);
+  const next = version + 1; // The button acts only while the range and the version stay the same.
+  toast(`${mastered()} : 2 boucles réussies.`, 6000, () => { if (rangeKey() === key) setVersion(next); },
+    `Version ${versionNames(count)[next - 1]}`);
+}
+bindMenu($('vermenu'), () => [...document.querySelectorAll('.verbtn')].find((b) => b.offsetWidth), () => {
+  const m = $('vermenu'), notes = lesson ? rangeNotes() : [];
+  m.replaceChildren(...versionNames(count).map((name, k) => menuItem(m, name, () => setVersion(k + 1),
+    { checked: k + 1 === version, note: plural(splitVersion(notes, k + 1).played.length) })));
+});
 
 /* ---------- Runs and scoring ---------- */
 const lessonIndex = () => path.indexOf(lesson.id);
@@ -509,7 +569,7 @@ function closeRun(complete) {
   flushTime();
   const s = scorer.stats();
   if (s.judged && !preview && complete && fullRun()) {
-    progress = recordRun(progress, lesson.id, s, today());
+    progress = recordRun(progress, lesson.id, s, today(), version, count);
     saveProgress(progress);
     renderPath();
   }
@@ -521,6 +581,8 @@ function seek(time) {
   closeRun(false);
   t = time;
   listenNext = listenLit = firstAt(t);
+  ghostNext = ghosts.findIndex((n) => n.time >= t);
+  if (ghostNext < 0) ghostNext = ghosts.length;
   heardIds.clear();
   lastBeat = Math.ceil(t / lesson.beat - 1e-9) - 1; // A beat exactly at t clicks when play starts.
   if (!listen) newRun(t);
@@ -534,7 +596,15 @@ function seek(time) {
 function selectRange(k, r = null, at = null) {
   sel = k;
   range = r ?? (k === -1 ? { start: 0, end: lesson.duration } : lesson.sections[k]);
-  shown = lesson.notes.filter((n) => n.time >= range.start && n.time < range.end);
+  version = Math.min(count, versionFor(versions, lesson.id, sel));
+  const split = splitVersion(rangeNotes(), version);
+  shown = split.played;
+  ghosts = split.ghosts.map((n) => ({ ...n, ghost: true }));
+  drawn = ghosts.length ? [...shown, ...ghosts].sort((a, b) => a.time - b.time || a.string - b.string) : shown;
+  const ghostOf = new Map(ghosts.map((n) => [n.id, n]));
+  map = ghosts.length ? { ...lesson, notes: lesson.notes.map((n) => ghostOf.get(n.id) ?? n) } : lesson;
+  loopWins = 0;
+  showVersion();
   for (const b of document.querySelectorAll('.track [data-k]')) b.setAttribute('aria-pressed', b.dataset.k === String(sel));
   $('custom').hidden = sel !== 'custom';
   renderCommentBtn();
@@ -658,7 +728,7 @@ function endRange() {
     seek(range.start);
     return;
   }
-  const full = fullRun(), before = progress.lessons[lesson.id]?.best;
+  const full = fullRun(), before = versionBest(progress.lessons[lesson.id], version, count);
   const s = closeRun(true) ?? scorer.stats();
   if (loop) {
     // Tempo trainer: a good loop below the base tempo speeds up by 4 bpm.
@@ -666,6 +736,7 @@ function endRange() {
       setBpm(Math.min(lesson.bpm, bpm + 4));
       toast(`Tempo : ${bpm} bpm`);
     }
+    offerRise(s);
     seek(range.start);
     return;
   }
@@ -692,6 +763,14 @@ function advice(s) {
   if (!wait && Math.abs(off) > 0.04) {
     return [`Vous jouez en ${off < 0 ? 'avance' : 'retard'} de ${Math.round(Math.abs(off) * 100) * 10} ms en moyenne.`];
   }
+  if (canRise(s)) {
+    const name = versionNames(count)[version];
+    return [`${mastered()}. Ajoutez les notes de la version ${name}.`, `Version ${name}`, () => {
+      setVersion(version + 1);
+      seek(range.start);
+      play();
+    }];
+  }
   if (sel === -1 && s.accuracy >= 0.95 && bpm < lesson.bpm) {
     return [`Essayez au tempo de base (${Math.round(lesson.bpm)} bpm).`, 'Tempo de base', () => {
       setBpm(lesson.bpm);
@@ -715,7 +794,8 @@ function showSummary(s, full, before) {
     return d;
   }));
   $('sumbest').hidden = preview || !whole || before == null;
-  $('sumbest').textContent = `${record ? 'Ancien record' : 'Record'} : ${pct(before ?? 0)}`;
+  const which = count >= 2 ? ` (${versionNames(count)[version - 1]})` : '';
+  $('sumbest').textContent = `${record ? 'Ancien record' : 'Record'}${which} : ${pct(before ?? 0)}`;
   const a = advice(s);
   $('advice').hidden = !a;
   if (a) {
@@ -732,8 +812,9 @@ function showSummary(s, full, before) {
 
 /* ---------- Tempo ---------- */
 function setBpm(v) {
-  const lo = Math.round(lesson.bpm * 0.5), hi = Math.round(lesson.bpm * 1.5);
+  const lo = Math.round(lesson.bpm * 0.5), hi = Math.round(lesson.bpm * 1.5), was = bpm;
   bpm = Math.min(hi, Math.max(lo, Math.round(v)));
+  if (bpm !== was) loopWins = 0;
   $('bpmn').textContent = bpm;
   if (!disabled($('bpm'))) $('bpm').title = `${bpm} bpm, ${Math.round((100 * bpm) / lesson.bpm)} % du tempo de base. Cliquez pour saisir.`;
   setDisabled($('slower'), bpm <= lo, 'Tempo minimum atteint (moitié du tempo de base)', 'Ralentir');
@@ -807,6 +888,15 @@ function advance(dt) {
     if (g.length && nt >= g[0].time) nt = Math.max(t, g[0].time);
   }
   t = nt;
+  // Ghost notes: the app plays them when the time passes them, softer, and lights their string. Not in listen mode
+  // (it plays all the notes), and not with the microphone on (it would hear them as wrong strings).
+  for (; ghostNext < ghosts.length && ghosts[ghostNext].time < t; ghostNext++) {
+    const n = ghosts[ghostNext];
+    if (listen || mic) continue;
+    audio.pluck(tuning.strings[n.string].pitch, GHOST_VELOCITY);
+    ring.light(n.string);
+    bump(n.string, TAP / 2);
+  }
   if (listen) {
     // The light follows the sound: it waits for the output latency of the audio device.
     const seen = t - (audio.latency * bpm) / lesson.bpm;
@@ -890,15 +980,15 @@ function frame(ts) {
     const waiting = new Set(heldGroup().map((n) => n.id));
     // One view of the notes at a time: the lanes on the sheet, or the radial lanes on the ring.
     if (settings.arrival === 'fall') {
-      lanes.draw(at, shown, shownGrade, now, {
+      lanes.draw(at, drawn, shownGrade, now, {
         grid: { beat: lesson.beat, perBar: lesson.beatsPerBar },
         waiting,
         labels: settings.labels,
         keyOf,
         effects: settings.effects,
       });
-    } else radial.draw(at, shown, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
-    overview.draw(t, lesson, drag ?? (sel === -1 ? null : range), gradeOf);
+    } else radial.draw(at, drawn, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
+    overview.draw(t, map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     showRemark(commentAt(remarks, at));
     $('clock').textContent = `${mmss(t)} / ${mmss(lesson.duration)}`;
   }
@@ -927,10 +1017,16 @@ function renderLedger() {
     b.textContent = acc === null ? '-' : pct(acc);
     return row;
   }));
-  const best = progress.lessons[lesson.id]?.best;
+  const best = recordText(progress.lessons[lesson.id]);
   $('best').hidden = preview;
-  $('bestval').textContent = best == null ? 'À découvrir' : pct(best);
-  $('bestval').classList.toggle('none', best == null);
+  $('bestval').textContent = best ?? 'À découvrir';
+  $('bestval').classList.toggle('none', !best);
+}
+
+// "N %", or "N % (Simple)" for the record of a lower version (recordOf). null with no record.
+function recordText(rec) {
+  const r = recordOf(rec);
+  return r && `${pct(r.acc)}${r.version ? ` (${r.version})` : ''}`;
 }
 
 function renderStreak() {
@@ -973,7 +1069,7 @@ function renderPath() {
 }
 function sleeve(id, k, day) {
   const rec = preview ? null : progress.lessons[id], now = lesson?.id === id, n = roman(k + 1), due = toReplay(rec, day);
-  const title = titles[id] ?? `Leçon ${k + 1}`, best = rec ? `Record ${pct(rec.best)}` : 'À découvrir';
+  const title = titles[id] ?? `Leçon ${k + 1}`, record = recordText(rec), best = record ? `Record ${record}` : 'À découvrir';
   const li = document.createElement('li'), b = document.createElement('button');
   li.style.setProperty('--h', SLEEVE_H[k % SLEEVE_H.length]);
   if (!now && (k === 2 || k === 7)) li.className = 'lean';
@@ -991,8 +1087,8 @@ function sleeve(id, k, day) {
     b.setAttribute('aria-current', 'step');
   }
   if (due) b.querySelector('.edge').insertAdjacentHTML('beforeend', `<span class="due">${DUE}</span>`);
-  b.setAttribute('aria-label', `Leçon ${k + 1}, ${title}, ${best.toLowerCase()}${due ? `, ${DUE.toLowerCase()}` : ''}`);
-  if (rec?.plays) b.title = `Jouée ${rec.plays} fois, record ${pct(rec.best)}${due ? `. ${DUE}` : ''}`;
+  b.setAttribute('aria-label', `Leçon ${k + 1}, ${title}, ${record ? `record ${record}` : 'à découvrir'}${due ? `, ${DUE.toLowerCase()}` : ''}`);
+  if (rec?.plays && record) b.title = `Jouée ${rec.plays} fois, record ${record}${due ? `. ${DUE}` : ''}`;
   const face = () => {
     const lv = b.closest('.level').getBoundingClientRect(), r = b.getBoundingClientRect();
     b.style.setProperty('--dx', `${(lv.left + lv.width / 2 - r.left).toFixed(1)}px`);
@@ -1059,15 +1155,15 @@ function renderMine(day) {
   pileFit.observe(ol);
 }
 function flat(d, day) {
-  const rec = progress.lessons[d.id], now = lesson?.id === d.id, due = toReplay(rec, day);
+  const rec = progress.lessons[d.id], now = lesson?.id === d.id, due = toReplay(rec, day), best = recordText(rec);
   const li = document.createElement('li'), b = document.createElement('button');
   li.dataset.id = d.id;
   b.type = 'button';
   b.className = `flat ${d.kind}${now ? ' on' : ''}`;
   b.innerHTML = `<span class="t"></span><span class="kind">${KIND[d.kind]}</span>${due ? `<span class="due">${DUE}</span>` : ''}`;
   b.querySelector('.t').textContent = d.title;
-  b.setAttribute('aria-label', `${d.title}, ${KIND[d.kind].toLowerCase()}, ${rec ? `record ${pct(rec.best)}` : 'à découvrir'}${due ? `, ${DUE.toLowerCase()}` : ''}`);
-  b.title = `${d.title} (${KIND[d.kind].toLowerCase()})${rec?.plays ? `. Joué ${rec.plays} fois, record ${pct(rec.best)}` : ''}${due ? `. ${DUE}` : ''}`;
+  b.setAttribute('aria-label', `${d.title}, ${KIND[d.kind].toLowerCase()}, ${best ? `record ${best}` : 'à découvrir'}${due ? `, ${DUE.toLowerCase()}` : ''}`);
+  b.title = `${d.title} (${KIND[d.kind].toLowerCase()})${rec?.plays && best ? `. Joué ${rec.plays} fois, record ${best}` : ''}${due ? `. ${DUE}` : ''}`;
   if (now) b.setAttribute('aria-current', 'true');
   b.onclick = () => {
     setDrawer(false);
@@ -1287,7 +1383,7 @@ function renderChips() {
   custom.innerHTML = `<button type="button" class="chip" aria-pressed="true">Sélection</button><button type="button" class="chipx" aria-label="Effacer la sélection" title="Effacer la sélection">${icon('x')}</button>`;
   custom.firstChild.onclick = () => seek(range.start);
   custom.lastChild.onclick = () => selectRange(-1, null, t);
-  $('chips').replaceChildren(chip('Tout', -1), custom, $('commentbtn'));
+  $('chips').replaceChildren(chip('Tout', -1), custom, $('commentbtn'), $('verchip'));
   $('seclab').replaceChildren(...lesson.sections.map((sec, k) => {
     const b = chip(sec.name, k);
     b.title = sec.name;
@@ -1730,7 +1826,7 @@ async function fillKeyHelp() {
   const keyed = new Set(codes.values()), none = tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
   $('keysnone').hidden = !none.length;
   if (none.length) $('keysnone').textContent = none.length > 1 ? `Les cordes ${numberList(none)} n'ont pas de touche.` : `La corde ${none[0]} n'a pas de touche.`;
-  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM']);
+  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV']);
   keyLabel.clear();
   for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
   for (const hand of ['left', 'right']) {
@@ -1742,6 +1838,7 @@ async function fillKeyHelp() {
   }
   $('kbdb').textContent = printed.get('KeyB');
   $('kbdm').textContent = printed.get('KeyM');
+  $('kbdv').textContent = printed.get('KeyV');
 }
 
 /* ---------- Keyboard shortcuts (the string keys and Space are in bindKeys) ---------- */
@@ -1786,6 +1883,7 @@ addEventListener('keydown', (e) => {
     Home: () => seek(range.start),
     KeyB: () => setLoop(!loop),
     KeyM: () => setSetting('metronome', !settings.metronome),
+    KeyV: count > 1 ? () => setVersion((version % count) + 1) : null,
   }[e.code];
   if (!act || (e.repeat && !e.code.startsWith('Arrow'))) return;
   e.preventDefault();

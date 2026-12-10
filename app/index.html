@@ -58,6 +58,7 @@ try {
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
   <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
   <symbol id="i-keep" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/></symbol>
 </svg>
 
@@ -281,7 +282,7 @@ try {
   <footer class="floor">
     <!-- Sections as chapters: "Tout" and the free range on the left, one tag per section over its time on the strip. -->
     <div class="track">
-      <div class="chips" id="chips"><button class="chipx" id="commentbtn" type="button" aria-label="Commenter ce passage" title="Commenter ce passage"><svg class="i"><use href="#i-comment"/></svg></button></div>
+      <div class="chips" id="chips"><button class="chipx" id="commentbtn" type="button" aria-label="Commenter ce passage" title="Commenter ce passage"><svg class="i"><use href="#i-comment"/></svg></button><button class="chipx verbtn" id="verchip" type="button" popovertarget="vermenu" aria-haspopup="menu" aria-expanded="false" aria-label="Version" title="Version" data-off><svg class="i"><use href="#i-layers"/></svg></button></div>
       <div class="seclab" id="seclab" role="group" aria-label="Passages"></div>
       <!-- A mark at the start of each comment, over the chapters (app.js, renderRemarks). -->
       <div class="remarks" id="remarks" role="group" aria-label="Commentaires"></div>
@@ -311,6 +312,8 @@ try {
         <button class="bpm" id="bpm" type="button" title="Cliquez pour saisir le tempo."><b id="bpmn">60</b><span class="unit"> bpm</span></button>
         <button class="ibtn" id="faster" type="button" aria-label="Accélérer" title="Accélérer"><svg class="i"><use href="#i-plus"/></svg></button>
       </div>
+      <!-- The version of the learner (app.js, showVersion). Phone: the button next to "Tout". -->
+      <button class="verbtn" id="verbtn" type="button" popovertarget="vermenu" aria-haspopup="menu" aria-expanded="false" aria-label="Version" title="Version" data-off><svg class="i"><use href="#i-layers"/></svg><span id="vername"></span></button>
     </div>
   </footer>
 </div>
@@ -329,6 +332,7 @@ try {
     <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
     <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et MIDI : Calibrer mesure le décalage du micro.</p>
     <p>Dans la barre du bas, à gauche, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
+    <p>Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.</p>
     <p>Pour changer le son du valiha : Réglages, onglet Son et jeu. « Écouter » fait entendre le son choisi.</p>
     <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature.</p>
   </div>
@@ -355,6 +359,7 @@ try {
         <li><kbd>0 à 9</kbd><span>Choisir un passage</span></li>
         <li><kbd id="kbdb">B</kbd><span>Boucle</span></li>
         <li><kbd id="kbdm">M</kbd><span>Métronome</span></li>
+        <li><kbd id="kbdv">V</kbd><span>Changer de version</span></li>
         <li><kbd>?</kbd><span>Cette aide</span></li>
       </ul></div>
     </div>
@@ -374,6 +379,7 @@ try {
 <div id="inputmenu" class="menu" role="menu" aria-label="Entrée" popover></div>
 <div id="diskmenu" class="menu" role="menu" aria-label="Options du disque" popover></div>
 <div id="moremenu" class="menu" role="menu" aria-label="Autres disques" popover></div>
+<div id="vermenu" class="menu" role="menu" aria-label="Version" popover></div>
 <!-- Editor of a comment of the learner (app.js), the same component as in the studio (style.css, .notepop). No scroll. -->
 <div id="notepop" class="notepop" popover aria-labelledby="notepoptitle">
   <div class="notehead"><p class="label" id="notepoptitle">Mon commentaire</p><span class="notecount" id="notecount">0 / 200</span></div>
