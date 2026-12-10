@@ -173,7 +173,7 @@ test('fitNotes: 24 strings keep the 16 strings of the lessons', () => {
   assert.deepEqual(fitNotes(scale, buildInstrument(inst(24))), { notes: scale, moved: 0, removed: 0 });
 });
 
-test('the 10 lessons of the path fit on 8, 12 and 24 strings', () => {
+test('the lessons of the path fit on 8, 12 and 24 strings', () => {
   for (const id of JSON.parse(read('lessons/index.json')).path) {
     const l = parseLesson(JSON.parse(read(`lessons/${id}/lesson.json`)), read(`lessons/${id}/song.mid`), reference, Midi);
     for (const n of [8, 12, 24]) {

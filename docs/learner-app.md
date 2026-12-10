@@ -236,7 +236,7 @@ hover, and nothing helped the practice.
 | `app/vendor/Midi.js` | done | @tonejs/midi 2.0.28 (MIT). Browser global `Midi` (class). Node: `createRequire(import.meta.url)('../app/vendor/Midi.js').Midi` (`app/vendor/package.json` marks it CommonJS) |
 | `app/tunings/valiha-16.json`, `valiha-16-sol.json` | library | The tuning table above ("Valiha en Do"), and the valiha in Sol (fa♯ 4 and fa♯ 5). Copy of `valiha-library/tunings/` |
 | `app/lessons/index.json` | library | Ordered list of lesson ids (the path). Copy of `valiha-library/lessons/` |
-| `app/lessons/<id>/lesson.json`, `song.mid` | library | 10 lessons. Copy of `valiha-library/lessons/` |
+| `app/lessons/<id>/lesson.json`, `song.mid` | library | 11 lessons. Copy of `valiha-library/lessons/` |
 | `tools/make-lessons.mjs` | logic agent | Writes the lesson folders into `../valiha-library/lessons/` from a compact notation (`npm run lessons`) |
 | `tools/sync-library.mjs` | logic agent | Copies `lessons/` and `tunings/` of `../valiha-library` into `app/` (`npm run sync`) |
 | `app/src/tuning.js`, `lesson.js`, `score.js`, `progress.js` | logic agent | Pure logic, API below |
@@ -260,7 +260,7 @@ hover, and nothing helped the practice.
 The spec is `valiha-library/FORMAT.md`. Summary below.
 
 Where the lessons come from: the library is the source. `npm run lessons`
-writes the 10 starter lessons into `../valiha-library/lessons/`.
+writes the 11 lessons into `../valiha-library/lessons/`.
 `npm run sync` copies `lessons/` and `tunings/` of the library into `app/`.
 The app reads `app/` (base `.`) and keeps this copy for the first offline
 run. Do not edit `app/lessons/` or `app/tunings/` by hand.
@@ -293,8 +293,9 @@ A lesson is a folder `lessons/<id>/` with:
 optional field `comments` after `sections`: `[{ "startBeat": 8, "endBeat":
 12, "text": "Main gauche plus légère ici." }]` (section "Comments").
 Format 1.4 adds the optional field `group`: the heading of the lesson in the
-repertoire (section "Repertoire"). The 10 lessons have one: "Premiers pas"
-(01 to 05), "Tierces et accords" (06 to 08), "Premières chansons" (09, 10).
+repertoire (section "Repertoire"). The 11 lessons have one: "Premiers pas"
+(01 to 05), "Tierces et accords" (06 to 08), "Premières chansons" (09, 10),
+"Chansons malgaches" (11).
 
 `lessons/index.json`: `{ "path": ["01-cordes", "02-main-droite", ...] }`.
 
@@ -387,7 +388,8 @@ what I just played"). The studio reads it and deletes it with its draft.
 
   `time` is in seconds at the base tempo. `id` is the position in `notes`.
   `bpm` is rounded to 3 decimals (the file stores microseconds per beat).
-  The 10 starter lessons have no time signature, so `beatsPerBar` is 4.
+  The lessons 01 to 10 have no time signature, so `beatsPerBar` is 4. Lesson 11
+  has 2/4: its beat is a dotted quarter (6/8), an eighth is a third of a beat.
 - `readComments(list, beatTime, duration)`: the `comments` of `lesson.json`
   in seconds (`beatTime(beat)`), sorted by start. It skips an entry with no
   text, a text over `COMMENT_MAX` (200) characters after trim, a start not
@@ -1243,7 +1245,7 @@ Wiring in `app.js` (`bump(i, strength, follow)`). `bump` gives the membrane
 - No membrane with `prefers-reduced-motion: reduce`. No new bump with
   effects off; `.no-fx` and the tuner screen hide the layer.
 
-## The 10 lessons
+## The 11 lessons
 
 | Id | Title | Content | Base bpm |
 |---|---|---|---|
@@ -1257,10 +1259,11 @@ Wiring in `app.js` (`bump(i, strength, follow)`). `bump` gives the membrane
 | `08-deux-cordes` | Deux cordes ensemble | Simultaneous thirds C4+E4, D4+F4 ... A5+C6, one per beat | 60 |
 | `09-frere-jacques` | Frère Jacques | Traditional, in C, uses G3 | 80 |
 | `10-ah-vous-dirai-je` | Ah ! vous dirai-je, maman | Traditional, in C. 3 layers: the melody, then the octave of the 1st note, then of the 3rd beat of each bar | 80 |
+| `11-afindrafindrao` | Afindrafindrao | Air of Mme Razafindriantsoa, in C, 18 bars of 6/8 (2/4 in MIDI, an eighth is 1/3 beat). Draft transcription of a Wikimedia Commons recording (Kaluvau, CC BY-SA 3.0), to check by ear. 3 layers: the melody, then the bass on beat 1, then on beat 2 (G3, C4, D4, F4) | 80 (dotted quarter) |
 
 Each lesson has 2 to 4 sections with French names, a one-sentence
 instruction, `author: "Valiha"`, `source: "Exercice original"` or
-`"Mélodie traditionnelle"`, `licence: "CC BY-SA 4.0"`. The lesson starts at
+`"Mélodie traditionnelle"` (lesson 11: the air, its author and the recording), `licence: "CC BY-SA 4.0"`. The lesson starts at
 beat 2 (two empty beats before the first note).
 
 ## Screen

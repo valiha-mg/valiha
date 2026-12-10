@@ -379,7 +379,7 @@ draft, else the most recent one).
 - Lesson folder: select `lesson.json` and `song.mid` together, or drop them.
   `lessonToDraft(meta, bytes, tuning)` builds a draft with the tuning of
   `meta.tuning` (Do when unknown); the draft takes the id of this tuning, comments included (sorted by start; a
-  version 1 file gives no comment). The test suite checks that the 10 starter
+  version 1 file gives no comment). The test suite checks that the starter
   lessons go from folder to draft to folder with the same notes, sections and
   tempo, and that a folder with comments gives the same `lesson.json` again.
 - Lesson of the path ("Partir d'une leçon du parcours"): copies a starter

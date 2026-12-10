@@ -1,0 +1,28 @@
+{
+  "id": "11-afindrafindrao",
+  "title": "Afindrafindrao",
+  "instruction": "Jouez le thème de cette danse à deux temps de trois croches, puis choisissez la version Enrichie ou Complète pour ajouter la basse.",
+  "tuning": "valiha-16",
+  "bpm": 80,
+  "group": "Chansons malgaches",
+  "sections": [
+    {
+      "name": "Ouverture",
+      "startBeat": 0,
+      "endBeat": 6
+    },
+    {
+      "name": "Première phrase",
+      "startBeat": 6,
+      "endBeat": 22
+    },
+    {
+      "name": "Deuxième phrase",
+      "startBeat": 22,
+      "endBeat": 40
+    }
+  ],
+  "author": "Valiha",
+  "source": "Air de Mme Razafindriantsoa (règne de Ranavalona III), transcrit d'après l'enregistrement de Kaluvau, Wikimedia Commons, CC BY-SA 3.0",
+  "licence": "CC BY-SA 4.0"
+}

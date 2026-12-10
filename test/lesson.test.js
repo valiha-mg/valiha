@@ -17,8 +17,8 @@ const tuning = buildTuning(JSON.parse(read('tunings/valiha-16.json')));
 const path = JSON.parse(read('lessons/index.json')).path;
 const load = (id) => parseLesson(JSON.parse(read(`lessons/${id}/lesson.json`)), read(`lessons/${id}/song.mid`), tuning, Midi);
 
-test('the path has the 10 lessons', () => {
-  assert.equal(path.length, 10);
+test('the path has the 11 lessons', () => {
+  assert.equal(path.length, 11);
   assert.equal(path[0], '01-cordes');
 });
 
