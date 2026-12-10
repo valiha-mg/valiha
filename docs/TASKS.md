@@ -181,3 +181,21 @@ Open:
   known). The 4 sounds are synthesized.
 - A MIDI note before the first click on the page makes no sound (browser
   rule: a MIDI message is not a user gesture).
+
+## Lessons in layers (Donovan, 2026-12-10)
+
+Done (option C: layers, adaptive offer, layer proposal):
+- Format 1.3: tracks "Palier 2" and "Palier 3" of `song.mid`. Lesson 10 in
+  3 layers (octave on the first and third beats).
+- Learner app: versions "Simple", "Enrichie", "Complète" per range, ghost
+  notes played by the app (silent with the microphone), record per
+  version, offer of the next version after a mastered run at the base
+  tempo or 2 good loops. Key V.
+- Studio: active layer for new notes, layer of the chosen notes
+  (Shift+1 to 3), "Proposer les paliers" (lead note near the melody
+  register), notes above the active layer dimmed, preview by layer.
+
+Open:
+- `proposeLayers` reads the bars of `song.mid`. A song that starts with a
+  pickup (lesson 10: 2 beats) gets layers 2 and 3 swapped; the teacher
+  corrects them.
