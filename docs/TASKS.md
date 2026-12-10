@@ -229,6 +229,9 @@ Done:
   notes of the chord pass: no grade, not in the accuracy, "Notes tolérées"
   in the run summary. Cause: in a chord of 3 strings, the microphone
   sometimes misses the softest one, and wait mode held the clock on it.
+  The notes count only when played together (0.15 s apart at most, plus
+  the span of a strum): notes played one by one, far apart, pass nothing,
+  and no note is graded before the chord counts.
 - "Taper le tempo": button near the tempo (phone: right of the
   metronome), key T, Space, claps or strings on the microphone; 4 taps or
   more set the tempo (`tap.js`).

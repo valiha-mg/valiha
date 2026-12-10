@@ -69,7 +69,7 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | snap | aimanter à la grille | When on, studio notes start and end on the grid. When off, they go to the nearest tick (1/480 beat). Alt inverts it during a drag. |
 | quantize | aligner sur la grille | Studio command: start and length of the chosen notes go to the nearest grid step. |
 | chord | accord plaqué | Notes played at the same time (start within 0.03 s). Not to be confused with "tuning" (accord). |
-| chord tolerance | tolérance des accords | Setting "Accords en mode attente": how many notes of a chord or strum wait mode needs before the clock goes on (all, 2 of 3, one). The other notes pass: no grade, not in the accuracy, "Notes tolérées" in the run summary. |
+| chord tolerance | tolérance des accords | Setting "Accords en mode attente": how many notes of a chord or strum, played together (0.15 s apart at most, plus the span of a strum), wait mode needs before the clock goes on (all, 2 of 3, one). Notes played one by one, far apart, never count as a chord. The other notes pass: no grade, not in the accuracy, "Notes tolérées" in the run summary. |
 | strum | grattage | Notes played one after the other in pitch order, a short time apart. Learner app: slide over the strings. Studio: "Grattage" tool and "Gratter vers l'aigu / vers le grave". |
 | tool | outil | Studio roll mode: "Sélection", "Crayon" (pencil) or "Grattage". |
 | playhead | tête de lecture | The current time in the overview, the studio roll and the lanes. |

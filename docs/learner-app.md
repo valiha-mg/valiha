@@ -438,25 +438,32 @@ Times are song seconds (base tempo).
   (played at once), a longer group is a strum.
 - `firstGroup(notes)`: the first group of a list of notes sorted by time.
 - Chord tolerance of wait mode: `TOLERANCES = ['none', 'mid', 'high']`
-  (setting `chordTolerance`). `needed(size, tolerance)`: the hit notes of a
-  group of `size` notes that let the clock go on: `none` all of them, `mid`
-  `ceil(2 * size / 3)` (2 of 3, 2 of 2, 3 of 4), `high` 1. A microphone
-  often misses the softest string of a chord: the tolerance stops the wait
-  on a string that the learner played but the app did not hear.
+  (setting `chordTolerance`). `needed(size, tolerance)`: the notes of a
+  group of `size` notes, played together, that let the clock go on: `none`
+  all of them, `mid` `ceil(2 * size / 3)` (2 of 3, 2 of 2, 3 of 4), `high`
+  1. A microphone often misses the softest string of a chord: the
+  tolerance stops the wait on a string that the learner played but the app
+  did not hear. `TOGETHER = 0.15`: real seconds; the notes of a group count
+  together only when they are played at most `TOGETHER` plus the span of
+  the group (a strum) apart. A note played alone long before is forgotten,
+  so notes played one by one, far apart, never pass a chord.
 - `createScorer(notes)` (notes sorted by time) returns an object:
-  - `hit(string, t, held = [])`: finds the closest unjudged note on this
-    string with `|note.time - t| <= WINDOWS.good`. Grades it `'perfect'` or
-    `'good'`. Returns `{ note, grade, offset }` or `null` (wrong string or no
-    note near). `offset = t - note.time` in seconds: negative is early,
-    positive is late. `held`: the notes that wait mode holds the clock for.
-    A press on the string of an open note of `held` hits that note at any
-    `t`, with grade `'perfect'` and `offset: null` (the clock waits, so
-    there is no timing error; no offset goes into `meanOffset`).
-    Fourth argument `tolerance = 'none'`: after a hit on a held note, when
-    the hit notes of its group reach `needed`, the other open notes of the
-    group pass. A passed note has no grade, is not in the accuracy and
-    does not break the series. The result has `passed`: the notes that
-    passed with this hit (empty in most cases).
+  - `hit(string, t, held = [], tolerance = 'none', now = 0)`: finds the
+    closest unjudged note on this string with `|note.time - t| <=
+    WINDOWS.good`. Grades it `'perfect'` or `'good'`. Returns `{ note,
+    grade, offset, chord, passed }` or `null` (wrong string or no note
+    near). `offset = t - note.time` in seconds: negative is early, positive
+    is late. `chord`: the notes graded by this press; `passed`: the notes
+    that passed by this press. `held`: the notes that wait mode holds the
+    clock for. A press on the string of an open note of `held` is a try at
+    any `t` (`now`: real seconds of the press). When the tries of its group
+    in the `TOGETHER` window reach `needed(group size, tolerance)`, these
+    notes grade `'perfect'` with `offset: null` (the clock waits, so there
+    is no timing error; no offset goes into `meanOffset`), and the other
+    open notes of the group pass. Before that, the result has `grade:
+    null`: the app lights the string and judges nothing. A passed note has
+    no grade, is not in the accuracy and does not break the series. A
+    chord adds all its notes to the series ("N d'affilée").
   - `wrong()`: counts one wrong press (a press with no note near). The app
     calls it when `hit` returns `null` during a run.
   - `expire(t)`: grades as `'miss'` every unjudged note with
@@ -581,7 +588,7 @@ cabinet" and section "Repertoire").
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
-| `chordTolerance` | `none`, `mid`, `high` | "Accords en mode attente": "Toutes les notes", "2 notes sur 3" (default), "Une note suffit". The hit notes of a chord or strum that let wait mode go on (`needed` of `score.js`). A bad value gives `mid` |
+| `chordTolerance` | `none`, `mid`, `high` | "Accords en mode attente": "Toutes les notes", "2 notes sur 3" (default), "Une note suffit". The notes of a chord or strum, played together (`TOGETHER`), that let wait mode go on (`needed` of `score.js`). A bad value gives `mid` |
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
@@ -1953,9 +1960,9 @@ its tuning (tuner screen) are the only setting. Tune first.
   scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
   l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et
-  MIDI : Calibrer mesure le décalage du micro. Si le micro manque une
-  corde d'un accord, réglez « Accords en mode attente » (onglet Son et
-  jeu)." The same tab ends with the
+  MIDI : Calibrer mesure le décalage du micro. Jouez les cordes d'un
+  accord ensemble. Si le micro en manque une, réglez « Accords en mode
+  attente » (onglet Son et jeu)." The same tab ends with the
   arrival of the notes: "Dans la barre du bas, à gauche, choisissez d'où
   arrivent les notes. « Tombent » : elles tombent sur la feuille du
   pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle

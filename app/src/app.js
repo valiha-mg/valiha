@@ -621,7 +621,8 @@ function selectRange(k, r = null, at = null) {
 // The judgement of a note, on the sheet and at the centre of the ring. offset: the press time minus the note time
 // (negative: early), for "Bien".
 const JUDGES = [$('judge'), $('hudjudge')];
-function judge(grade, offset = null) {
+// count: the notes of this judgement (a chord of wait mode counts all its notes in the series).
+function judge(grade, offset = null, count = 1) {
   const word = { perfect: 'Parfait', good: 'Bien', miss: 'Raté' }[grade];
   $('judge').textContent = word;
   const side = document.createElement('small');
@@ -634,31 +635,33 @@ function judge(grade, offset = null) {
   }
   clearTimeout(judge.timer);
   judge.timer = setTimeout(() => JUDGES.forEach((J) => J.classList.remove('show')), 700);
-  series = grade === 'miss' ? 0 : series + 1;
-  showSeries(series > 0 && series % 10 === 0);
+  const was = series;
+  series = grade === 'miss' ? 0 : series + count;
+  showSeries(series > 0 && Math.floor(series / 10) > Math.floor(was / 10));
 }
 
-function onHit({ note, grade, offset }) {
+function onHit({ grade, offset, chord }) {
   if (!preview && !progress.days.includes(today())) {
     progress = practiceDay(progress, today());
     saveProgress(progress);
     renderStreak();
   }
-  judge(grade, offset);
-  if (settings.arrival === 'fall') lanes.spark(note.string, grade, note.id);
+  judge(grade, offset, chord.length);
+  if (settings.arrival === 'fall') for (const n of chord) lanes.spark(n.string, grade, n.id);
   renderHud();
 }
 
 // A string is played: by touch, by the computer keyboard, by MIDI, or heard on the microphone.
 // at: the song time of a string heard on the microphone, else null. The real valiha sounds already, so no app
-// sound, and at has its own latency (micLatencyMs) out already.
-function press(i, velocity = 100, at = null) {
+// sound, and at has its own latency (micLatencyMs) out already. real: the performance.now() time of the press (ms),
+// for the chords of wait mode.
+function press(i, velocity = 100, at = null, real = performance.now()) {
   if (tuneOn()) { pickString(i); return; } // The tuner: the string becomes current and plays, no scoring.
   if (at === null) { audio.pluck(tuning.strings[i].pitch, velocity); bump(i, velocity / 127); }
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
   const lag = scoring && !wait && at === null ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
-  const r = scoring ? scorer.hit(i, (at ?? t) - lag, heldGroup(), settings.chordTolerance) : null;
+  const r = scoring ? scorer.hit(i, (at ?? t) - lag, heldGroup(), settings.chordTolerance, real / 1000) : null;
   if (scoring && !r) {
     scorer.wrong(t);
     ring.wrong(i);
@@ -668,7 +671,7 @@ function press(i, velocity = 100, at = null) {
   }
   ring.light(i, r?.grade);
   lanes.light(i);
-  if (r) onHit(r);
+  if (r?.grade) onHit(r); // grade null: a note of a chord that waits for its other notes.
 }
 
 /* ---------- Transport ---------- */
@@ -1943,7 +1946,7 @@ function heard(string, strength, index, weak = false) {
   if (kept && !playing && !countin) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
-  press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs));
+  press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs), at);
 }
 
 // Every sound of the app goes through pluck or click: the microphone must not take it for the valiha.

@@ -131,7 +131,7 @@ test('nextGroup keeps the open notes of a strum after a hit inside it', () => {
 test('wait mode: the 6th note of a strum is hit while the clock holds on the first', () => {
   const s = createScorer(strum());
   const held = s.nextGroup(1);
-  const r = s.hit(5, 1, held); // 0.20 s before the note, out of the window
+  const r = s.hit(5, 1, held, 'high'); // 0.20 s before the note, out of the window. One note is enough.
   assert.equal(r.note.id, 5);
   assert.equal(r.grade, 'perfect');
   assert.equal(r.offset, null);
@@ -151,7 +151,7 @@ test('expect: wait mode gives the strings of the next group', () => {
   assert.deepEqual(s.expect(0, true), [3, 5]); // A chord before the clock reaches it.
   assert.deepEqual(s.expect(1, true), [3, 5]); // The held group.
   s.hit(3, 1, s.nextGroup(1));
-  assert.deepEqual(s.expect(1, true), [5]); // Only the open note of the group.
+  assert.deepEqual(s.expect(1, true), [3, 5]); // A try grades nothing: the chord is played again, together.
   s.hit(5, 1, s.nextGroup(1));
   assert.deepEqual(s.expect(1, true), [3]); // The next group.
   s.hit(3, 2, s.nextGroup(2));
@@ -196,9 +196,12 @@ test('chord tolerance: needed hits of a group', async () => {
 test('chord tolerance: wait mode lets the other notes of the group pass', () => {
   const chord = () => [note(0, 2, 1), note(1, 2, 3), note(2, 2, 5), note(3, 3, 2)];
   const none = createScorer(chord());
-  none.hit(1, 2, none.nextGroup(2), 'none');
-  none.hit(3, 2, none.nextGroup(2), 'none');
-  assert.deepEqual(none.nextGroup(2).map((n) => n.id), [2]); // The clock still waits for string 5.
+  assert.equal(none.hit(1, 2, none.nextGroup(2), 'none').grade, null);
+  assert.equal(none.hit(3, 2, none.nextGroup(2), 'none').grade, null);
+  assert.deepEqual(none.nextGroup(2).map((n) => n.id), [0, 1, 2]); // The clock still waits, nothing is graded.
+  const all = none.hit(5, 2, none.nextGroup(2), 'none');
+  assert.deepEqual(all.chord.map((n) => n.id), [0, 1, 2]);
+  assert.deepEqual(none.nextGroup(2).map((n) => n.id), [3]);
 
   const mid = createScorer(chord());
   assert.deepEqual(mid.hit(1, 2, mid.nextGroup(2), 'mid').passed, []);
@@ -220,4 +223,28 @@ test('chord tolerance: wait mode lets the other notes of the group pass', () => 
 
   const free = createScorer(chord()); // Wait mode off: no held group, no tolerance.
   assert.deepEqual(free.hit(1, 2, [], 'high').passed, []);
+});
+
+test('chord tolerance: the notes of a chord count only when played together', async () => {
+  const { TOGETHER } = await import('../app/src/score.js');
+  const chord = () => [note(0, 2, 1), note(1, 2, 3), note(2, 2, 5), note(3, 3, 2)];
+  const s = createScorer(chord());
+  assert.equal(s.hit(1, 2, s.nextGroup(2), 'mid', 10).grade, null);
+  assert.equal(s.hit(3, 2, s.nextGroup(2), 'mid', 10 + TOGETHER + 0.01).grade, null); // Too late: string 1 is forgotten.
+  assert.equal(s.grade(0), null);
+  const r = s.hit(5, 2, s.nextGroup(2), 'mid', 10 + TOGETHER + 0.05);
+  assert.equal(r.grade, 'perfect');
+  assert.deepEqual(r.chord.map((n) => n.id), [1, 2]);
+  assert.deepEqual(r.passed.map((n) => n.id), [0]);
+
+  // A strum: the span of the group widens the window.
+  const strum = createScorer([note(0, 2, 1), note(1, 2.05, 3), note(2, 2.1, 5)]);
+  strum.hit(1, 2, strum.nextGroup(2), 'mid', 0);
+  assert.equal(strum.hit(3, 2, strum.nextGroup(2), 'mid', TOGETHER + 0.05).grade, 'perfect');
+
+  // reset forgets the tries.
+  const t = createScorer(chord());
+  t.hit(1, 2, t.nextGroup(2), 'mid', 0);
+  t.reset();
+  assert.equal(t.hit(3, 2, t.nextGroup(2), 'mid', 0).grade, null);
 });
