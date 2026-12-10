@@ -229,9 +229,14 @@ Done:
   notes of the chord pass: no grade, not in the accuracy, "Notes tolérées"
   in the run summary. Cause: in a chord of 3 strings, the microphone
   sometimes misses the softest one, and wait mode held the clock on it.
+- "Taper le tempo": button near the tempo (phone: right of the
+  metronome), key T, Space, claps or strings on the microphone; 4 taps or
+  more set the tempo (`tap.js`).
 
 Open:
 - Help dialog on a phone (360 x 740 and 390 x 844): the tabs "Jouer" and
   "Repères" are taller than the dialog and scroll (before this task:
   "Repères" 745 px for about 570 px). The help needs shorter texts or one
   more tab.
+- "Taper le tempo" on a real microphone: claps and plucks checked only on
+  the low-cost recording (15 attacks of 16) and a synthetic signal.

@@ -244,6 +244,7 @@ hover, and nothing helped the practice.
 | `app/src/instruments.js` | logic agent | Valihas of the learner: storage, check, migration, new valiha |
 | `app/src/retune.js`, `pitch.js`, `mic.js`, `mic-worklet.js` | logic agent | Tuner screen "Accorder", pitch detection, shared microphone input and its AudioWorklet. `pitch.js` is pure |
 | `app/src/hear.js` | logic agent | Strings of a real valiha heard on the microphone ("Jouer au micro"). Pure |
+| `app/src/tap.js` | logic agent | "Taper le tempo": tempo of the taps, attacks heard on the microphone. Pure |
 | `app/src/repertoire.js` | UI agent | "Séance du jour" and repertoire: slots of the session, search and filters. Pure |
 | `app/src/disks.js` | UI agent | "Mes disques": share code of a disc, zip reading, received discs in storage. Pure |
 | `app/src/keep.js` | UI agent | "Garder ce que je viens de jouer": microphone buffer, notes, sound window, draft. Pure |
@@ -694,6 +695,22 @@ annulaire (A), 5 auriculaire (Au).
   notes arrivent sur le cercle", "Chaque note avance vers sa corde. Un
   cercle se referme sur la corde : jouez quand il la touche. Le centre du
   cercle montre la note à jouer, les suivantes, le jugement et la série."
+
+### `app/src/tap.js`
+
+"Taper le tempo". Pure, no DOM.
+
+- `tapBpm(times)`: `times` in ms, increasing. The last 8 taps; the
+  intervals from 250 to 2000 ms; `60000 / median interval`. `null` with
+  fewer than 2 taps or no interval kept.
+- `createTapDetector({ sampleRate })` returns `{ push(samples, firstIndex) }`:
+  the sample indexes of the attacks (claps, plucks, any short sound) in a
+  block of any size. Frames of 256 samples of the first difference of the
+  samples (a simple high-pass: an attack has more high frequencies than the
+  hum and the ringing strings). An attack: frame RMS over 6 times the noise
+  floor (lowest frame RMS of the last second, at least 1e-4), over 0.002,
+  over 2 times the frame two frames before; at most one attack in 150 ms.
+  The low-cost microphone recording gives 15 attacks for 16 plucks.
 
 ### `app/src/calibrate.js`
 
@@ -1606,6 +1623,27 @@ From the mockup D.
   A click on the value opens a number field: Enter sets the value (clamped),
   Escape or a click outside cancels. Tooltip: "N bpm, P % du tempo de base.
   Cliquez pour saisir."
+- "Taper le tempo" (`#tap`, icon button with a hand, tooltip "Taper le
+  tempo (T)"): right of the tempo; on a phone in portrait, right of the
+  metronome on the row of the play buttons (under 380 px the floor buttons
+  are 3.2 rem so that both fit). The first tap (click or key T) starts a
+  session: the lesson pauses, the count-in and listen stop, the button is
+  pressed, the value reads "Tapez" (no unit) until the second tap, then the
+  measured tempo (`tapBpm`). A tap: the key T, Space (it does not start the
+  lesson during a session), a click on `#tap`, or an attack heard on the
+  microphone (`createTapDetector`): the microphone of "Jouer au micro" when
+  it is on, else a microphone for the session only, closed at its end. A
+  tap less than 250 ms from a kept tap is the same tap (the key and its
+  sound on the microphone). During a session a string heard plays,
+  scores and keeps nothing. End: 2 s with no tap, 16 s after the start, or
+  Escape (cancel). With 4 taps or more the tempo becomes the measure
+  (`setBpm`, 50 % to 150 % of the base); out of range, the toast "Tempo
+  tapé : N bpm. Limité à M bpm (50 à 150 % du tempo de base)." With fewer
+  taps: "Tempo inchangé : tapez au moins 4 temps." and the tempo of before.
+  A new lesson or the tuner screen cancels the session. When the
+  microphone does not open: "Micro indisponible : tapez T, espace ou le
+  bouton." once per page, and the session goes on with the keys and the
+  button.
 - Metronome: one click per beat, accent on the first beat of the bar. The
   state is the `metronome` setting. While wait mode holds the clock, there
   is no click.
@@ -1806,6 +1844,7 @@ in the studio, no scroll):
   previous or next section; up and down arrows change the tempo by 4 bpm;
   Home goes to the start of the range; digits 0 to 9 select a section (0 is
   "Tout"); B loop; M metronome; V the next version (2 layers or more);
+  T "Taper le tempo" (Space taps too during a session, Escape cancels it);
   ? opens the help; / opens the repertoire (section "Repertoire"). No
   string key uses /.
 - Keys do nothing in a text field, with Ctrl, Meta or Alt, or when a modal
@@ -1923,7 +1962,9 @@ its tuning (tuner screen) are the only setting. Tune first.
   jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il
   la touche. Le centre du cercle montre la note à jouer, les suivantes, le
   jugement et le nombre de notes réussies d'affilée.", then the versions:
-  "Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.", then the focus
+  "Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.", then the tap tempo: "Taper le tempo : le
+  bouton à la main ou T, puis au moins 4 temps, au clavier ou en claquant
+  des mains.", then the focus
   mode: "Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec
   « Tombent », la feuille prend la place et le valiha devient une
   miniature."

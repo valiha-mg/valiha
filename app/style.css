@@ -817,8 +817,9 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .drawer-only { display: grid; gap: .8rem; }
   .drawer-only .btn { display: flex; align-items: center; gap: 8px; height: 44px; }
   /* Floor: the track, then the bottom bar on two rows. Row 2: the arrival of the notes (left) and the tempo (right).
-     Row 3: the play buttons at the centre, the metronome on their right. Widths (px): at 390, 211 + 141 of 366;
-     at 360 (no "bpm" unit), 211 + 110 of 336; row 3, 212 at the centre and 36 in a side column of 60 at least. */
+     Row 3: the play buttons at the centre, the metronome and "Taper le tempo" on their right. Widths (px): at 390,
+     211 + 141 of 366; at 360 (no "bpm" unit), 211 + 110 of 336; row 3 at 390, 212 at the centre and 76 in a side
+     column of 73 (the gutter takes the rest); under 380 px the buttons are 32 px (196 + 66 in a side column of 66). */
   .floor { gap: .4rem; padding: 1rem 1.2rem calc(.8rem + env(safe-area-inset-bottom, 0px)); }
   .track { gap: .3rem 1rem; }
   .chips { gap: .4rem; }
@@ -836,6 +837,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .chipx.verbtn { display: grid; }
   .transport { grid-row: 3; grid-column: 2; gap: .2rem; }
   #metro { grid-row: 3; grid-column: 3; justify-self: start; }
+  #tap { grid-row: 3; grid-column: 3; justify-self: start; margin-left: 4rem; } /* Right of the metronome. */
   .top .keepbtn { display: none; }
   .floor .keepbtn { display: grid; grid-row: 3; grid-column: 1; justify-self: end; }
   #sound { display: none; }
@@ -857,7 +859,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .cons { display: none; }
   .tube svg#ring { width: min(84vw, 29dvh - 3rem); height: min(84vw, 29dvh - 3rem); }
 }
-@media (max-width: 389px) { .bpm .unit { display: none; } }
+/* No "bpm" unit where the tempo has no room: phone portrait under 390 px, phone landscape under 700 px (with "Taper le tempo"). */
+@media (max-width: 389px), (max-width: 699px) and (orientation: landscape) and (max-height: 500px) { .bpm .unit { display: none; } }
+/* Under 380 px the buttons of the floor are smaller: the metronome and "Taper le tempo" fit in a side column of 58 px. */
+@media (max-width: 379px) { .floor .ibtn { width: 3.2rem; height: 3.2rem; } #tap { margin-left: 3.4rem; } }
 /* Phone portrait, arrival modes "out" and "in": the sheet takes the height of its content, the ring takes the rest
    (at least 24 % of the height). */
 @media (max-width: 960px) and (orientation: portrait), (max-width: 960px) and (min-height: 501px) {
@@ -882,6 +887,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .floor .arrival { grid-row: 2; grid-column: 1; justify-self: end; }
   .arrival button { padding: 0 .4rem; font-size: 1rem; }
   .mixer { display: flex; grid-row: 2; grid-column: 3; gap: .4rem; }
+  #tap { margin-left: 0; }
   .top .keepbtn { display: grid; }
   .floor .keepbtn { display: none; }
   .transport { grid-row: 2; }

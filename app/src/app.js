@@ -29,6 +29,7 @@ import { loadInstruments, saveInstruments, makeInstrument, copyName, isPreset } 
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.js';
 import { createHearing, WEAK } from './hear.js';
+import { tapBpm, createTapDetector } from './tap.js';
 import { createKeep, keepNotes, freeDraft, refString, RATE, MIN_NOTES } from './keep.js';
 import { getTake, putTake } from './takes.js';
 
@@ -38,7 +39,7 @@ const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi:
 const NO_LESSON = 'Aucune leçon chargée';
 const TUNING_ON = "Inactif pendant l'accordage";
 const WAIT_LABEL = 'Mode attente : le morceau attend la bonne corde';
-const TRANSPORT = ['restart', 'play', 'loop', 'wait', 'listen', 'metro', 'slower', 'faster', 'bpm'];
+const TRANSPORT = ['restart', 'play', 'loop', 'wait', 'listen', 'metro', 'slower', 'faster', 'bpm', 'tap'];
 const APP_SOUND = 500; // ms. The microphone ignores a string that starts this long after the start of an app sound.
 const EXPECT_AHEAD = 0.4; // s. Without wait mode, the microphone waits for the strings of the open notes this far ahead.
 const HEAR_DELAY = 0.25; // s. A string heard on the microphone comes about this late (hear.js, blocks): misses wait for it.
@@ -184,6 +185,7 @@ function saveState(patch) {
 }
 function openTuning() {
   if (!tuning || tuneOn()) return;
+  endTap(true);
   if (countin) stopCountIn();
   setPlaying(false);
   setDrawer(false);
@@ -870,6 +872,75 @@ on('bpm', () => {
   input.focus();
   input.select();
 });
+
+/* ---------- Taper le tempo ---------- */
+// The learner taps or claps the beat: key T, Space, the button #tap, or any short sound on the microphone (tap.js).
+// The first tap starts the session. It ends 2 s after the last tap, 16 s after the start, or on Escape (cancel).
+// With 4 taps or more, the tempo becomes the measure.
+let tapping = null; // The session: { times (performance.now(), ms), detector, mic (a microphone of the session), idle, limit }.
+function tap() {
+  if (tapping) { addTap(performance.now()); return; }
+  if (!lesson || tuneOn()) return;
+  if (countin) stopCountIn();
+  setPlaying(false);
+  if (listen) setListen(false);
+  const s = tapping = { times: [], detector: null, mic: null, idle: 0, limit: setTimeout(() => endTap(), 16000) };
+  $('tap').setAttribute('aria-pressed', 'true');
+  addTap(performance.now());
+  // Play on the microphone gives its samples (onSamples). Else a microphone for the session, opened in this gesture.
+  if (micState === 'off') openTapMic(s);
+}
+async function openTapMic(s) {
+  try {
+    const m = await openMic({ onSamples: (block, first) => {
+      if (tapping !== s || !s.mic) return;
+      // ponytail: the clock comes from this block alone, so the delay of the message moves a tap by a few ms. The
+      // median of the intervals hides it. Use the clock of onSamples (minimum over the blocks) if it shows.
+      const sr = s.mic.sampleRate;
+      tapSamples(block, first, sr, { audio: 0, perf: performance.now() - ((first + block.length) / sr) * 1000 });
+    } });
+    if (tapping === s) s.mic = m; else m.close();
+  } catch {
+    if (tapping === s && !openTapMic.told) toast('Micro indisponible : tapez T, espace ou le bouton.');
+    openTapMic.told = true; // Once per page: a computer with no microphone would show it at each session.
+  }
+}
+// The attacks heard in one microphone block become taps. clk: see micPerf. The input latency of the microphone is out.
+function tapSamples(block, first, sr, clk) {
+  tapping.detector ??= createTapDetector({ sampleRate: sr });
+  for (const i of tapping.detector.push(block, first)) addTap(micPerf(i, sr, clk) - settings.micLatencyMs);
+}
+function addTap(at) {
+  const s = tapping;
+  // The key or the click and its sound on the microphone are one tap.
+  if (s.times.some((x) => Math.abs(x - at) < 250)) return;
+  s.times = [...s.times, at].sort((a, b) => a - b);
+  clearTimeout(s.idle);
+  s.idle = setTimeout(() => endTap(), 2000);
+  const v = tapBpm(s.times);
+  $('bpmn').textContent = v ? Math.round(v) : 'Tapez';
+  $('bpm').querySelector('.unit').hidden = !v;
+}
+// cancel: Escape, the lesson or the tuner screen opens. The tempo stays.
+function endTap(cancel = false) {
+  const s = tapping;
+  if (!s) return;
+  tapping = null;
+  clearTimeout(s.idle);
+  clearTimeout(s.limit);
+  s.mic?.close();
+  $('tap').setAttribute('aria-pressed', 'false');
+  $('bpm').querySelector('.unit').hidden = false;
+  const v = tapBpm(s.times);
+  if (!cancel && s.times.length >= 4 && v) {
+    setBpm(v);
+    if (bpm !== Math.round(v)) toast(`Tempo tapé : ${Math.round(v)} bpm. Limité à ${bpm} bpm (50 à 150 % du tempo de base).`, 5000);
+    return;
+  }
+  setBpm(bpm); // The tempo of before, in place of "Tapez" or the measure.
+  if (!cancel) toast('Tempo inchangé : tapez au moins 4 temps.');
+}
+on('tap', tap);
 
 function setListen(value) {
   if (value) closeRun(false);
@@ -1615,6 +1686,7 @@ function showLesson() {
 }
 
 async function openLesson(id) {
+  endTap(true);
   if (lesson) closeRun(false);
   if (countin) stopCountIn();
   setPlaying(false);
@@ -1673,7 +1745,7 @@ async function start() {
   clearTimeout(slow);
   applyInstrument(false);
   bindPointer($('ring'), press);
-  bindKeys(codes, press, togglePlay);
+  bindKeys(codes, press, () => (tapping ? tap() : togglePlay())); // Space is a tap during a session of taps.
 
   const midi = createMidi(tuning, press, midiState, { octave: () => settings.midiOctave });
   $('midi').onclick = () => { if (!disabled($('midi'))) midi.connect(); };
@@ -1840,6 +1912,7 @@ function onSamples(block, first) {
   // ponytail: it may rise by 0.01 ms per block (about 0.5 ms/s), so that a drift of the two clocks does not stay hidden.
   const off = now - ((first + block.length) / sr) * 1000;
   clock = { audio: 0, perf: clock ? Math.min(off, clock.perf + 0.01) : off };
+  if (tapping) tapSamples(block, first, sr, clock);
   if (kept) { kept.push(block, first); showKeep(); }
   if (!reduce) { // Reduced motion: a still dot, and the text "Micro actif" says it.
     const db = 20 * Math.log10(Math.sqrt(sum / block.length) + 1e-9);
@@ -1859,6 +1932,7 @@ function onSamples(block, first) {
 // String `string` heard on the microphone, strength 0 to 1, its attack at sample `index` of the stream.
 // weak: heard under the level of a note (hear.js): the membrane shows it, the score does not take it.
 function heard(string, strength, index, weak = false) {
+  if (tapping) return; // Taper le tempo: a string heard is a tap only.
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
   if (micCalib) { if (!weak) micCalib(at); return; } // Calibration: no score, no light.
@@ -1921,7 +1995,7 @@ async function fillKeyHelp() {
   const keyed = new Set(codes.values()), none = tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
   $('keysnone').hidden = !none.length;
   if (none.length) $('keysnone').textContent = none.length > 1 ? `Les cordes ${numberList(none)} n'ont pas de touche.` : `La corde ${none[0]} n'a pas de touche.`;
-  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV']);
+  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV', 'KeyT']);
   keyLabel.clear();
   for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
   for (const hand of ['left', 'right']) {
@@ -1934,6 +2008,7 @@ async function fillKeyHelp() {
   $('kbdb').textContent = printed.get('KeyB');
   $('kbdm').textContent = printed.get('KeyM');
   $('kbdv').textContent = printed.get('KeyV');
+  $('kbdt').textContent = printed.get('KeyT');
 }
 
 /* ---------- Keyboard shortcuts (the string keys and Space are in bindKeys) ---------- */
@@ -1955,6 +2030,7 @@ function chipStep(d) {
 function escape() {
   if (app.dataset.drawer === 'open') setDrawer(false);
   else if (helpOpen()) return; // The browser closes the popover.
+  else if (tapping) endTap(true);
   else if (countin) stopCountIn();
   else if (playing) setPlaying(false);
   else if (lesson && !$('summary').hidden) seek(range.start);
@@ -1979,6 +2055,7 @@ addEventListener('keydown', (e) => {
     Home: () => seek(range.start),
     KeyB: () => setLoop(!loop),
     KeyM: () => setSetting('metronome', !settings.metronome),
+    KeyT: tap,
     KeyV: count > 1 ? () => setVersion((version % count) + 1) : null,
   }[e.code];
   if (!act || (e.repeat && !e.code.startsWith('Arrow'))) return;

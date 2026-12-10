@@ -39,6 +39,7 @@ try {
   <symbol id="i-mute" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-tap" viewBox="0 0 24 24"><path d="M10 2v12a2 2 0 0 0 4 0V2"/><path d="M6.8 13a6 6 0 0 0 0 6"/><path d="M17.2 13a6 6 0 0 1 0 6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 12h20M6 12v4M10 12v4M14 12v4M18 12v4"/></symbol>
   <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M8 2h8l4 10H4L8 2Z"/><path d="M12 12v6"/><path d="M8 22v-2c0-1.1.9-2 2-2h4a2 2 0 0 1 2 2v2H8Z"/></symbol>
@@ -325,6 +326,7 @@ try {
         <button class="bpm" id="bpm" type="button" title="Cliquez pour saisir le tempo."><b id="bpmn">60</b><span class="unit"> bpm</span></button>
         <button class="ibtn" id="faster" type="button" aria-label="Accélérer" title="Accélérer"><svg class="i"><use href="#i-plus"/></svg></button>
       </div>
+      <button class="ibtn" id="tap" type="button" aria-pressed="false" aria-label="Taper le tempo (T)" title="Taper le tempo (T)"><svg class="i"><use href="#i-tap"/></svg></button>
       <!-- The version of the learner (app.js, showVersion). Phone: the button next to "Tout". -->
       <button class="verbtn" id="verbtn" type="button" popovertarget="vermenu" aria-haspopup="menu" aria-expanded="false" aria-label="Version" title="Version" data-off><svg class="i"><use href="#i-layers"/></svg><span id="vername"></span></button>
     </div>
@@ -344,6 +346,7 @@ try {
     <p>Sur l'écran, posez plusieurs doigts pour un accord. Appuyez puis glissez sur les cordes pour gratter.</p>
     <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
     <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et MIDI : Calibrer mesure le décalage du micro. Si le micro manque une corde d'un accord, réglez « Accords en mode attente » (onglet Son et jeu).</p>
+    <p>Taper le tempo : le bouton à la main ou T, puis au moins 4 temps, au clavier ou en claquant des mains.</p>
     <p>Dans la barre du bas, à gauche, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
     <p>Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.</p>
     <p>Pour changer le son du valiha : Réglages, onglet Son et jeu. « Écouter » fait entendre le son choisi.</p>
@@ -368,6 +371,7 @@ try {
         <li><kbd>←</kbd><kbd>→</kbd><span>Note précédente, suivante</span></li>
         <li><kbd>Maj</kbd><kbd>←</kbd><kbd>→</kbd><span>Passage précédent, suivant</span></li>
         <li><kbd>↑</kbd><kbd>↓</kbd><span>Tempo plus, moins</span></li>
+        <li><kbd id="kbdt">T</kbd><span>Taper le tempo</span></li>
         <li><kbd>Début</kbd><span>Revenir au début</span></li>
         <li><kbd>0 à 9</kbd><span>Choisir un passage</span></li>
         <li><kbd id="kbdb">B</kbd><span>Boucle</span></li>
