@@ -436,6 +436,12 @@ Times are song seconds (base tempo).
   groups. `CHORD = 0.03`: a group that spans at most `CHORD` is a chord
   (played at once), a longer group is a strum.
 - `firstGroup(notes)`: the first group of a list of notes sorted by time.
+- Chord tolerance of wait mode: `TOLERANCES = ['none', 'mid', 'high']`
+  (setting `chordTolerance`). `needed(size, tolerance)`: the hit notes of a
+  group of `size` notes that let the clock go on: `none` all of them, `mid`
+  `ceil(2 * size / 3)` (2 of 3, 2 of 2, 3 of 4), `high` 1. A microphone
+  often misses the softest string of a chord: the tolerance stops the wait
+  on a string that the learner played but the app did not hear.
 - `createScorer(notes)` (notes sorted by time) returns an object:
   - `hit(string, t, held = [])`: finds the closest unjudged note on this
     string with `|note.time - t| <= WINDOWS.good`. Grades it `'perfect'` or
@@ -445,6 +451,11 @@ Times are song seconds (base tempo).
     A press on the string of an open note of `held` hits that note at any
     `t`, with grade `'perfect'` and `offset: null` (the clock waits, so
     there is no timing error; no offset goes into `meanOffset`).
+    Fourth argument `tolerance = 'none'`: after a hit on a held note, when
+    the hit notes of its group reach `needed`, the other open notes of the
+    group pass. A passed note has no grade, is not in the accuracy and
+    does not break the series. The result has `passed`: the notes that
+    passed with this hit (empty in most cases).
   - `wrong()`: counts one wrong press (a press with no note near). The app
     calls it when `hit` returns `null` during a run.
   - `expire(t)`: grades as `'miss'` every unjudged note with
@@ -458,7 +469,10 @@ Times are song seconds (base tempo).
     notes just before `t`, because the microphone hears a string late.
   - `reset(from = 0, to = Infinity)`: clears the grades and offsets of notes
     with `from <= time < to`, sets the wrong presses to 0.
-  - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null`.
+  - `grade(noteId)`: `'perfect' | 'good' | 'miss' | null` (`null` for a
+    passed note).
+  - `isOpen(noteId)`: no grade and not passed. The guide uses it, so that
+    a passed note leaves the guide at once.
   - `accuracyIn(from, to)`: the accuracy of the judged notes with
     `from <= time < to` (a section), `(perfect + 0.7 * good) / judged`, or
     `null` when no note of the range is judged. No wrong press in it (a
@@ -566,6 +580,7 @@ cabinet" and section "Repertoire").
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
+| `chordTolerance` | `none`, `mid`, `high` | "Accords en mode attente": "Toutes les notes", "2 notes sur 3" (default), "Une note suffit". The hit notes of a chord or strum that let wait mode go on (`needed` of `score.js`). A bad value gives `mid` |
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
@@ -608,7 +623,8 @@ cabinet" and section "Repertoire").
     button "Écouter" on the line of the label, which plays do 4, mi 4,
     sol 4, do 5 with the chosen sound, also when the valiha sound is off;
     Volume de la valiha, Volume du métronome), group "Jeu" (Décompte avant
-    de jouer, Accélérer à chaque boucle réussie).
+    de jouer and Accords en mode attente on one row, `.set-pair`, so that
+    the tab fits at 360 x 740; Accélérer à chaque boucle réussie).
   - "Micro et MIDI": group "Toucher et clavier" (Décalage de latence with
     "Calibrer"; it moved here from "Jeu" on 2026-12-09 so that the tab
     "Son et jeu" keeps its height with no scroll), group "Micro"
@@ -1699,8 +1715,9 @@ in the studio, no scroll):
   - Title: "Leçon terminée", "Passage terminé : name" or "Sélection
     terminée".
   - "Nouveau record" when a complete run beats an earlier record.
-  - Précision, Parfait, Bien, Raté, "Fausses notes" (only when > 0), on
-    one row. No stars, no combo, no XP.
+  - Précision, Parfait, Bien, Raté, "Fausses notes" (only when > 0),
+    "Notes tolérées" (passed notes of the chord tolerance, only when > 0),
+    on one row. No stars, no combo, no XP.
   - "Record : N %", or "Ancien record : N %" with a new record. It is the
     record of the version played (`versionBest`); a lesson with 2 layers or
     more names it: "Record (Simple) : 92 %".
@@ -1897,7 +1914,9 @@ its tuning (tuner screen) are the only setting. Tune first.
   scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
   entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
   l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et
-  MIDI : Calibrer mesure le décalage du micro." The same tab ends with the
+  MIDI : Calibrer mesure le décalage du micro. Si le micro manque une
+  corde d'un accord, réglez « Accords en mode attente » (onglet Son et
+  jeu)." The same tab ends with the
   arrival of the notes: "Dans la barre du bas, à gauche, choisissez d'où
   arrivent les notes. « Tombent » : elles tombent sur la feuille du
   pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle

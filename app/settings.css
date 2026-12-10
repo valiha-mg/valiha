@@ -48,6 +48,9 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .set-panel[hidden] { display: grid !important; visibility: hidden; } /* Over [hidden] of style.css: it keeps its place. */
 .set-group { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .set-group .label { margin: 0; }
+/* Two short fields on one row ("Son et jeu" keeps its height at 360 x 740). The label goes at the bottom of its cell. */
+.set-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.set-pair select { width: 100%; }
 .settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .settings legend, .set-field > label:not(.set-check), .set-head > span { display: block; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 /* A label with a button on its right ("Son du valiha" and "Écouter"). */

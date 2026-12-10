@@ -185,3 +185,39 @@ test('accuracyIn: accuracy of the judged notes of a range, null with none judged
   assert.equal(s.accuracyIn(2.5, 5), 0);
   assert.equal(s.accuracyIn(0, 5), 1.7 / 4);
 });
+
+test('chord tolerance: needed hits of a group', async () => {
+  const { needed } = await import('../app/src/score.js');
+  assert.deepEqual([1, 2, 3, 4].map((n) => needed(n, 'none')), [1, 2, 3, 4]);
+  assert.deepEqual([1, 2, 3, 4].map((n) => needed(n, 'mid')), [1, 2, 2, 3]);
+  assert.deepEqual([1, 2, 3, 4].map((n) => needed(n, 'high')), [1, 1, 1, 1]);
+});
+
+test('chord tolerance: wait mode lets the other notes of the group pass', () => {
+  const chord = () => [note(0, 2, 1), note(1, 2, 3), note(2, 2, 5), note(3, 3, 2)];
+  const none = createScorer(chord());
+  none.hit(1, 2, none.nextGroup(2), 'none');
+  none.hit(3, 2, none.nextGroup(2), 'none');
+  assert.deepEqual(none.nextGroup(2).map((n) => n.id), [2]); // The clock still waits for string 5.
+
+  const mid = createScorer(chord());
+  assert.deepEqual(mid.hit(1, 2, mid.nextGroup(2), 'mid').passed, []);
+  const r = mid.hit(3, 2, mid.nextGroup(2), 'mid');
+  assert.deepEqual(r.passed.map((n) => n.id), [2]);
+  assert.deepEqual(mid.nextGroup(2).map((n) => n.id), [3]); // The clock goes on to the next group.
+  assert.equal(mid.grade(2), null);
+  assert.equal(mid.isOpen(2), false);
+  const s = mid.stats();
+  assert.equal(s.passed, 1);
+  assert.equal(s.judged, 2);
+  assert.equal(s.accuracy, 1); // A passed note is not in the accuracy.
+  mid.reset();
+  assert.equal(mid.isOpen(2), true);
+  assert.equal(mid.stats().passed, 0);
+
+  const high = createScorer(chord());
+  assert.deepEqual(high.hit(5, 2, high.nextGroup(2), 'high').passed.map((n) => n.id), [0, 1]);
+
+  const free = createScorer(chord()); // Wait mode off: no held group, no tolerance.
+  assert.deepEqual(free.hit(1, 2, [], 'high').passed, []);
+});

@@ -220,3 +220,18 @@ Done:
 
 Open:
 - The studio has no field to set `group`: a teacher edits `lesson.json`.
+
+## Test on a real valiha (Donovan, 2026-12-10)
+
+Done:
+- Chord tolerance of wait mode: setting "Accords en mode attente" ("Toutes
+  les notes", "2 notes sur 3" by default, "Une note suffit"). The other
+  notes of the chord pass: no grade, not in the accuracy, "Notes tolérées"
+  in the run summary. Cause: in a chord of 3 strings, the microphone
+  sometimes misses the softest one, and wait mode held the clock on it.
+
+Open:
+- Help dialog on a phone (360 x 740 and 390 x 844): the tabs "Jouer" and
+  "Repères" are taller than the dialog and scroll (before this task:
+  "Repères" 745 px for about 570 px). The help needs shorter texts or one
+  more tab.

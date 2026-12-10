@@ -4,6 +4,13 @@ export const WINDOWS = { perfect: 0.08, good: 0.18 }; // Half widths. Wide: a hu
 export const STRUM_GAP = 0.06; // A note that starts at most this long after the previous note is in the same group.
 export const CHORD = 0.03; // A group that spans at most this long is played at once (a chord), else it is a strum.
 
+// Chord tolerance of wait mode: the hit notes of a group that let the clock go on. 'none': all, 'mid': 2 of 3,
+// 'high': one note.
+export const TOLERANCES = ['none', 'mid', 'high'];
+export function needed(size, tolerance) {
+  return tolerance === 'high' ? 1 : tolerance === 'mid' ? Math.ceil((2 * size) / 3) : size;
+}
+
 // The first group of a list of notes sorted by time: a chord or a strum.
 export function firstGroup(notes) {
   let e = 1;
@@ -15,13 +22,20 @@ export function firstGroup(notes) {
 export function createScorer(notes) {
   const grades = new Map(); // note id -> 'perfect' | 'good' | 'miss'
   const offsets = new Map(); // note id -> press time minus note time, for hits
+  const passed = new Set(); // note ids that the chord tolerance let pass: no grade, not in the accuracy.
   let wrong = 0; // Presses that match no note.
-  const open = (n) => !grades.has(n.id);
+  const open = (n) => !grades.has(n.id) && !passed.has(n.id);
+  // The group (chord or strum) of the note at index k.
+  const groupAt = (k) => {
+    while (k > 0 && notes[k].time - notes[k - 1].time <= STRUM_GAP) k--;
+    return firstGroup(notes.slice(k));
+  };
 
   return {
     // held: the open notes that wait mode holds the clock for. A press on the string of one of them
     // hits it at any song time and grades 'perfect', with no offset: the clock waits, so there is no timing error.
-    hit(string, t, held = []) {
+    // tolerance: when the hit notes of the held group reach `needed`, its other open notes pass (`passed`).
+    hit(string, t, held = [], tolerance = 'none') {
       let best = held.find((n) => n.string === string && open(n)) ?? null;
       const waited = best !== null;
       if (!waited) for (const n of notes) {
@@ -33,7 +47,13 @@ export function createScorer(notes) {
       const offset = waited ? null : t - best.time;
       grades.set(best.id, grade);
       if (!waited) offsets.set(best.id, offset);
-      return { note: best, grade, offset };
+      let pass = [];
+      if (waited) {
+        const group = groupAt(notes.indexOf(best));
+        if (group.filter((n) => grades.has(n.id)).length >= needed(group.length, tolerance)) pass = group.filter(open);
+        for (const n of pass) passed.add(n.id);
+      }
+      return { note: best, grade, offset, passed: pass };
     },
 
     // A press on a string with no note near. It lowers the accuracy.
@@ -65,13 +85,18 @@ export function createScorer(notes) {
 
     reset(from = 0, to = Infinity) {
       for (const n of notes) {
-        if (n.time >= from && n.time < to) { grades.delete(n.id); offsets.delete(n.id); }
+        if (n.time >= from && n.time < to) { grades.delete(n.id); offsets.delete(n.id); passed.delete(n.id); }
       }
       wrong = 0;
     },
 
     grade(noteId) {
       return grades.get(noteId) ?? null;
+    },
+
+    // No grade and not passed: the note is still to play.
+    isOpen(noteId) {
+      return !grades.has(noteId) && !passed.has(noteId);
     },
 
     // Accuracy of the judged notes with from <= time < to (a section), or null when none is judged.
@@ -92,6 +117,7 @@ export function createScorer(notes) {
         ...count,
         wrong,
         judged,
+        passed: passed.size,
         total: notes.length,
         accuracy: (count.perfect + 0.7 * count.good) / Math.max(1, judged + wrong),
         meanOffset: offs.length ? offs.reduce((a, b) => a + b, 0) / offs.length : null,

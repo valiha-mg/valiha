@@ -656,7 +656,7 @@ function press(i, velocity = 100, at = null) {
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
   const lag = scoring && !wait && at === null ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
-  const r = scoring ? scorer.hit(i, (at ?? t) - lag, heldGroup()) : null;
+  const r = scoring ? scorer.hit(i, (at ?? t) - lag, heldGroup(), settings.chordTolerance) : null;
   if (scoring && !r) {
     scorer.wrong(t);
     ring.wrong(i);
@@ -793,6 +793,7 @@ function showSummary(s, full, before) {
   $('sumrecord').hidden = !record;
   const figs = [['Précision', pct(s.accuracy)], ['Parfait', s.perfect], ['Bien', s.good], ['Raté', s.miss]];
   if (s.wrong > 0) figs.push(['Fausses notes', s.wrong]);
+  if (s.passed > 0) figs.push(['Notes tolérées', s.passed]);
   $('sumfigs').replaceChildren(...figs.map(([dt, dd]) => {
     const d = document.createElement('div');
     d.append(Object.assign(document.createElement('dt'), { textContent: dt }), Object.assign(document.createElement('dd'), { textContent: dd }));
@@ -929,7 +930,7 @@ function advance(dt) {
 function updateGuide(at) {
   const pending = shown.filter((n) => (listen || runClosed
     ? n.time >= at
-    : n.time >= at - WINDOWS.good && scorer.grade(n.id) === null));
+    : n.time >= at - WINDOWS.good && scorer.isOpen(n.id)));
   const group = firstGroup(pending);
   showComing(pending.slice(group.length, group.length + 3));
   // The next strings of each hand: its strings in the group, or else its next note and the notes of its chord.

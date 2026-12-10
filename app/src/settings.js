@@ -4,13 +4,14 @@ import { runCalibration } from './calibrate.js';
 import { createAudio, SOUNDS } from './audio.js';
 import { changedStrings } from './tuning.js';
 import { FINGERINGS } from './fingers.js';
+import { TOLERANCES } from './score.js';
 
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard',
+  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid',
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -38,6 +39,7 @@ const RULES = {
   arrival: oneOf('fall', 'out', 'in'),
   focus: bool,
   sound: oneOf(...SOUNDS.map((x) => x.id)),
+  chordTolerance: oneOf(...TOLERANCES),
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
@@ -124,8 +126,10 @@ const HTML = `<header><h2 id="set-title">Réglages</h2>
       <div class="set-row"><input id="set-metro" type="range" name="metronomeVolume" min="0" max="100" step="5"><output for="set-metro"></output></div></div>
   </section>
   <section class="set-group"><h3 class="label">Jeu</h3>
-    <div class="set-field"><label for="set-countin">Décompte avant de jouer</label>
+    <div class="set-pair"><div class="set-field"><label for="set-countin">Décompte avant de jouer</label>
       <select id="set-countin" name="countIn"><option value="0">Aucun</option><option value="1">1 mesure</option><option value="2">2 mesures</option></select></div>
+    <div class="set-field"><label for="set-tolerance">Accords en mode attente</label>
+      <select id="set-tolerance" name="chordTolerance"><option value="none">Toutes les notes</option><option value="mid">2 notes sur 3</option><option value="high">Une note suffit</option></select></div></div>
     <div class="set-field"><label class="set-check"><input type="checkbox" name="trainer">Accélérer à chaque boucle réussie</label></div>
   </section>`)}
   ${panel('input', `<section class="set-group"><h3 class="label">Toucher et clavier</h3>

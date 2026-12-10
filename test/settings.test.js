@@ -15,8 +15,13 @@ test('key and defaults', () => {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-    membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard',
+    membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid',
   });
+});
+
+test('chordTolerance: none, mid or high, else mid', () => {
+  for (const chordTolerance of ['none', 'mid', 'high']) assert.equal(loadSettings(saved({ chordTolerance })).chordTolerance, chordTolerance);
+  for (const chordTolerance of ['Haute', 2, null]) assert.equal(loadSettings(saved({ chordTolerance })).chordTolerance, 'mid');
 });
 
 test('sound: one of the ids of SOUNDS, else the default', () => {
