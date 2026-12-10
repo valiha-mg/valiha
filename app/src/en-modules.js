@@ -118,6 +118,8 @@ export default {
   // Guided tour (tour.js)
   "Les cordes": "The strings",
   "Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.": "Each point is a string. Touch it to play. Put several fingers down for a chord, slide to strum. The colour shows the hand.",
+  "Jouer au toucher": "Play by touch",
+  "Touchez un point pour jouer sa corde. Touchez la zone claire entre deux points, ou glissez vers l'extérieur entre eux, pour jouer les deux cordes. Plusieurs doigts font un accord, un glissé le long du cercle gratte.": "Touch a point to play its string. Touch the light zone between two points, or slide outwards between them, to play the two strings. Several fingers play a chord, a slide along the ring strums.",
   "Les notes tombent sur la feuille du pupitre": "The notes fall on the sheet of the lectern",
   "Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.": "Play the string when its note touches the bridge. Under the columns, the sheet names the next string, the hand and the finger.",
   "Les notes arrivent sur le cercle": "The notes come on the ring",

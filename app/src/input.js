@@ -28,31 +28,58 @@ export async function printedKeys(codes) {
 
 export const isTextField = (el) => el?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
 
-// pointerdown plays at once: no click delay on touch screens. A pressed pointer that slides plays each
-// new string it enters (a strum). Each pointer has its own state, so several fingers play together.
-export function bindPointer(svg, onString) {
-  const under = new Map(); // pointerId -> string index under the pointer, -1 between strings
-  const stringAt = (target) => {
-    const g = target?.closest?.('[data-i]');
-    return g && svg.contains(g) ? Number(g.dataset.i) : -1;
+// Zones of the ring (viewBox 600, centre 300,300, angle 0 at the top, clockwise), from the hollow edge (178) to the
+// edge of the view (300). A string zone is the part of the gap near a string (STRING_PART of the gap on each side).
+// A pair zone is the rest of the gap, outside the wall (from PAIR_IN): it plays the two neighbour strings.
+const STRING_PART = 0.3, PAIR_IN = 228;
+
+// Returns the string indices of the zone at x, y: [i], [i, j] in ascending order (only when pairs is true), or [].
+export function zoneAt(tuning, x, y, pairs) {
+  const r = Math.hypot(x - 300, y - 300), list = tuning.strings;
+  if (r < 178 || r > 300 || !list.length) return [];
+  const th = (Math.atan2(x - 300, 300 - y) * 180) / Math.PI;
+  const d = list.map((s) => (((th - s.angle) % 360) + 540) % 360 - 180);
+  // i: the nearest string. j: the nearest string on the other side of the point.
+  let i = 0, j = -1;
+  d.forEach((v, k) => { if (Math.abs(v) < Math.abs(d[i])) i = k; });
+  d.forEach((v, k) => { if ((d[i] >= 0 ? v < 0 : v > 0) && (j < 0 || Math.abs(v) < Math.abs(d[j]))) j = k; });
+  if (j < 0 || Math.abs(d[i]) / (Math.abs(d[i]) + Math.abs(d[j])) <= STRING_PART) return [list[i].index];
+  return pairs && r >= PAIR_IN ? [list[i].index, list[j].index].sort((a, b) => a - b) : [];
+}
+
+// The strings to play when a pressed pointer moves from the zone prev to the zone zone. A pair sounds only when the
+// pointer comes from no zone (from the hollow or the wall): a strum along the outside crosses the pairs silently.
+export function entered(prev, zone) {
+  if (zone.length === prev.length && zone.every((i, k) => i === prev[k])) return [];
+  return zone.length === 1 || (zone.length === 2 && !prev.length) ? zone : [];
+}
+
+// pointerdown plays at once: no click delay on touch screens. A pressed pointer that slides plays the strings of each
+// zone it enters (entered). Each pointer has its own state, so several fingers play together.
+// tuning(): the current tuning. pairs(): true when the pair zones play (touch screen, not on the tuner screen).
+export function bindPointer(svg, tuning, onString, { pairs = () => false } = {}) {
+  const zones = new Map(); // pointerId -> the zone under the pointer (zoneAt)
+  // The capture keeps the event target, so the zone comes from the position in the viewBox.
+  const zoneOf = (e) => {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    return zoneAt(tuning(), p.x, p.y, pairs());
   };
+  const play = (list) => { for (const i of list) onString(i); }; // A pair: two strings in the same tick, as a chord.
   svg.addEventListener('pointerdown', (e) => {
-    const i = stringAt(e.target);
-    under.set(e.pointerId, i);
+    const zone = zoneOf(e);
+    zones.set(e.pointerId, zone);
     svg.setPointerCapture(e.pointerId); // pointerup comes back here, also outside the ring.
-    if (i < 0) return;
+    if (!zone.length) return;
     e.preventDefault();
-    onString(i);
+    play(zone);
   });
-  // The capture keeps the event target, so the string under the pointer comes from its position.
   svg.addEventListener('pointermove', (e) => {
-    if (!under.has(e.pointerId)) return;
-    const i = stringAt(document.elementFromPoint(e.clientX, e.clientY));
-    if (i === under.get(e.pointerId)) return;
-    under.set(e.pointerId, i);
-    if (i >= 0) onString(i);
+    if (!zones.has(e.pointerId)) return;
+    const zone = zoneOf(e);
+    play(entered(zones.get(e.pointerId), zone));
+    zones.set(e.pointerId, zone);
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, (e) => under.delete(e.pointerId));
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, (e) => zones.delete(e.pointerId));
   svg.addEventListener('contextmenu', (e) => e.preventDefault()); // A long press holds a string, no menu.
 }
 

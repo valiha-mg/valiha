@@ -16,7 +16,7 @@ import {
 import { STORE_KEY, loadStore, saveStore, draftToLesson } from './studio-model.js';
 import { draftToMidi, lessonMeta, toBase64 } from './studio-midi.js';
 import { loadSettings, saveSettings, applySettings, openSettings } from './settings.js';
-import { tourSeen, startTour } from './tour.js';
+import { tourSeen, startTour, setTourDemo } from './tour.js';
 import { norm, matches, session, keyName, daysSince } from './repertoire.js';
 import { createRing } from './ring.js';
 import { createMembrane, lift, noteColor } from './membrane.js';
@@ -52,6 +52,7 @@ const $ = (id) => document.getElementById(id);
 const app = document.querySelector('.app');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(max-width: 960px)');
+const coarse = matchMedia('(pointer: coarse)'); // A touch screen: the pair zones of the ring play (zoneAt in input.js).
 const preview = new URLSearchParams(location.search).has('preview');
 // The localStorage getter throws when the browser blocks storage. Lot B functions get null then.
 const store = (() => { try { return localStorage; } catch { return null; } })();
@@ -1769,7 +1770,8 @@ async function start() {
   }
   clearTimeout(slow);
   applyInstrument(false);
-  bindPointer($('ring'), press);
+  bindPointer($('ring'), () => tuning, press, { pairs: () => coarse.matches && !tuneOn() });
+  setTourDemo(() => ring.demo());
   bindKeys(codes, press, () => (tapping ? tap() : togglePlay())); // Space is a tap during a session of taps.
 
   const midi = createMidi(tuning, press, midiState, { octave: () => settings.midiOctave });

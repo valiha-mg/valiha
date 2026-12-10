@@ -1,12 +1,19 @@
 // First-run guided tour: a welcome card, then one card next to each main control.
 import { t } from './i18n.js';
 
-export const TOUR_KEY = 'valiha.tour.v1';
+export const TOUR_KEY = 'valiha.tour.v2';
 const MARGIN = 8, GAP = 12; // px: card to window edge, card to target.
 const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
 const STOPS = [
-  { sel: '.tube', side: 'right', title: t('Les cordes'), text: t('Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.') },
+  {
+    sel: '.tube', side: 'right', title: t('Les cordes'), text: t('Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.'),
+    // Touch screens: the pair zones and the slides, with the demo of the ring (setTourDemo).
+    touch: {
+      title: t('Jouer au toucher'), demo: true,
+      text: t("Touchez un point pour jouer sa corde. Touchez la zone claire entre deux points, ou glissez vers l'extérieur entre eux, pour jouer les deux cordes. Plusieurs doigts font un accord, un glissé le long du cercle gratte."),
+    },
+  },
   {
     sel: '.sheet', side: 'left', title: t('Les notes tombent sur la feuille du pupitre'), text: t('Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.'),
     // The arrival modes "out" and "in" (root data-arrival): the notes come on the ring.
@@ -20,6 +27,11 @@ const STOPS = [
 
 let seen = false; // Memory copy, for a browser that blocks storage.
 let running = null;
+let demo = null; // demo(): starts the demo of a stop with `demo`, returns the function that stops it.
+
+export function setTourDemo(fn) {
+  demo = fn;
+}
 
 export function tourSeen(storage) {
   if (seen) return true;
@@ -107,13 +119,15 @@ function steps(stops) {
   <button type="button" class="btn primary" data-act="next"></button>
 </div>`;
     const $ = (s) => card.querySelector(s), next = $('[data-act="next"]');
-    let k = 0, stop = stops[0];
+    let k = 0, stop = stops[0], stopDemo = null;
     const reposition = () => place(card, stop.el, stop.side);
 
     function show() {
       stop.el.classList.remove('tour-target');
       stop = stops[k];
       stop.el.classList.add('tour-target');
+      stopDemo?.();
+      stopDemo = stop.demo && demo ? demo() : null;
       stop.el.scrollIntoView({ block: 'nearest' });
       $('.tour-count').textContent = t('{k} sur {n}', { k: k + 1, n: stops.length });
       $('h2').textContent = stop.title;
@@ -126,6 +140,7 @@ function steps(stops) {
 
     function end(done) {
       stop.el.classList.remove('tour-target');
+      stopDemo?.();
       removeEventListener('resize', reposition);
       removeEventListener('scroll', reposition, true);
       removeEventListener('keydown', onEscape, true);
@@ -174,9 +189,9 @@ export function startTour({ phone = false } = {}, storage) {
     const back = document.activeElement;
     try {
       if (!(await welcome())) return false;
-      const radial = Boolean(document.documentElement.dataset.arrival);
+      const radial = Boolean(document.documentElement.dataset.arrival), touch = matchMedia('(pointer: coarse)').matches;
       const stops = STOPS
-        .map((s) => (radial && s.radial ? { ...s, ...s.radial } : s))
+        .map((s) => ({ ...s, ...(radial && s.radial), ...(touch && s.touch) }))
         .map((s) => ({ ...s, el: (phone && visible(s.phoneSel)) || visible(s.sel) }))
         .filter((s) => s.el);
       return await steps(stops);

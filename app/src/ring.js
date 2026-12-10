@@ -13,7 +13,13 @@ export const handColor = (hand) => (hand === 'left' ? 'var(--left)' : 'var(--rig
 // Hand angles: left side in 202.5..360, right side in 22.5..180.
 // Thus a CSS rotate transition of a hand never crosses 0.
 const handAngle = (s) => (s.hand === 'left' && s.angle <= 0 ? s.angle + 360 : s.angle);
+const norm = (a) => ((a % 360) + 360) % 360;
+const angleTo = (a, b) => ((((a - b) % 360) + 540) % 360) - 180; // Signed difference in -180..180.
 const pt = (r, a) => [CX + r * Math.sin(a * Math.PI / 180), CY - r * Math.cos(a * Math.PI / 180)];
+
+// Hand of the demo (demo()): an index finger that points up, its tip at 0,0, about 70 units high.
+const POINTER = 'M-7,30 V7 A7,7 0 0 1 7,7 V30 A7,7 0 0 1 19,33 A7,7 0 0 1 30,37 A6,6 0 0 1 34,46 L32,62 Q30,70 22,70 H-2 Q-10,70 -14,60 L-22,46 Q-26,38 -18,37 L-7,42 Z';
+const DEMO_STEP = 2200; // ms, one gesture of the demo.
 
 function el(parent, tag, attrs) {
   const e = document.createElementNS(NS, tag);
@@ -27,6 +33,7 @@ function el(parent, tag, attrs) {
 export function createRing(svg, tuning, sheet) {
   svg.replaceChildren();
   const strings = tuning.strings;
+  const touch = matchMedia('(pointer: coarse)').matches;
   // Strings of each hand in pitch order, for the start position.
   const byHand = {
     left: strings.filter((s) => s.hand === 'left').sort((a, b) => a.midi - b.midi),
@@ -49,6 +56,16 @@ export function createRing(svg, tuning, sheet) {
   // The centre disc: in the arrival modes "out" and "in" the app shows the next strings there (.ringhud).
   el(svg, 'circle', { cx: CX, cy: CY, r: 94, fill: 'var(--surface)', stroke: 'var(--tube-deep)', 'stroke-width': 1.5 });
 
+  // Touch screens: a pair zone in each gap between two neighbour strings, outside the wall. A touch there plays both
+  // strings (zoneAt in input.js, same limits). Under the hands and the strings.
+  const around = [...strings].sort((a, b) => norm(a.angle) - norm(b.angle));
+  const gapAfter = (k) => (norm(around[(k + 1) % around.length].angle) - norm(around[k].angle) + 360) % 360 || 360;
+  if (touch && around.length > 1) around.forEach((s, k) => {
+    const gap = gapAfter(k), a0 = s.angle + 0.3 * gap, a1 = s.angle + 0.7 * gap, big = a1 - a0 > 180 ? 1 : 0;
+    const [x0, y0] = pt(228, a0), [x1, y1] = pt(288, a0), [x2, y2] = pt(288, a1), [x3, y3] = pt(228, a1);
+    el(svg, 'path', { class: 'pair', 'aria-hidden': 'true', d: `M${x0},${y0} L${x1},${y1} A288,288 0 ${big} 1 ${x2},${y2} L${x3},${y3} A228,228 0 ${big} 0 ${x0},${y0} Z` });
+  });
+
   // Hands: an arc for the palm, and up to 3 finger markers on the strings. A marker has no letter: its title names
   // its finger, the hand pictures show it and the sheet names it.
   const hands = {};
@@ -65,8 +82,8 @@ export function createRing(svg, tuning, sheet) {
     hands[h] = { col, palm, markers: [marker(), marker(), marker()] };
   }
 
-  // Strings. The invisible circle of radius 24 is the touch target: neighbours on the circle of radius 216 are
-  // 2 * 216 * sin(180 / n) apart, 56 for 24 strings, so the circles never overlap.
+  // Strings. Bigger points on touch screens. The invisible circle of radius 24 only gives the pointer cursor: the hit
+  // test is zoneAt in input.js.
   // Names: 14 up to 22 strings, smaller above, so that neighbour names stay apart.
   const fs = Math.min(14, Math.round(300 / strings.length));
   const labels = []; // labels[i]: the note name of string i inside the ring, which pulses when the string sounds.
@@ -78,9 +95,9 @@ export function createRing(svg, tuning, sheet) {
     const col = handColor(s.hand);
     const [bx, by] = pt(205, s.angle), [x, y] = pt(216, s.angle), [lx, ly] = pt(156, s.angle);
     el(g, 'rect', { x: bx - 5, y: by - 3, width: 10, height: 6, rx: 1.5, fill: 'var(--tube-deep)', transform: `rotate(${s.angle} ${bx} ${by})` });
-    el(g, 'circle', { class: 'glow', cx: x, cy: y, r: 8, fill: col });
-    el(g, 'circle', { class: 'ring', cx: x, cy: y, r: 9 });
-    el(g, 'circle', { class: 'dot', cx: x, cy: y, r: 8, fill: col, stroke: 'var(--surface)', 'stroke-width': 2 });
+    el(g, 'circle', { class: 'glow', cx: x, cy: y, r: touch ? 12 : 8, fill: col });
+    el(g, 'circle', { class: 'ring', cx: x, cy: y, r: touch ? 13 : 9 });
+    el(g, 'circle', { class: 'dot', cx: x, cy: y, r: touch ? 12 : 8, fill: col, stroke: 'var(--surface)', 'stroke-width': 2 });
     const label = el(g, 'text', { x: lx, y: ly + 5, 'text-anchor': 'middle', 'font-size': fs, fill: col, 'font-family': 'var(--font-text)', 'font-weight': 600 });
     label.textContent = s.name;
     label.style.transformBox = 'fill-box';
@@ -191,6 +208,64 @@ export function createRing(svg, tuning, sheet) {
       { transform: 'none', fill: base },
     ], { duration: 500, easing: 'ease-out' });
   }
+  // The touch gestures, for the guided tour: a hand taps a string point, taps the pair zone between this string and
+  // the next one, then slides from the hollow out between them. A loop until stop(), the returned function.
+  // Reduced motion: the hand stands still on the pair zone and nothing lights.
+  function demo() {
+    const k = around.reduce((b, s, n) => (Math.abs(angleTo(s.angle, 60)) < Math.abs(angleTo(around[b].angle, 60)) ? n : b), 0);
+    const s = around[k], n = around[(k + 1) % around.length], mid = s.angle + gapAfter(k) / 2;
+    const pair = [s.index, n.index];
+    const g = el(svg, 'g', { class: 'demo', 'aria-hidden': 'true' });
+    const trail = el(g, 'line', { opacity: 0, pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1, stroke: 'var(--bamboo)', 'stroke-width': 6, 'stroke-linecap': 'round' });
+    const ripple = el(g, 'circle', { r: 14, fill: 'none', stroke: 'var(--bamboo)', 'stroke-width': 3, opacity: 0, 'vector-effect': 'non-scaling-stroke' });
+    const hand = el(g, 'g', {});
+    el(hand, 'path', { d: POINTER, fill: 'var(--surface)', stroke: 'var(--fg)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+    const at = (r, a, scale = 1) => { const [x, y] = pt(r, a); return `translate(${x}px, ${y}px) scale(${scale})`; };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hand.style.transform = at(258, mid);
+      return () => g.remove();
+    }
+    hand.style.opacity = 0; // Hidden between two gestures.
+    const timers = new Set();
+    const later = (ms, fn) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); };
+    const light = (list) => { for (const i of list) flash(i, 'lit'); };
+    // Tap: the hand comes from below, presses at 55 % of the step, the ripple grows and the strings light.
+    const tap = (r, a, list) => () => {
+      const [x, y] = pt(r, a), from = `translate(${x + 30}px, ${y + 60}px) scale(1)`;
+      hand.animate([
+        { transform: from, opacity: 0 }, { transform: at(r, a), opacity: 1, offset: 0.45 }, { transform: at(r, a, 0.9), offset: 0.55 },
+        { transform: at(r, a), opacity: 1, offset: 0.8 }, { transform: at(r, a), opacity: 0 },
+      ], { duration: DEMO_STEP, easing: 'ease-in-out' });
+      ripple.animate([{ transform: at(r, a), opacity: 0.9 }, { transform: at(r, a, 3), opacity: 0 }], { duration: 600, delay: 0.55 * DEMO_STEP, easing: 'ease-out' });
+      later(0.55 * DEMO_STEP, () => light(list));
+    };
+    // Slide from r 150 to r 275 between 15 % and 75 % of the step, at constant speed: the strings light at r 228.
+    const slide = () => {
+      const [x0, y0] = pt(150, mid), [x1, y1] = pt(275, mid);
+      for (const [name, v] of [['x1', x0], ['y1', y0], ['x2', x1], ['y2', y1]]) trail.setAttribute(name, v);
+      hand.animate([
+        { transform: at(150, mid), opacity: 0 }, { transform: at(150, mid), opacity: 1, offset: 0.15 },
+        { transform: at(275, mid), opacity: 1, offset: 0.75 }, { transform: at(275, mid), opacity: 0 },
+      ], { duration: DEMO_STEP });
+      trail.animate([
+        { strokeDashoffset: 1, opacity: 0.8 }, { strokeDashoffset: 1, offset: 0.15 }, { strokeDashoffset: 0, offset: 0.75 }, { strokeDashoffset: 0, opacity: 0 },
+      ], { duration: DEMO_STEP });
+      later((0.15 + (0.6 * (228 - 150)) / (275 - 150)) * DEMO_STEP, () => light(pair));
+    };
+    const gestures = [tap(216, s.angle, [s.index]), tap(258, mid, pair), slide];
+    let step = 0;
+    const next = () => {
+      gestures[step++ % gestures.length]();
+      later(DEMO_STEP, next);
+    };
+    next();
+    return () => {
+      for (const id of timers) clearTimeout(id);
+      for (const a of g.getAnimations({ subtree: true })) a.cancel();
+      g.remove();
+    };
+  }
+
   // finger(i): only the finger flash, for a string that sounds but does not count (a weak string on the microphone).
-  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), finger, pulse, mark };
+  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), finger, pulse, mark, demo };
 }
