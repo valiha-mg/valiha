@@ -38,7 +38,7 @@ const RULES = {
   fingering: oneOf(...FINGERINGS),
   membraneGain: num(0.5, 4),
   arrival: oneOf('fall', 'out', 'in'),
-  focus: bool,
+  focus: oneOf(false, true, 'full'), // true: the valiha alone; 'full': the valiha and the play controls only.
   sound: oneOf(...SOUNDS.map((x) => x.id)),
   chordTolerance: oneOf(...TOLERANCES),
   lang: oneOf('auto', 'fr', 'en'), // 'auto': the browser language (i18n.js).
@@ -76,7 +76,7 @@ export function applySettings(s, root = document.documentElement) {
   else root.dataset.hands = s.hands;
   if (s.arrival === 'fall') root.removeAttribute('data-arrival');
   else root.dataset.arrival = s.arrival;
-  if (s.focus) root.dataset.focus = '';
+  if (s.focus) root.dataset.focus = s.focus === 'full' ? 'full' : '';
   else root.removeAttribute('data-focus');
 }
 

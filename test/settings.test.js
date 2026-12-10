@@ -66,10 +66,10 @@ test('bad values are ignored, numbers are clamped', () => {
     ['out', 'in', 'fall', 'fall', 'fall', 'fall']);
 });
 
-test('focus mode is off by default; a bad value gives false', () => {
+test('focus mode is off by default; true and full stay; a bad value gives false', () => {
   assert.equal(loadSettings(memory()).focus, false);
-  assert.deepEqual([true, false, 'yes', 1, null].map((f) => loadSettings(saved({ focus: f })).focus),
-    [true, false, false, false, false]);
+  assert.deepEqual([true, false, 'full', 'yes', 'true', 'Full', 1, null].map((f) => loadSettings(saved({ focus: f })).focus),
+    [true, false, 'full', false, false, false, false, false]);
 });
 
 test('save then load gives the same settings; save never throws', () => {
@@ -85,6 +85,8 @@ test('applySettings sets or removes data-theme, data-hands, data-arrival and dat
   const root = { dataset: attrs, removeAttribute: (name) => { delete attrs[name.slice(5)]; } };
   applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: true }, root);
   assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: '' });
+  applySettings({ ...DEFAULTS, focus: 'full' }, root);
+  assert.equal(attrs.focus, 'full');
   applySettings(DEFAULTS, root);
   assert.deepEqual(attrs, {});
 });

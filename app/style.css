@@ -338,19 +338,20 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .arrival button[aria-checked="true"] { background: var(--paper), var(--kraft-on); color: var(--kraft-on-ink); }
 .app[data-mode="tune"] .arrival { visibility: hidden; } /* The tuner screen shows no notes. */
 /* Radial lanes (radial.js): a canvas over the ring, placed by radial.js. The count-in at the centre of the ring
-   (--cx, --cy, --u from radial.js). Only in the arrival modes "out" and "in", never on the tuner screen. */
+   (--cx, --cy, --u from radial.js). Only in the arrival modes "out" and "in" (the count-in also in focus total), never
+   on the tuner screen. */
 .radial { position: absolute; pointer-events: none; display: none; }
 .tube .ringcount { display: none; inset: auto; left: var(--cx, 50%); top: var(--cy, 50%); translate: -50% -50%; font-size: calc(var(--u, 1px) * 110); }
-:root[data-arrival] .radial, :root[data-arrival] .tube .ringcount { display: block; }
+:root[data-arrival] .radial, :root:is([data-arrival], [data-focus="full"]) .tube .ringcount { display: block; }
 .app[data-mode="tune"] .radial, .app[data-mode="tune"] .tube .ringcount { display: none; }
-/* Centre of the ring in the arrival modes "out" and "in" (app.js): the judgement, the next string (name in the colour
-   of its note, then the hand and the finger), "puis" and the next notes, the series. It stays in a radius of about
+/* Centre of the ring in the arrival modes "out" and "in", and in focus total (app.js): the judgement, the next string
+   (name in the colour of its note, then the hand and the finger), "puis" and the next notes, the series. It stays in a radius of about
    80 units, inside the centre disc (94), where the notes of the mode "in" start. Not on the tuner screen, not under a
    state panel, not during the count-in (the count-in takes the centre). A narrow ring keeps the judgement, the next
    string and the series. */
 .ringhud { position: absolute; display: none; left: var(--cx, 50%); top: var(--cy, 50%); translate: -50% -50%; width: calc(var(--u, 1px) * 160);
   container-type: inline-size; text-align: center; line-height: 1.15; white-space: nowrap; color: var(--fg); pointer-events: none; }
-:root[data-arrival] .ringhud { display: block; }
+:root:is([data-arrival], [data-focus="full"]) .ringhud { display: block; }
 .app[data-mode="tune"] .ringhud, .app:has(#state:not([hidden])) .ringhud { display: none; }
 .tube:has(.ringcount:not(:empty)) .ringhud { visibility: hidden; }
 .ringhud p { margin: 0; min-height: 1.15em; }
@@ -505,11 +506,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* Arrival modes "out" and "in": no columns on the sheet. The accuracy of each section and the record of the lesson,
    in the middle of the sheet. The next string and the judgement show at the centre of the ring (.ringhud): on the
    sheet they stay for screen readers only (the rules of .sr). The box of the lanes, with no canvas, is a strip over the
-   ledger for the toast. */
+   ledger for the toast. Focus total (root data-focus="full") does the same in all modes: no lanes on the sheet. */
 .ledger { display: none; }
-:root[data-arrival] .sheet .lanes { order: 1; flex: none; height: 4rem; min-height: 0; margin: auto 0 0; pointer-events: none; }
-:root[data-arrival] .lanes canvas, :root[data-arrival] .lanes .countin { display: none; }
-:root[data-arrival] .sheet .next, :root[data-arrival] .sheet .judge { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0;
+:root:is([data-arrival], [data-focus="full"]) .sheet .lanes { order: 1; flex: none; height: 4rem; min-height: 0; margin: auto 0 0; pointer-events: none; }
+:root:is([data-arrival], [data-focus="full"]) .lanes :is(canvas, .countin) { display: none; }
+:root:is([data-arrival], [data-focus="full"]) .sheet :is(.next, .judge) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-arrival] .ledger { order: 2; display: flex; flex: 0 1 auto; flex-direction: column; gap: .6rem; min-height: 0; margin: 0 0 auto; }
 .sheet:has(#state:not([hidden])) .ledger { visibility: hidden; } /* Loading or no lesson: no figures. */
@@ -912,36 +913,60 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 }
 
 /* ---------- Focus mode (setting `focus`, root data-focus): the valiha alone. Not on the tuner screen. ---------- */
-/* Radial modes: the lectern is hidden, its sheet stays as a clear layer over the room for the states, the run summary
-   and the toast. The ring takes the free place, with the indicators at its centre. */
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) .desk { position: absolute; inset: 0; z-index: 7; width: auto; height: auto; min-width: 0; margin: 0; pointer-events: none; }
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk > span, .sheethead, .ledger, .remarkat),
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk, .sheet)::before,
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.desk, .sheet)::after { display: none; }
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) .sheet { position: absolute; inset: 0; padding: 1.2rem; }
-:root[data-focus][data-arrival] .app:not([data-mode="tune"]) :is(.panel, .toast) { pointer-events: auto; }
+/* Two levels: data-focus="" (focus) and data-focus="full" (focus total, at the end of this section). Rules for one
+   level only use [data-focus=""] or [data-focus="full"].
+   Focus in the radial modes, and focus total in all modes: the lectern is hidden, its sheet stays as a clear layer
+   over the room for the states, the run summary and the toast. The ring takes the free place, with the indicators at
+   its centre. */
+:root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) .desk { position: absolute; inset: 0; z-index: 7; width: auto; height: auto; min-width: 0; margin: 0; pointer-events: none; }
+:root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) :is(.desk > span, .sheethead, .ledger, .remarkat),
+:root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) :is(.desk, .sheet)::before,
+:root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) :is(.desk, .sheet)::after { display: none; }
+:root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) .sheet { position: absolute; inset: 0; padding: 1.2rem; }
+:root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) :is(.panel, .toast) { pointer-events: auto; }
 @media (min-width: 961px) {
   :root[data-focus] .app:not([data-mode="tune"]) .path { display: none; }
   /* The lanes go out to 340 units of a ring of 600: a ring of 88 % of the room height keeps them in the room. */
-  :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube { width: auto; }
-  :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); height: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); }
+  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube { width: auto; }
+  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); height: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); }
   /* "Tombent": the sheet is the main view, wide and tall. The valiha is a miniature (40 %) on its left, about at the
      level of the bridges. */
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .desk { flex: 0 1 100rem; height: calc(100% - 1rem); }
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .tube { width: auto; align-self: flex-end; margin-bottom: 11.5rem; }
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: 22.8rem; height: 22.8rem; }
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .handcap { display: none; }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .desk { flex: 0 1 100rem; height: calc(100% - 1rem); }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube { width: auto; align-self: flex-end; margin-bottom: 11.5rem; }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: 22.8rem; height: 22.8rem; }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .handcap { display: none; }
 }
 @media (max-width: 960px) {
   /* "Tombent": the columns and the next string, then the valiha as a miniature under the bridges. */
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) :is(.sheethead, .ledge) { display: none; }
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: calc(min(88vw, 33dvh - 3rem) * .4); height: calc(min(88vw, 33dvh - 3rem) * .4); }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) :is(.sheethead, .ledge) { display: none; }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: calc(min(88vw, 33dvh - 3rem) * .4); height: calc(min(88vw, 33dvh - 3rem) * .4); }
 }
 @media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
-  :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube { flex: 1; max-width: none; aspect-ratio: auto; }
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .tube { align-self: flex-end; height: 40%; }
-  :root[data-focus]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: 100%; height: 100%; }
+  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube { flex: 1; max-width: none; aspect-ratio: auto; }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube { align-self: flex-end; height: 40%; }
+  :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: 100%; height: 100%; }
 }
+/* Focus total: only the valiha and the play controls, in all arrival modes. The lanes of the sheet are hidden: the next
+   string and the count-in go to the centre of the ring (.ringhud, .ringcount). The header keeps only the focus button,
+   out of the flow at the top right. The floor keeps the play buttons at the centre of the screen, the sound and the tempo. */
+:root[data-focus="full"] .app:not([data-mode="tune"]) { grid-template-rows: minmax(0, 1fr) auto; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .top { position: absolute; top: calc(1rem + env(safe-area-inset-top, 0px)); right: calc(1.2rem + env(safe-area-inset-right, 0px)); padding: 0; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .tools { width: auto; }
+/* !important: the hidden "Garder" button of the header keeps its place with !important (.top .keepbtn[hidden]). */
+:root[data-focus="full"] .app:not([data-mode="tune"]) :is(.top > :not(.tools), .tools > :not(#focus)) { display: none !important; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) :is(.path, .backdrop, .motes, .track, .arrival) { display: none; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .sheet .lanes { height: 4rem; } /* Phone: the toast stays over the room. */
+/* The ring: the largest square of the room, at its centre (container units of the tube). */
+:root[data-focus="full"] .app:not([data-mode="tune"]) .room { flex-direction: row; align-items: stretch; justify-content: center; gap: 0; padding: 1.2rem; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .tube { flex: 1 1 0; align-self: stretch; justify-content: center; width: auto; max-width: none; height: auto; min-height: 0; aspect-ratio: auto; margin: 0; container-type: size; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .tube svg#ring { position: static; flex: none; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
+/* The radial lanes go out to 340 units of a ring of 600: a ring of 88 % keeps them in the room. */
+:root[data-focus="full"][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: calc(min(100cqw, 100cqh) * .88); height: calc(min(100cqw, 100cqh) * .88); }
+/* Floor: the play buttons in the middle column (the side columns have the same width). Phone portrait: the tempo alone
+   on the row over them. */
+:root[data-focus="full"] .app:not([data-mode="tune"]) .transport { grid-column: 2; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .mixer { grid-column: 3; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .tempo { grid-column: 1 / -1; justify-self: center; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .judge.show, .rj.show { opacity: 1; }

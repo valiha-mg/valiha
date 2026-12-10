@@ -144,8 +144,10 @@ function useSettings() {
   app.classList.toggle('no-hands', !settings.handGuide);
   app.classList.toggle('no-handpics', !settings.handPictures);
   showArrival();
-  setIcon($('focus'), 'focus', settings.focus ? t('Quitter le mode focus') : t('Mode focus : le valiha seul'));
-  $('focus').setAttribute('aria-pressed', settings.focus);
+  // The label is the action of the next click.
+  setIcon($('focus'), 'focus', settings.focus === 'full' ? t('Quitter le mode focus')
+    : settings.focus ? t('Focus total : le valiha et les commandes seuls') : t('Mode focus : le valiha seul'));
+  $('focus').setAttribute('aria-pressed', settings.focus !== false);
   placeLamp(); // Focus mode hides the cabinet with the lamp.
 }
 function setSetting(key, value) {
@@ -167,8 +169,9 @@ function placeLamp() {
   }
 }
 new ResizeObserver(placeLamp).observe(document.documentElement);
-// Focus mode: the valiha alone, with no cabinet (style.css, root data-focus).
-$('focus').onclick = () => setSetting('focus', !settings.focus);
+// Focus mode (style.css, root data-focus): the valiha alone, with no cabinet. A second click: "focus total", only the
+// valiha and the play controls. A third click: off. false -> true -> 'full' -> false.
+$('focus').onclick = () => setSetting('focus', settings.focus === true ? 'full' : !settings.focus);
 $('theme').onclick = () => {
   const d = document.documentElement.dataset.theme;
   setSetting('theme', (d ? d === 'dark' : dark.matches) ? 'light' : 'dark');

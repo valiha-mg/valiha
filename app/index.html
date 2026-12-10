@@ -13,7 +13,7 @@ try {
   if (s.theme === 'light' || s.theme === 'dark') r.dataset.theme = s.theme;
   if (s.hands && s.hands !== 'default') r.dataset.hands = s.hands;
   if (s.arrival === 'out' || s.arrival === 'in') r.dataset.arrival = s.arrival;
-  if (s.focus === true) r.dataset.focus = '';
+  if (s.focus === true || s.focus === 'full') r.dataset.focus = s.focus === 'full' ? 'full' : '';
 } catch { /* No storage: the defaults apply. */ }
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -353,7 +353,7 @@ try {
     <p>Dans la barre du bas, à gauche, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
     <p>Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.</p>
     <p>Pour changer le son du valiha : Réglages, onglet Son et jeu. « Écouter » fait entendre le son choisi.</p>
-    <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature.</p>
+    <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature. Un second appui garde seulement le valiha et les commandes de lecture ; un troisième quitte le mode focus.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
     <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt (le centre du cercle, si les notes arrivent sur le cercle). Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>
