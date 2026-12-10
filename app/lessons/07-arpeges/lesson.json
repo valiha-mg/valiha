@@ -4,6 +4,7 @@
   "instruction": "Jouez les accords de do, de sol et de fa note par note, en montant puis en descendant.",
   "tuning": "valiha-16",
   "bpm": 72,
+  "group": "Tierces et accords",
   "sections": [
     {
       "name": "Accord de do",

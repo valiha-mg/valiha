@@ -4,6 +4,7 @@
   "instruction": "Jouez les cordes de la main droite, en montant puis en descendant.",
   "tuning": "valiha-16",
   "bpm": 66,
+  "group": "Premiers pas",
   "sections": [
     {
       "name": "Montée",

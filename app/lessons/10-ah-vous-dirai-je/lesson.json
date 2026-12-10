@@ -4,6 +4,7 @@
   "instruction": "Jouez la mélodie, puis choisissez la version Enrichie ou Complète pour ajouter l'octave.",
   "tuning": "valiha-16",
   "bpm": 80,
+  "group": "Premières chansons",
   "sections": [
     {
       "name": "Partie A",

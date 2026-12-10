@@ -4,6 +4,7 @@
   "instruction": "Jouez chaque tierce en deux notes rapides, puis montez d'une corde.",
   "tuning": "valiha-16",
   "bpm": 72,
+  "group": "Tierces et accords",
   "sections": [
     {
       "name": "Première octave",

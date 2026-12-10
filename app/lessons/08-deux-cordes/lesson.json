@@ -4,6 +4,7 @@
   "instruction": "Pincez les deux cordes de chaque tierce en même temps.",
   "tuning": "valiha-16",
   "bpm": 60,
+  "group": "Tierces et accords",
   "sections": [
     {
       "name": "Première octave",

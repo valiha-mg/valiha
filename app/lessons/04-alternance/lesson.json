@@ -4,6 +4,7 @@
   "instruction": "Montez la gamme de do en alternant les mains à chaque note.",
   "tuning": "valiha-16",
   "bpm": 66,
+  "group": "Premiers pas",
   "sections": [
     {
       "name": "Première octave",

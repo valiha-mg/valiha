@@ -4,6 +4,7 @@
   "instruction": "Jouez les 16 cordes une par une, de la plus grave à la plus aiguë.",
   "tuning": "valiha-16",
   "bpm": 60,
+  "group": "Premiers pas",
   "sections": [
     {
       "name": "Cordes 1 à 8",

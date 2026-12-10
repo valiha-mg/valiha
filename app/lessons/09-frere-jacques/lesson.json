@@ -4,6 +4,7 @@
   "instruction": "Jouez la mélodie de Frère Jacques, qui utilise aussi le sol grave de la corde 1.",
   "tuning": "valiha-16",
   "bpm": 80,
+  "group": "Premières chansons",
   "sections": [
     {
       "name": "Frère Jacques",
