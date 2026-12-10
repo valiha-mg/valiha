@@ -26,6 +26,7 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
 | arrival of the notes | arrivée des notes | Where the notes come from, setting `arrival`, the control at the left of the bottom bar: `fall` "Tombent" (the lanes view on the sheet), `out` "Extérieur", `in` "Intérieur" (the radial lanes). |
 | focus mode | mode focus | Setting `focus`, header button: only the valiha (radial modes), or the sheet with the falling notes and a small valiha ("Tombent"). No cabinet. |
+| focus total | focus total | Second level of `focus` (`'full'`), second click on the header button: only the ring and the play controls of the floor, the button at the top right to leave. |
 | radial lanes | couloirs | One thin lane per string on the ring, from the string point to the outside (`out`) or from the centre to the string point (`in`). A note moves along it and touches the string point when it is time to play it (`radial.js`). |
 | lanes view | cordes déroulées | The tube opened flat, one column per string, notes fall to the bridges. On the sheet of the lectern. |
 | room | pièce | The main screen of the learner app drawn as a room: a wall, the cabinet with the path, the valiha, the lectern, the floor with the transport. |

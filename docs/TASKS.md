@@ -282,3 +282,18 @@ Done:
    in `test/input.test.js`), `bindPointer(svg, tuning, onString, { pairs })`.
 4. Guided tour `valiha.tour.v2`: on a touch screen the first stop is "Jouer
    au toucher", with a hand demo on the ring (`ring.demo()`).
+
+## Feedback of Donovan, 2026-12-10 (focus total)
+
+Done:
+
+1. "Mode focus" has a second level, "focus total": off, focus, focus
+   total, off. Setting `focus`: `false`, `true` or `'full'`; a saved
+   `true` stays valid.
+2. Focus total: only the ring section and the play controls of the floor
+   (`.transport`, `.mixer`), plus `#focus` at the top right to leave. All
+   arrival modes, computer and phone, never on the tuner screen. In
+   "Tombent" the next string and the count-in show at the centre of the
+   ring. "Jouer" at the horizontal centre of the screen.
+3. Help, tab "Jouer": "Un second appui garde seulement le valiha et les
+   commandes de lecture ; un troisième quitte le mode focus."

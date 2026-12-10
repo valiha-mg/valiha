@@ -205,7 +205,8 @@ Decisions of step 3:
 - The sections over the overview strip are chapters: each one covers the
   time of its section (section "Overview").
 - A header button "Mode focus" shows the valiha alone (setting `focus`,
-  section "Focus mode").
+  section "Focus mode"). A second click (2026-12-10) gives "focus total":
+  only the valiha and the play controls.
 - The objects on the cabinet (notebook, record player, lamp) stand on its
   top at all sizes (section "Path: the cabinet").
 
@@ -595,7 +596,7 @@ cabinet" and section "Repertoire").
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
-| `focus` | boolean | "Mode focus", the header button (not in the dialog): the valiha alone, default false. A bad value gives `false` |
+| `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
@@ -608,8 +609,8 @@ cabinet" and section "Repertoire").
   `data-hands="bleu-orange"`. `settings.css` maps `data-hands` to `--left`
   and `--right`. `arrival: 'fall'` removes `data-arrival`, else sets
   `data-arrival="out|in"`; `style.css` lays out the sheet and the ring of the
-  radial lanes from it. `focus: true` sets `data-focus` (empty value), else
-  removes it. The inline script of `index.html` sets `data-arrival` and
+  radial lanes from it. `focus: true` sets `data-focus` (empty value),
+  `focus: 'full'` sets `data-focus="full"`, `false` removes it. The inline script of `index.html` sets `data-arrival` and
   `data-focus` before the first paint.
 - `openSettings(s, onChange = () => {}, sound = null, tuneWith = null, listenMic = null)`: opens the modal
   dialog "Réglages". Each change applies at once, is saved, then calls
@@ -2031,7 +2032,8 @@ its tuning (tuner screen) are the only setting. Tune first.
   des mains.", then the focus
   mode: "Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec
   « Tombent », la feuille prend la place et le valiha devient une
-  miniature."
+  miniature. Un second appui garde seulement le valiha et les commandes de
+  lecture ; un troisième quitte le mode focus."
   Tab "Repères": the sheet names the next string, the hand and the finger
   ("le centre du cercle, si les notes arrivent sur le cercle"). Then the
   comments: "Un commentaire de l'enseignant s'affiche sur la feuille quand
@@ -2208,11 +2210,20 @@ ends the mode, and the ring goes back to its normal role.
 ### Focus mode
 
 - Header button "Mode focus" (`#focus`, icon of a viewfinder, next to
-  "Plein écran", also on a phone), `aria-pressed`. Label and tooltip: "Mode
-  focus : le valiha seul", and when on "Quitter le mode focus". A click
-  toggles the setting `focus`, saved at once; `applySettings` sets the root
-  `data-focus`. The header and the floor stay. No effect on the tuner
-  screen (the tuner panel needs the sheet).
+  "Plein écran", also on a phone). Two levels. A click goes from off to
+  focus, then to focus total, then to off. Each click saves the setting
+  `focus` (`false`, `true`, `'full'`) at once; `applySettings` sets the
+  root `data-focus` (empty value, or `"full"`). `aria-pressed` is true at
+  the two levels. Label and tooltip give the action of the next click:
+
+  | Level | Label and tooltip |
+  |---|---|
+  | Off | "Mode focus : le valiha seul" |
+  | Focus | "Focus total : le valiha et les commandes seuls" |
+  | Focus total | "Quitter le mode focus" |
+
+- Focus: the header and the floor stay. No effect on the tuner screen
+  (the tuner panel needs the sheet).
 - Radial modes: no cabinet, no lectern. The ring is at the centre of the
   room, as large as the room allows with no scroll: on a computer
   `min((100dvh - 21.6rem) * 0.88, 100vw - 4.8rem)` (0.88: the lanes go out
@@ -2234,6 +2245,21 @@ ends the mode, and the ring goes back to its normal role.
   still opens the path drawer.
 - On a computer the night light no longer follows the lamp (the cabinet
   is hidden): it is at its default place.
+- Focus total (root `data-focus="full"`, never on the tuner screen), all
+  arrival modes, computer and phone:
+  - Shown: the ring section (ring, hand pictures, membrane, radial lanes,
+    centre HUD), the play controls of the floor (`.transport` and
+    `.mixer`), and the `#focus` button at the top right to leave.
+  - Hidden: the other content of the header, the cabinet and its phone
+    drawer button, the room motes, the offline badge, the lectern and the
+    sheet content, the track row of the floor (sections, comments, clock,
+    overview strip) and the arrival selector.
+  - The sheet stays as a clear layer that lets clicks through, so that the
+    state panel, the run summary and the toast still show.
+  - "Tombent" too: the next string and the count-in show at the centre of
+    the ring (`.ringhud`, `.ringcount`).
+  - The ring is as large as the room allows, at the centre, with no page
+    scroll. "Jouer" (`#play`) is at the horizontal centre of the screen.
 
 ### Reduced motion
 
