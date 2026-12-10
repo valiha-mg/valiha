@@ -2424,8 +2424,10 @@ and opens `index.html?preview` in a new tab.
   `index.json`.
 - Cache name `valiha-<VERSION>`. The Pages workflow sets `VERSION` to the
   short commit id at each deploy; the new worker deletes the old caches.
-- Network first for pages (navigations and `index.html`), with the cached
-  page as fallback. Cache first for the rest. Google Fonts responses go to
+- Network first for pages (navigations and `index.html`) and for
+  `lessons/index.json`, with the cached copy as fallback: a new lesson of the
+  path shows at the next load, also when `VERSION` does not change (local
+  server). Cache first for the rest. Google Fonts responses go to
   the cache on first load.
 - `cache.addAll` fails when one file of the list is missing: add each new
   file of `app/` to `SHELL`.

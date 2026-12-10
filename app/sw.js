@@ -33,9 +33,10 @@ async function put(req, res) {
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
-  const page = req.mode === 'navigate' || url.pathname.endsWith('/index.html');
-  if (page && url.origin === location.origin) {
-    // Network first for the page, so that a new release shows at once when online.
+  // The page and the path of the lessons: a new release or a new lesson shows at once when online.
+  const fresh = req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/lessons/index.json');
+  if (fresh && url.origin === location.origin) {
+    // Network first, the cache when offline.
     e.respondWith(fetch(req).then((res) => put(req, res))
       .catch(async () => (await caches.match(req, { ignoreSearch: true })) ?? caches.match('index.html')));
   } else if (url.origin === location.origin || FONTS.includes(url.origin)) {
