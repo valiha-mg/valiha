@@ -1,7 +1,9 @@
 // Fingering: the finger of each string, from the fingering method that the learner chooses.
 // Fingers: 1 thumb, 2 index, 3 majeur (middle), 4 annulaire (ring), 5 auriculaire (little).
+import { t } from './i18n.js';
+
 export const FINGERINGS = ['courante', 'trois'];
-export const FINGER_NAMES = ['pouce', 'index', 'majeur', 'annulaire', 'auriculaire'];
+export const FINGER_NAMES = [t('pouce'), t('index'), t('majeur'), t('annulaire'), t('auriculaire')];
 export const FINGER_LETTERS = ['P', 'I', 'M', 'A', 'Au'];
 const BOTTOM = 71; // si 4: the strings from this note are the bottom zone.
 

@@ -1,10 +1,10 @@
 // Studio files: read a MIDI file for import, map its notes to strings, write song.mid, lesson.json and a zip. Pure, no DOM.
-import { noteName, stringForMidi } from './tuning.js';
+import { noteLabel, stringForMidi } from './tuning.js';
+import { t } from './i18n.js';
 import { layersOf, trackLayer } from './lesson.js';
 import { MIN_LENGTH, BPM_MIN, BPM_MAX, clean, newDraft, expand } from './studio-model.js';
 
 const BARS = [2, 3, 4, 6];
-export const pitchLabel = (midi) => { const n = noteName(midi); return `${n.name} ${n.octave}`; };
 
 // bytes: ArrayBuffer or Uint8Array. Throws on a file that is not a MIDI file.
 // Returns { bpm, beatsPerBar, tempoCount, tracks: [{ index, name, channel, drum, count }],
@@ -15,12 +15,12 @@ export function readMidi(bytes, MidiClass = globalThis.Midi) {
   const ts = header.timeSignatures[0]?.timeSignature;
   const bar = ts ? (ts[0] * 4) / ts[1] : 4;
   const tracks = [], notes = [];
-  midi.tracks.forEach((t, index) => {
-    if (!t.notes.length) return;
-    const layer = trackLayer(t.name);
-    tracks.push({ index, name: t.name.trim() || `Piste ${tracks.length + 1}`, channel: t.channel,
-      drum: t.channel === 9 || Boolean(t.instrument?.percussion), count: t.notes.length });
-    for (const n of t.notes) notes.push({ track: index, midi: n.midi, beat: n.ticks / ppq, length: n.durationTicks / ppq, layer });
+  midi.tracks.forEach((tr, index) => {
+    if (!tr.notes.length) return;
+    const layer = trackLayer(tr.name);
+    tracks.push({ index, name: tr.name.trim() || t('Piste {n}', { n: tracks.length + 1 }), channel: tr.channel,
+      drum: tr.channel === 9 || Boolean(tr.instrument?.percussion), count: tr.notes.length });
+    for (const n of tr.notes) notes.push({ track: index, midi: n.midi, beat: n.ticks / ppq, length: n.durationTicks / ppq, layer });
   });
   const bpm = Math.round(header.tempos[0]?.bpm ?? 120);
   return {
@@ -100,7 +100,7 @@ export function mapNotes(notes, tuning, shift = 0, grid = 0, fixes = {}) {
   return {
     notes: [...out.values()].sort((a, b) => a.beat - b.beat || a.string - b.string),
     unplayable: [...missing].sort((a, b) => a[0] - b[0])
-      .map(([midi, count]) => ({ midi, name: pitchLabel(midi), count, nearest: nearestString(tuning, midi) })),
+      .map(([midi, count]) => ({ midi, name: noteLabel(midi), count, nearest: nearestString(tuning, midi) })),
     merged,
   };
 }

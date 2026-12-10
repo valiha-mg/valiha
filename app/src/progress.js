@@ -1,5 +1,6 @@
 // Learner progress, saved on the device. Dates are local 'YYYY-MM-DD' strings.
 import { versionNames } from './lesson.js';
+import { lang } from './i18n.js';
 
 export const KEY = 'valiha.progress.v1';
 
@@ -102,8 +103,9 @@ export function streak(days, today) {
 
 export function week(days, today) {
   const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
-  return [...'LMMJVSD'].map((label, i) => {
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => {
     const date = addDays(monday, i);
+    const label = new Date(`${date}T00:00:00Z`).toLocaleDateString(lang, { weekday: 'narrow', timeZone: 'UTC' }); // Monday: L in French, M in English.
     return { label, date, done: days.includes(date), isToday: date === today };
   });
 }

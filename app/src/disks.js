@@ -1,11 +1,12 @@
 // "Mes disques": share codes of a disc, zip reading, and the received discs in storage. Pure, no DOM.
 // A disc is a lesson folder of FORMAT.md: the lesson.json object (meta) and the song.mid bytes (midi).
 import { crc32, toBase64 } from './studio-midi.js';
+import { t } from './i18n.js';
 
 export const DISKS_KEY = 'valiha.disks.v1';
 export const TUNINGS = ['valiha-16', 'valiha-16-sol']; // The tunings that the app can play (KEYS of tuning.js).
-export const BAD_LINK = 'Ce lien de disque est abîmé ou incomplet.';
-export const BAD_FILE = "Ce fichier n'est pas un disque lisible. Choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.";
+export const BAD_LINK = t('Ce lien de disque est abîmé ou incomplet.');
+export const BAD_FILE = t("Ce fichier n'est pas un disque lisible. Choisissez le .zip exporté par le studio, ou lesson.json et song.mid ensemble.");
 const FORMAT = 1; // First byte of a share code.
 const MAX_CODE = 100_000; // Characters of a share code.
 const MAX_BYTES = 262_144; // Bytes of a decoded code, and of one file of a zip.
@@ -72,7 +73,7 @@ export const diskId = (code) => `recu-${crc32(new TextEncoder().encode(code)).to
 // Returns '' or the reason for the learner. bad: the reason for a bad object (BAD_LINK or BAD_FILE).
 export function metaProblem(meta, bad) {
   if (!meta || typeof meta !== 'object' || typeof meta.title !== 'string') return bad;
-  if (!TUNINGS.includes(meta.tuning)) return "Ce disque demande un accord que l'appli ne connaît pas.";
+  if (!TUNINGS.includes(meta.tuning)) return t("Ce disque demande un accord que l'appli ne connaît pas.");
   return '';
 }
 

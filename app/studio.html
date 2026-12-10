@@ -424,7 +424,10 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
 </div>
 
 <div id="keyhelp" class="popover st-keyhelp" popover aria-labelledby="keyhelptitle">
-  <h2 id="keyhelptitle">Raccourcis du studio</h2>
+  <div class="help-head">
+    <h2 id="keyhelptitle">Raccourcis du studio</h2>
+    <p class="help-author" data-i18n-html>Créé par <a href="https://donovan-ratefison.mg/" target="_blank" rel="noopener">Donovan Ratefison</a></p>
+  </div>
   <div class="st-tabs st-keytabs" role="tablist" aria-label="Raccourcis du studio">
     <button role="tab" id="tab-keysroll" type="button" aria-selected="true" aria-controls="keys-roll">Grille des notes</button>
     <button role="tab" id="tab-keysall" type="button" aria-selected="false" aria-controls="keys-all" tabindex="-1">Studio, saisie et motifs</button>
@@ -435,7 +438,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
       <p class="st-keysnote">Ils agissent quand la grille des notes a le focus. Ctrl est Cmd sur Mac.</p>
       <dl>
         <dt><kbd>Double-clic</kbd></dt><dd>Ajouter une note</dd>
-        <dt><kbd>Entrée</kbd></dt><dd>Ajouter une note à la tête de lecture</dd>
+        <dt data-i18n-html><kbd>Entrée</kbd></dt><dd>Ajouter une note à la tête de lecture</dd>
         <dt><kbd>Maj</kbd>+clic</dt><dd>Ajouter à la sélection</dd>
         <dt><kbd>Ctrl</kbd>+<kbd>A</kbd></dt><dd>Tout sélectionner</dd>
         <dt><kbd>Échap</kbd></dt><dd>Vider la sélection, puis terminer le motif</dd>
@@ -449,7 +452,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
         <dt><kbd>Maj</kbd>+<kbd>S</kbd></dt><dd>Gratter vers le grave</dd>
       </dl>
       <dl>
-        <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Annuler</dd>
+        <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd data-i18n="Annuler|défaire">Annuler</dd>
         <dt><kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>Rétablir</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Déplacer d'un pas de grille</dd>
         <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Changer de corde</dd>
@@ -460,7 +463,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
         <dt><kbd>G</kbd></dt><dd>Aimanter à la grille ou non</dd>
         <dt><kbd>Alt</kbd> en glissant</dt><dd>Inverser l'aimantation</dd>
         <dt><kbd>Espace</kbd></dt><dd>Écouter ou arrêter</dd>
-        <dt><kbd>Début</kbd></dt><dd>Tête de lecture au début</dd>
+        <dt data-i18n-html><kbd>Début</kbd></dt><dd>Tête de lecture au début</dd>
         <dt><kbd>Ctrl</kbd>+molette</dt><dd>Zoom</dd>
       </dl>
     </div>
@@ -471,7 +474,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
           <dt><kbd>E</kbd></dt><dd>Ouvrir ou fermer l'explorateur</dd>
           <dt><kbd>/</kbd></dt><dd>Explorateur : rechercher</dd>
           <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Explorateur : changer de carte</dd>
-          <dt><kbd>Entrée</kbd></dt><dd>Explorateur : ouvrir la leçon ou poser le motif</dd>
+          <dt data-i18n-html><kbd>Entrée</kbd></dt><dd>Explorateur : ouvrir la leçon ou poser le motif</dd>
           <dt><kbd>P</kbd></dt><dd>Agrandir ou réduire l'aperçu élève</dd>
           <dt><kbd>Échap</kbd></dt><dd>Fermer l'explorateur, réduire l'aperçu</dd>
         </dl>
@@ -571,7 +574,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
 
 <input type="file" id="folderfiles" accept=".json,.mid,.midi" multiple hidden>
 <div class="st-drop" id="drop" hidden><p>Déposez un fichier MIDI ici</p></div>
-<div class="st-toast" id="toast" role="status" hidden><span id="toasttxt"></span><button class="btn" id="toastbtn" type="button" hidden>Annuler</button></div>
+<div class="st-toast" id="toast" role="status" hidden><span id="toasttxt"></span><button class="btn" id="toastbtn" type="button" data-i18n="Annuler|défaire" hidden>Annuler</button></div>
 
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

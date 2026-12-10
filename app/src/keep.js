@@ -2,6 +2,7 @@
 // Pure: no browser API. app.js keeps the buffer while the microphone is on, takes.js stores the sound.
 import { newDraft, snap, clean, MIN_LENGTH } from './studio-model.js';
 import { nearestString } from './studio-midi.js';
+import { t, lang } from './i18n.js';
 
 export const KEEP_S = 180; // s. The last 3 minutes of the microphone stay in memory (5.8 MB at 16 kHz, Int16).
 export const RATE = 16000; // Hz. Sample rate of the kept sound.
@@ -87,12 +88,15 @@ export function keepNotes(events) {
   return notes;
 }
 
-// "Jeu libre du 9 déc. à 21 h 30", local time.
-export const keepTitle = (d) => `Jeu libre du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+// "Jeu libre du 9 déc. à 21 h 30" ("Free play on Dec 9 at 9:30 PM" in English), local time.
+export const keepTitle = (d) => t('Jeu libre du {date} à {time}', {
+  date: d.toLocaleDateString(lang, { day: 'numeric', month: 'short' }),
+  time: lang === 'fr' ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}` : d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' }),
+});
 
 // The new draft. drafts: the drafts of the studio; the author comes from the most recent one. tuning: the id of the
 // reference tuning of the strings of the notes (the one given to refString).
 export function freeDraft(notes, drafts, date = new Date(), tuning = 'valiha-16') {
   const last = [...drafts].sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
-  return { ...newDraft(date.getTime()), title: keepTitle(date), bpm: BPM, tuning, author: last?.author ?? '', source: 'Jeu libre', notes };
+  return { ...newDraft(date.getTime()), title: keepTitle(date), bpm: BPM, tuning, author: last?.author ?? '', source: t('Jeu libre'), notes };
 }

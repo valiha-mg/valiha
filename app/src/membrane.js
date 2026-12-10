@@ -12,10 +12,10 @@ const SIZE = 4096; // Samples kept for the microphone measure.
 const BASE_POINTS = 160, LOBE_POINTS = 48;
 
 // Rainbow along the circle of fifths: a fifth gives neighbour colours, a third gives far colours.
-const TOKEN = { do: 'do', sol: 'sol', ré: 're', la: 'la', mi: 'mi', si: 'si', fa: 'fa' };
-// The token of a note name of SOLFEGE (tuning.js), and its colour. A sharp takes the colour of its letter name.
-export const noteToken = (name) => TOKEN[name.replace('♯', '')];
-export const noteColor = (name) => `var(--note-${noteToken(name)})`;
+const TOKEN = ['do', 'do', 're', 're', 'mi', 'fa', 'fa', 'sol', 'sol', 'la', 'la', 'si'];
+// The token of a MIDI note, and its colour. A sharp takes the colour of its letter name.
+export const noteToken = (midi) => TOKEN[midi % 12];
+export const noteColor = (midi) => `var(--note-${noteToken(midi)})`;
 
 // Half width of a bump in degrees: the bump is 0 from this distance, just past the neighbour string.
 export const reach = (n) => 1.25 * 360 / n;
@@ -108,7 +108,7 @@ export function createMembrane(svg, tuning) {
       const t = now(), old = bumps.get(i);
       if (!paths.has(i)) {
         const p = document.createElementNS(NS, 'path');
-        const col = noteColor(tuning.strings[i].name);
+        const col = noteColor(tuning.strings[i].midi);
         p.setAttribute('fill', col);
         p.setAttribute('stroke', col);
         g.append(p);

@@ -247,3 +247,24 @@ Open:
   more tab.
 - "Taper le tempo" on a real microphone: claps and plucks checked only on
   the low-cost recording (15 attacks of 16) and a synthetic signal.
+
+## Interface in French and English (Donovan, 2026-12-10)
+
+Done:
+
+1. The learner app and the studio in French and English (`i18n.js`, the
+   English text in `en-app.js`, `en-modules.js`, `en-studio.js`). Setting
+   "Langue" in Réglages, tab Affichage; the studio follows it. Note names
+   in letters in English (C4), solfege in French (do 4).
+2. The author in the help of the learner app and of the studio: "Créé par
+   Donovan Ratefison", link to https://donovan-ratefison.mg/ (`/en/` in
+   English).
+
+Open:
+
+1. Content of the lessons in English (title, instruction, section names,
+   groups): needs a field of the lesson format in `valiha-library`.
+2. Help popover of the learner app on a phone (390 x 844): the tab "Jouer"
+   is taller than the screen and scrolls (about 60 px in French, 40 px in
+   English). Was there before the i18n.
+

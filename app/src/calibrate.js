@@ -1,5 +1,7 @@
 // Latency calibration: the learner taps (or plucks a string on the microphone) on each metronome click.
 // The median delay is the latency offset.
+import { t } from './i18n.js';
+
 const WINDOW = 0.3; // A press further than this from every click is not counted (seconds).
 const MIN = 6; // Fewer matched presses give no result.
 const BEAT = 60 / 90, LEAD = 4, COUNT = 8; // 4 lead clicks, then 8 measured clicks at 90 bpm.
@@ -32,14 +34,14 @@ export function runCalibration(audio, listen = null) {
     const d = document.createElement('dialog');
     d.className = 'calib';
     d.setAttribute('aria-labelledby', 'calib-title');
-    d.innerHTML = `<h2 id="calib-title">${listen ? 'Calibrer le micro' : 'Calibrer la latence'}</h2>
-<p>${listen ? 'Pincez une corde du valiha à chaque clic.' : 'Touchez la zone ci-dessous ou appuyez sur Espace à chaque clic.'}</p>
-<button type="button" class="calib-pad"${listen ? ' hidden' : ''}>Toucher</button>
+    d.innerHTML = `<h2 id="calib-title">${listen ? t('Calibrer le micro') : t('Calibrer la latence')}</h2>
+<p>${listen ? t('Pincez une corde du valiha à chaque clic.') : t('Touchez la zone ci-dessous ou appuyez sur Espace à chaque clic.')}</p>
+<button type="button" class="calib-pad"${listen ? ' hidden' : ''}>${t('Toucher')}</button>
 <p class="calib-status" role="status"></p>
 <div class="actions">
-  <button type="button" class="btn" data-act="cancel">Annuler</button>
-  <button type="button" class="btn" data-act="again" hidden>Recommencer</button>
-  <button type="button" class="btn primary" data-act="apply" hidden>Appliquer</button>
+  <button type="button" class="btn" data-act="cancel">${t('Annuler')}</button>
+  <button type="button" class="btn" data-act="again" hidden>${t('Recommencer')}</button>
+  <button type="button" class="btn primary" data-act="apply" hidden>${t('Appliquer')}</button>
 </div>`;
     const $ = (s) => d.querySelector(s), pad = $('.calib-pad'), status = $('.calib-status');
     let clicks = [], presses = [], timers = [], oscs = [], result = null, unlisten = null;
@@ -58,10 +60,10 @@ export function runCalibration(audio, listen = null) {
       result = medianOffset(clicks, presses);
       $('[data-act="again"]').hidden = false;
       if (result === null) {
-        status.textContent = 'Pas assez de frappes. Recommencez.';
+        status.textContent = t('Pas assez de frappes. Recommencez.');
         return;
       }
-      status.textContent = `Décalage mesuré : ${signed(result)}`;
+      status.textContent = t('Décalage mesuré : {ms}', { ms: signed(result) });
       $('[data-act="apply"]').hidden = false;
       $('[data-act="apply"]').focus();
     }
@@ -82,11 +84,11 @@ export function runCalibration(audio, listen = null) {
       }
       audio.metronomeVolume = volume;
       if (!oscs[0]) {
-        status.textContent = 'Le son ne peut pas démarrer dans ce navigateur.';
+        status.textContent = t('Le son ne peut pas démarrer dans ce navigateur.');
         return;
       }
-      status.textContent = 'Écoutez le tempo.';
-      at(clicks[0] - BEAT / 2, () => { status.textContent = listen ? 'Pincez à chaque clic.' : 'Touchez à chaque clic.'; });
+      status.textContent = t('Écoutez le tempo.');
+      at(clicks[0] - BEAT / 2, () => { status.textContent = listen ? t('Pincez à chaque clic.') : t('Touchez à chaque clic.'); });
       at(clicks.at(-1) + 0.5, finish);
       if (!listen) pad.focus();
     }
@@ -118,7 +120,7 @@ export function runCalibration(audio, listen = null) {
     document.body.append(d);
     d.showModal();
     if (!listen) { run(); return; }
-    status.textContent = 'Démarrage du micro.';
+    status.textContent = t('Démarrage du micro.');
     // The clicks start when the microphone hears: the browser can ask for it first.
     listen(pressAt).then((off) => {
       if (!d.open) off();

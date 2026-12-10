@@ -1,7 +1,7 @@
 # Vocabulary
 
 One term for one notion. Code uses the English term. The interface uses the
-French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
+French term, and the English term in English (`app/src/i18n.js`). No Malagasy words in the UI for now (Donovan, 2026-12-02).
 
 | English (code) | French (UI) | Meaning |
 |---|---|---|
@@ -124,3 +124,5 @@ French term. No Malagasy words in the UI for now (Donovan, 2026-12-02).
 | recent | récent | One of the last 6 lessons opened or motifs and models placed, in the quick access. |
 | preview zoom | aperçu agrandi | The learner preview of the studio in the place of the roll. Button "Agrandir l'aperçu", key P. |
 | figure | figure | The order of the notes of an arpeggio: "Montée" (`up`), "Descente" (`down`), "Aller-retour" (`updown`), "Basse alternée" (`alberti`). |
+| interface language | langue | Setting `lang`, "Langue": `auto` ("Langue du navigateur", default), `fr`, `en`. A change reloads the page. |
+| note name | nom de la note | Solfege in French (do, ré, mi, fa, sol, la, si, "do 4"), letters in English (C, D, E, F, G, A, B, "C4"). `noteName`, `noteLabel` of `tuning.js`. |

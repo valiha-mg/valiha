@@ -6,6 +6,7 @@ import {
   setSections, duplicate, quantize, strum, expand, blockSpan, moveBlocks, shiftBlocks, removeBlocks, repeatBlocks, placeMotif,
 } from './studio-model.js';
 import { rgb, rgba, hash, soft } from './radial.js';
+import { t, tn } from './i18n.js';
 
 const HEAD = 88, RULER = 24, BAND = 28, TOP = RULER + BAND, BRIDGE = HEAD - 14; // BRIDGE: x of the bridge marks.
 const EDGE = 6, DRAG = 4, DOUBLE = 400, PIN = 12; // px, px, ms, px (comment pin, right of its start)
@@ -26,21 +27,21 @@ const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
 const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 export const HINTS = {
   idle: coarse
-    ? 'Touchez deux fois pour ajouter une note. Glissez pour sélectionner. Deux doigts pour défiler et zoomer.'
-    : 'Double-cliquez pour ajouter une note. Glissez pour sélectionner. Maj+clic pour ajouter à la sélection.',
-  note: 'Glissez pour déplacer. Clic droit pour le menu.',
-  pencil: 'Cliquez pour ajouter une note, glissez pour régler sa durée.',
-  pencilNote: 'Glissez pour déplacer. Clic droit pour supprimer.',
-  strum: 'Appuyez sur une corde et glissez vers le haut ou le bas pour gratter un accord.',
-  edge: 'Glissez le bord pour changer la durée.',
-  ruler: 'Cliquez pour placer la tête de lecture.',
-  band: 'Glissez dans la bande pour créer un passage. Cliquez un passage pour le lire en boucle, clic droit pour le commenter.',
-  pin: 'Cliquez pour modifier le commentaire.',
-  secedge: 'Glissez le bord pour changer le passage.',
-  head: 'Cliquez une corde pour l\'entendre.',
-  blockHover: 'Cliquez pour choisir le bloc, glissez pour le déplacer, double-cliquez pour modifier son motif.',
-  block: 'Bloc choisi : glissez pour le déplacer, double-cliquez pour modifier son motif. Alt+↑ ou Alt+↓ le décale d\'une corde.',
-  edit: (name) => `Motif « ${name} » : double-cliquez pour ajouter une note, tous ses blocs suivent. Échap pour terminer.`,
+    ? t('Touchez deux fois pour ajouter une note. Glissez pour sélectionner. Deux doigts pour défiler et zoomer.')
+    : t('Double-cliquez pour ajouter une note. Glissez pour sélectionner. Maj+clic pour ajouter à la sélection.'),
+  note: t('Glissez pour déplacer. Clic droit pour le menu.'),
+  pencil: t('Cliquez pour ajouter une note, glissez pour régler sa durée.'),
+  pencilNote: t('Glissez pour déplacer. Clic droit pour supprimer.'),
+  strum: t('Appuyez sur une corde et glissez vers le haut ou le bas pour gratter un accord.'),
+  edge: t('Glissez le bord pour changer la durée.'),
+  ruler: t('Cliquez pour placer la tête de lecture.'),
+  band: t('Glissez dans la bande pour créer un passage. Cliquez un passage pour le lire en boucle, clic droit pour le commenter.'),
+  pin: t('Cliquez pour modifier le commentaire.'),
+  secedge: t('Glissez le bord pour changer le passage.'),
+  head: t("Cliquez une corde pour l'entendre."),
+  blockHover: t('Cliquez pour choisir le bloc, glissez pour le déplacer, double-cliquez pour modifier son motif.'),
+  block: t("Bloc choisi : glissez pour le déplacer, double-cliquez pour modifier son motif. Alt+↑ ou Alt+↓ le décale d'une corde."),
+  edit: (name) => t('Motif « {name} » : double-cliquez pour ajouter une note, tous ses blocs suivent. Échap pour terminer.', { name }),
 };
 
 let clipboard = null; // Shared by all drafts of the page (copyClip).
@@ -48,16 +49,20 @@ let clipboard = null; // Shared by all drafts of the page (copyClip).
 // A new note in layer k (1 to 3): the key `layer` for layer 2 or 3 only (layer 1 has no key).
 export const withLayer = (n, k) => (k > 1 ? { ...n, layer: k } : n);
 
+// "a et b" ("a and b" in English): two parts of a label.
+const and = (a, b) => t('{a} et {b}', { a, b });
+
 // "2 notes et le bloc": the notes and blocks that a command changes, for its label.
 export function what(n, b) {
-  return [n && (n === 1 ? 'une note' : `${n} notes`), b && (b === 1 ? 'le bloc' : `${b} blocs`)].filter(Boolean).join(' et ');
+  const parts = [n && tn(n, 'une note', '{n} notes'), b && tn(b, 'le bloc', '{n} blocs')].filter(Boolean);
+  return parts.length ? parts.reduce(and) : '';
 }
 
 // "2 notes et 1 bloc sélectionnés": the selection, for the status line. '' when nothing is selected.
 export function selText(n, b) {
-  const parts = [n && (n === 1 ? '1 note' : `${n} notes`), b && (b === 1 ? '1 bloc' : `${b} blocs`)].filter(Boolean);
-  if (!parts.length) return '';
-  return `${parts.join(' et ')} ${b ? 'sélectionné' : 'sélectionnée'}${n + b > 1 ? 's' : ''}`;
+  if (n && b) return t('{notes} et {blocks} sélectionnés', { notes: tn(n, '{n} note', '{n} notes'), blocks: tn(b, '{n} bloc', '{n} blocs') });
+  if (n) return tn(n, '{n} note sélectionnée', '{n} notes sélectionnées');
+  return b ? tn(b, '{n} bloc sélectionné', '{n} blocs sélectionnés') : '';
 }
 
 // Runs the commands one after the other as one command (one undo step). A falsy item is skipped. The label joins the
@@ -72,7 +77,7 @@ export function chain(...cmds) {
         const next = c.apply(d);
         if (next !== d) { done.push(c.label); d = next; }
       }
-      label = done.join(' et ');
+      label = done.length ? done.reduce(and) : '';
       return d;
     },
   };
@@ -104,10 +109,10 @@ export function copyClip(d, ids, bids, tuning) {
 // Pastes a copy at beat `at` as one command. In the draft `uid` of the copy, a block whose motif exists comes back as
 // a linked block; else its notes go in as free notes. uid null (motif edit mode): plain notes only.
 export function pasteClip(clip, at, uid) {
-  const c = { label: 'coller', apply(d) {
+  const c = { label: t('coller'), apply(d) {
     const keep = clip.blocks.filter((b) => uid === clip.uid && (d.motifs ?? []).some((m) => m.id === b.motif));
     const notes = [...clip.notes, ...clip.blocks.filter((b) => !keep.includes(b)).flatMap((b) => b.notes.map((n) => ({ ...n, beat: n.beat + b.beat })))];
-    c.label = `coller ${what(notes.length, keep.length)}`;
+    c.label = t('coller {what}', { what: what(notes.length, keep.length) });
     let x = notes.length ? addNotes(notes.map((n) => ({ ...n, beat: n.beat + at }))).apply(d) : d;
     for (const b of keep) x = placeMotif(b.motif, at + b.beat, b.shift).apply(x);
     return x;
@@ -260,7 +265,7 @@ export function createRoll(canvas, o) {
   function selectionHint() {
     const n = sel.size, b = bsel.size;
     if (!n && !b) return setHint(idleHint());
-    setHint(!n && b === 1 ? HINTS.block : `${selText(n, b)}. Flèches pour déplacer, Suppr pour supprimer.`);
+    setHint(!n && b === 1 ? HINTS.block : t('{selection}. Flèches pour déplacer, Suppr pour supprimer.', { selection: selText(n, b) }));
   }
   function select(ids, bids = []) { sel = new Set(ids); bsel = new Set(editing() === null ? bids : []); dirty = true; selectionHint(); }
   const selected = () => o.draft().notes.filter((n) => sel.has(n.id));
@@ -297,7 +302,7 @@ export function createRoll(canvas, o) {
   function moveBy(dBeat, dRow, label) {
     const ids = [...sel], bids = [...bsel];
     let c = chain(ids.length && moveNotes(ids, dBeat, dRow, o.tuning), bids.length && (dBeat ? moveBlocks(bids, dBeat, dRow, o.tuning) : shiftBlocks(bids, dRow, o.tuning)));
-    if (label && ids.length && !bids.length) c = { label: `décaler ${what(ids.length, 0)} d'une corde`, apply: c.apply };
+    if (label && ids.length && !bids.length) c = { label: t("décaler {what} d'une corde", { what: what(ids.length, 0) }), apply: c.apply };
     if ((!ids.length && !bids.length) || !o.run(c)) return;
     const first = selected()[0] ?? geo(o.draft()).find((g) => bsel.has(g.b.id))?.notes[0];
     if (dRow && first) { o.pluck(first.string); cursorRow = rank[first.string]; }
@@ -310,7 +315,7 @@ export function createRoll(canvas, o) {
       if (!clip) return;
       clipboard = clip;
       const c = chain(removeNotes([...sel]), removeBlocks([...bsel]));
-      if (o.run({ label: `couper ${what(sel.size, bsel.size)}`, apply: c.apply })) select([]);
+      if (o.run({ label: t('couper {what}', { what: what(sel.size, bsel.size) }), apply: c.apply })) select([]);
     },
     paste() {
       if (!clipboard) return;
@@ -414,7 +419,7 @@ export function createRoll(canvas, o) {
   function newNotes() {
     const spread = drag.kind === 'strumdraw' ? o.strumBeats() : 0;
     const notes = drag.rows.map((r, k) => withLayer({ string: order[r], beat: snap(drag.beat + k * spread, 0), length: drag.length }, layer()));
-    drag.cmd = addNotes(notes, notes.length > 1 ? `gratter ${notes.length} notes` : undefined);
+    drag.cmd = addNotes(notes, notes.length > 1 ? tn(notes.length, 'gratter {n} note', 'gratter {n} notes') : undefined);
     drag.preview = drag.cmd.apply(o.draft());
   }
 
@@ -486,7 +491,7 @@ export function createRoll(canvas, o) {
       const lo = Math.max(0, ...list.filter((s) => s.endBeat <= a).map((s) => s.endBeat));
       const hi = Math.min(Infinity, ...list.filter((s) => s.startBeat >= a).map((s) => s.startBeat));
       const start = Math.max(lo, Math.min(a, b)), end = Math.min(hi, Math.max(a, b));
-      next = end > start ? [...list, { name: `Passage ${list.length + 1}`, startBeat: start, endBeat: end }] : null;
+      next = end > start ? [...list, { name: t('Passage {n}', { n: list.length + 1 }), startBeat: start, endBeat: end }] : null;
       drag.newStart = start;
     } else {
       const s = list[drag.k], prev = list[drag.k - 1], after = list[drag.k + 1];
@@ -631,10 +636,10 @@ export function createRoll(canvas, o) {
   /* ---------- Drawing ---------- */
   // The text cut to max px with an ellipsis (with the current font). Kept per text and width.
   const fitted = new Map();
-  function fitText(t, max) {
-    const k = `${t}|${Math.round(max)}`;
+  function fitText(text, max) {
+    const k = `${text}|${Math.round(max)}`;
     if (!fitted.has(k)) {
-      let v = t;
+      let v = text;
       if (ctx.measureText(v).width > max) {
         while (v && ctx.measureText(`${v}…`).width > max) v = v.slice(0, -1);
         v = v ? `${v.trimEnd()}…` : '';
@@ -702,7 +707,7 @@ export function createRoll(canvas, o) {
 
   function draw(now) {
     if (!W) return;
-    const playing = o.playing(), lit = flash.some((t) => now - t < 450), head = o.playhead();
+    const playing = o.playing(), lit = flash.some((x) => now - x < 450), head = o.playhead();
     if (!dirty && !playing && !lit && now >= fxEnd && head === lastHead) return;
     const prev = wasPlaying && head >= lastHead ? lastHead : -1;
     dirty = false;
@@ -894,7 +899,7 @@ export function createRoll(canvas, o) {
       if (x1 < HEAD || x0 > W) return;
       ctx.strokeStyle = C.bamboo; ctx.globalAlpha = on ? 1 : 0.5; ctx.lineWidth = on ? 2 : 1;
       ctx.beginPath(); ctx.moveTo(x0 + 1.5, RULER + 4); ctx.lineTo(x0 + 1.5, yb); ctx.lineTo(Math.max(x0 + 1.5, x1 - 2), yb); ctx.stroke();
-      const name = s.name || `Passage ${k + 1}`, tw = Math.min(ctx.measureText(name).width + 12, x1 - x0 - 8);
+      const name = s.name || t('Passage {n}', { n: k + 1 }), tw = Math.min(ctx.measureText(name).width + 12, x1 - x0 - 8);
       if (tw < 14) { ctx.globalAlpha = 1; return; }
       ctx.fillStyle = C.bamboo; ctx.globalAlpha = on ? 0.3 : 0.14; capsule(x0 + 5, RULER + 3, tw, tagH, 3); ctx.fill();
       ctx.globalAlpha = 1; ctx.fillStyle = C.fg;

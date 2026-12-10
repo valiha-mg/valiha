@@ -4,12 +4,16 @@
 // (C.blade).
 import { STRUM_GAP, CHORD } from './score.js';
 import { noteToken } from './membrane.js';
+import { t } from './i18n.js';
 
 export const FALL = 2.6; // Song seconds from the top of the lanes to the bridge (also the radial lanes, radial.js).
 const NOTE_H = 22;
 const LIFE = 0.6; // Seconds of the longest hit effect (the string vibration).
 const FADE = 0.15; // Seconds a hit note stays on the bridge.
-const HAND_TEXT = { left: 'G', right: 'D' };
+// The hand letter on a note: G or D in French, L or R in English. One key for both: a key 'G' alone would also
+// change the text G of the pages (translatePage).
+const HANDS = t('G ou D');
+const HAND_TEXT = { left: HANDS[0], right: HANDS.at(-1) };
 // A ghost note (note.ghost true, set by the caller): a note above the version of the learner. It is pale, has no
 // link, no grade and no effect, and goes on the bridge as a hit note. Also the radial lanes (radial.js).
 export const GHOST = 0.3; // Alpha of a ghost note.
@@ -47,7 +51,7 @@ export function createLanes(canvas, tuning, C, reduce) {
   const flash = S.map(() => ({ t: -9, bad: false }));
   const hits = []; // { s, grade, id, t0, parts }. Removed after LIFE seconds.
   const handCol = (s) => (s.hand === 'left' ? C.left : C.right);
-  const ink = (s) => C[`note-${noteToken(s.name)}`];
+  const ink = (s) => C[`note-${noteToken(s.midi)}`];
 
   return {
     light(i, bad = false) { flash[i] = { t: performance.now() / 1000, bad }; },
@@ -230,7 +234,7 @@ export function createOverview(canvas, tuning, C) {
       if (range) { ctx.globalAlpha = 0.28; ctx.fillRect(X(range.start, d), 0, X(range.end, d) - X(range.start, d), h); }
       for (const n of lesson.notes) {
         ctx.globalAlpha = n.ghost ? GHOST_MAP : gradeOf(n.id) === 'miss' ? 0.2 : n.time < t ? 1 : 0.45;
-        ctx.fillStyle = C[`note-${noteToken(S[n.string].name)}`];
+        ctx.fillStyle = C[`note-${noteToken(S[n.string].midi)}`];
         rr(ctx, X(n.time, d), Y(n.string) - 2, Math.max(4, X(n.duration * 0.8, d) - X(0, d)), 4, 2);
       }
       ctx.globalAlpha = 1; ctx.fillStyle = C.fg; ctx.fillRect(X(t, d) - 1, 0, 2, h);

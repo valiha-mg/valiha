@@ -1,11 +1,13 @@
 // Microphone input, shared by the tuner and the lessons. Call openMic() inside a user gesture (a click).
+import { t } from './i18n.js';
+
 const MESSAGES = {
-  NotAllowedError: 'Accès au micro refusé. Autorisez-le dans les réglages du site, puis réessayez.',
-  SecurityError: 'Accès au micro refusé. Autorisez-le dans les réglages du site, puis réessayez.',
-  NotFoundError: 'Aucun micro détecté. Branchez un micro, puis réessayez.',
-  insecure: 'Le micro demande une adresse https ou localhost.',
-  worklet: 'Ce navigateur ne permet pas de jouer au micro. Utilisez un navigateur récent.',
-  other: "Le micro n'a pas pu démarrer. Réessayez.",
+  NotAllowedError: t('Accès au micro refusé. Autorisez-le dans les réglages du site, puis réessayez.'),
+  SecurityError: t('Accès au micro refusé. Autorisez-le dans les réglages du site, puis réessayez.'),
+  NotFoundError: t('Aucun micro détecté. Branchez un micro, puis réessayez.'),
+  insecure: t('Le micro demande une adresse https ou localhost.'),
+  worklet: t('Ce navigateur ne permet pas de jouer au micro. Utilisez un navigateur récent.'),
+  other: t("Le micro n'a pas pu démarrer. Réessayez."),
 };
 
 // Why the microphone cannot start here, or ''. samples: the continuous stream of openMic({ onSamples }) is needed.
@@ -20,7 +22,7 @@ export function micProblem(samples = false) {
 // onSamples(block, first): optional. It gets all the samples in Float32Array blocks of 1024, with no gap and no
 // overlap (mic-worklet.js). first is the index of the first sample of the block in the stream of the context
 // (first / sampleRate is a time on the audio clock of ctx). The block belongs to the caller.
-// On failure the promise rejects with an Error whose message is a short French text for the learner.
+// On failure the promise rejects with an Error whose message is a short text for the learner, in the interface language.
 export async function openMic({ onSamples = null } = {}) {
   const problem = micProblem(Boolean(onSamples));
   if (problem) throw new Error(problem);

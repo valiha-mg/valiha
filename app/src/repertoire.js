@@ -1,6 +1,7 @@
 // The session of today in the cabinet and the search of the repertoire dialog. Pure functions, no DOM.
 import { recordOf, toReplay } from './progress.js';
 import { KEYS } from './tuning.js';
+import { t } from './i18n.js';
 
 // Text with no accents, in lower case: "Frère" and "frere" match.
 export const norm = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -21,7 +22,7 @@ export function matches(item, query, chips = []) {
     && (!keys.length || keys.includes(item.key));
 }
 
-// The discs of today, top to bottom: [{ id, kicker }], 3 at most, all different.
+// The discs of today, top to bottom: [{ id, kicker }], 3 at most, all different. kicker: in the interface language.
 // path: the lesson ids in order. mine: the ids of Mes disques. progress: loadProgress(). current: the open id.
 // 1. The current lesson or disc: "Reprendre" when played once or more, else "Commencer".
 // 2. "À rejouer": a lesson or disc to play again (toReplay), not the current one, the oldest last play first.
@@ -35,13 +36,13 @@ export function session({ path, mine = [], progress, current, day }) {
     const i = path.indexOf(from) + 1, order = path.slice(i).concat(path.slice(0, i)).filter((id) => !taken.has(id));
     return order.find((id) => !recordOf(rec(id))) ?? order[0];
   };
-  if (current != null) add(current, (rec(current)?.plays ?? 0) >= 1 ? 'Reprendre' : 'Commencer');
+  if (current != null) add(current, (rec(current)?.plays ?? 0) >= 1 ? t('Reprendre') : t('Commencer'));
   // reduce keeps the first of equal dates: path order, then Mes disques.
   const due = [...path, ...mine].filter((id) => id !== current && toReplay(rec(id), day))
     .reduce((a, b) => (a == null || rec(b).last < rec(a).last ? b : a), null);
-  add(due, 'À rejouer');
+  add(due, t('À rejouer'));
   const after = next(current);
-  add(after, 'Suivante');
-  if (due == null && after != null) add(next(after), 'Ensuite');
+  add(after, t('Suivante'));
+  if (due == null && after != null) add(next(after), t('Ensuite'));
   return out;
 }

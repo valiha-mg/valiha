@@ -1,5 +1,7 @@
 // Sound: a plucked string by Karplus-Strong, one cached buffer per MIDI note, and metronome clicks.
 // SOUNDS: the sounds of the valiha that the learner can choose. All are synthesized: no recorded sample.
+import { t } from './i18n.js';
+
 const hz = (pitch) => 440 * 2 ** ((pitch - 69) / 12);
 
 // Playback rate that gives the exact frequency of pitch (a MIDI number with a fraction)
@@ -15,10 +17,10 @@ export function playbackRate(pitch, sampleRate) {
 // longer than high notes. seconds: length of the buffer. fade: seconds of a fade to silence at the end of the buffer.
 // body: the filter of the tube.
 export const SOUNDS = [
-  { id: 'standard', name: 'Standard', colour: 0.6, loss: 0.4975, seconds: 1.8, fade: 0, body: { type: 'peaking', frequency: 800, Q: 1, gain: 4 } },
-  { id: 'metal', name: 'Cordes métal', colour: 0.15, loss: 0.4991, seconds: 3, fade: 0.8, body: { type: 'peaking', frequency: 3200, Q: 0.9, gain: 5 } },
-  { id: 'bambou', name: 'Cordes de bambou', colour: 0.75, loss: 0.4935, seconds: 1, fade: 0.2, body: { type: 'peaking', frequency: 380, Q: 1.6, gain: 9 } },
-  { id: 'doux', name: 'Doux', colour: 0.88, loss: 0.4965, seconds: 1.8, fade: 0.4, body: { type: 'lowpass', frequency: 1600, Q: 0.6, gain: 0 } },
+  { id: 'standard', name: t('Standard'), colour: 0.6, loss: 0.4975, seconds: 1.8, fade: 0, body: { type: 'peaking', frequency: 800, Q: 1, gain: 4 } },
+  { id: 'metal', name: t('Cordes métal'), colour: 0.15, loss: 0.4991, seconds: 3, fade: 0.8, body: { type: 'peaking', frequency: 3200, Q: 0.9, gain: 5 } },
+  { id: 'bambou', name: t('Cordes de bambou'), colour: 0.75, loss: 0.4935, seconds: 1, fade: 0.2, body: { type: 'peaking', frequency: 380, Q: 1.6, gain: 9 } },
+  { id: 'doux', name: t('Doux'), colour: 0.88, loss: 0.4965, seconds: 1.8, fade: 0.4, body: { type: 'lowpass', frequency: 1600, Q: 0.6, gain: 0 } },
 ];
 export const soundOf = (id) => SOUNDS.find((s) => s.id === id) ?? SOUNDS[0];
 

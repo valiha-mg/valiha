@@ -1,9 +1,18 @@
 // Tuning of a valiha: one entry per string, in tube order.
+import { lang } from './i18n.js';
 
 export const SOLFEGE = ['do', 'do♯', 'ré', 'ré♯', 'mi', 'fa', 'fa♯', 'sol', 'sol♯', 'la', 'la♯', 'si'];
+export const LETTERS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
-export function noteName(midi) {
-  return { name: SOLFEGE[midi % 12], octave: Math.floor(midi / 12) - 1 };
+// The name of a note in the interface language: solfege in French, letter in English. Display only:
+// logic uses the MIDI number.
+export function noteName(midi, l = lang) {
+  return { name: (l === 'en' ? LETTERS : SOLFEGE)[midi % 12], octave: Math.floor(midi / 12) - 1 };
+}
+// The note as one text: 'do 4' in French, 'C4' in English.
+export function noteLabel(midi, l = lang) {
+  const { name, octave } = noteName(midi, l);
+  return l === 'en' ? `${name}${octave}` : `${name} ${octave}`;
 }
 
 // Degrees clockwise from the top. Negative is the left side.

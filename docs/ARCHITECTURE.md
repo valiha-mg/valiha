@@ -55,6 +55,7 @@ Modules of `app/src/`:
 
 | Module | Page | Role |
 |---|---|---|
+| `i18n.js`, `en.js`, `en-app.js`, `en-modules.js`, `en-studio.js` | both | Interface language: `t()`, `tn()`, `translatePage()`; English text by part of the code |
 | `tuning.js`, `lesson.js`, `score.js`, `progress.js` | both | Pure logic: tuning, lesson parsing, scoring, progress |
 | `audio.js`, `lanes.js`, `input.js` | both | Sound, falling notes, keyboard and MIDI |
 | `ring.js`, `app.js` | learner | Ring view, state and game loop |
@@ -88,6 +89,18 @@ not built (task 3b).
   Web MIDI for
   MIDI keyboards. Canvas for the falling notes and the studio piano roll. SVG
   for the ring view.
+- Interface in French and English (`i18n.js`). The French text of the
+  source is the key; `t('Accorder')` gives the English text of the `en-*.js`
+  files. The language is the setting "Langue" of the learner app, else the
+  first browser language in French or English, else English. The studio
+  follows the same setting. A change of language reloads the page. Static
+  text of the pages: `translatePage()` at load (text nodes, `aria-label`,
+  `title`, `placeholder`, elements with `data-i18n-html`). Note names:
+  solfege in French (do 4), letters in English (C4), `noteName` and
+  `noteLabel` of `tuning.js`; logic and colours use the MIDI number. The
+  content of the library (lesson titles, instructions, comments, groups)
+  is not translated. `test/i18n.test.js`: each key has an English text with
+  the same `{values}`, each English text is used.
 - Offline first: the service worker caches both pages, the modules, the
   tunings and every lesson of the path at install.
 - Two tunings: `valiha-16` (valiha in Do) and `valiha-16-sol` (valiha in

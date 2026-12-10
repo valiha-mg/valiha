@@ -1,7 +1,8 @@
 // Studio model: drafts, edit commands, undo history, clipboard, validation, storage. Pure, no DOM.
 // A draft holds beats (quarter notes) and string indexes, not ticks, seconds or MIDI numbers.
 import { COMMENT_MAX, readComments } from './lesson.js';
-import { KEYS } from './tuning.js';
+import { KEYS, noteLabel } from './tuning.js';
+import { t, tn, lang } from './i18n.js';
 
 export const STORE_KEY = 'valiha.studio.v1';
 export const PREVIEW_KEY = 'valiha.preview.v1';
@@ -20,8 +21,8 @@ export const STRUM_GAP = 0.25; // A note that starts less than this many beats a
 
 // Removes float noise (0.1 + 0.2), so that beats compare and export cleanly.
 export const clean = (x) => Math.round(x * 1e6) / 1e6;
-export const fmtBeat = (b) => String(clean(b)).replace('.', ',');
-const many = (n) => (n === 1 ? 'une note' : `${n} notes`);
+export const fmtBeat = (b) => (lang === 'fr' ? String(clean(b)).replace('.', ',') : String(clean(b))); // 1,5 in French, 1.5 in English.
+const many = (n) => tn(n, 'une note', '{n} notes');
 // The layer key of a note: { layer: 2 } or { layer: 3 }, else nothing (layer 1 has no key).
 const layerKey = (n) => (n.layer === 2 || n.layer === 3 ? { layer: n.layer } : {});
 
@@ -29,7 +30,7 @@ export function newDraft(now = Date.now()) {
   return {
     uid: `d-${now}`,
     id: '', title: '', instruction: '', bpm: 72, beatsPerBar: 4,
-    tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
+    tuning: 'valiha-16', author: '', source: t('Exercice original'), licence: 'CC BY-SA 4.0',
     sections: [], comments: [], notes: [], motifs: [], blocks: [],
     updated: new Date(now).toISOString(),
   };
@@ -102,7 +103,7 @@ const cmd = (label, apply) => ({ label, apply });
 const withNotes = (d, notes) => ({ ...d, notes });
 
 // notes: [{ string, beat, length, layer? }]. The new ids are nextId(draft), nextId(draft) + 1, ...
-export function addNotes(notes, label = `ajouter ${many(notes.length)}`) {
+export function addNotes(notes, label = t('ajouter {notes}', { notes: many(notes.length) })) {
   return cmd(label, (d) => {
     if (!notes.length) return d;
     const id = nextId(d);
@@ -112,7 +113,7 @@ export function addNotes(notes, label = `ajouter ${many(notes.length)}`) {
   });
 }
 
-export function removeNotes(ids, label = `supprimer ${many(ids.length)}`) {
+export function removeNotes(ids, label = t('supprimer {notes}', { notes: many(ids.length) })) {
   const set = new Set(ids);
   return cmd(label, (d) => {
     const notes = d.notes.filter((n) => !set.has(n.id));
@@ -123,7 +124,7 @@ export function removeNotes(ids, label = `supprimer ${many(ids.length)}`) {
 // Moves the notes as one block (dRow in pitch order rows). The block stays inside the rows and at beat 0 or later.
 export function moveNotes(ids, dBeat, dRow, tuning) {
   const set = new Set(ids);
-  return cmd(`déplacer ${many(set.size)}`, (d) => {
+  return cmd(t('déplacer {notes}', { notes: many(set.size) }), (d) => {
     const sel = d.notes.filter((n) => set.has(n.id));
     if (!sel.length) return d;
     const { order, rank } = pitchOrder(tuning);
@@ -151,14 +152,14 @@ function editNotes(d, set, fn) {
 
 export function resizeNotes(ids, dLength) {
   const set = new Set(ids);
-  return cmd(`changer la durée ${set.size === 1 ? "d'une note" : `de ${set.size} notes`}`,
+  return cmd(tn(set.size, "changer la durée d'une note", "changer la durée de {n} notes"),
     (d) => editNotes(d, set, (n) => ({ length: clean(Math.max(MIN_LENGTH, n.length + dLength)) })));
 }
 
 // Start and length go to the nearest grid step. The length keeps one grid step at least.
 export function quantize(ids, grid) {
   const set = new Set(ids);
-  return cmd(`aligner ${many(set.size)}`,
+  return cmd(t('aligner {notes}', { notes: many(set.size) }),
     (d) => editNotes(d, set, (n) => ({ beat: snap(n.beat, grid), length: Math.max(clean(grid), snap(n.length, grid)) })));
 }
 
@@ -167,7 +168,7 @@ export function quantize(ids, grid) {
 // The end of each note does not move; a note keeps MIN_LENGTH at least.
 export function strum(ids, direction, spread, tuning) {
   const set = new Set(ids);
-  return cmd(`gratter ${many(set.size)}`, (d) => {
+  return cmd(t('gratter {notes}', { notes: many(set.size) }), (d) => {
     const { rank } = pitchOrder(tuning), side = direction === 'down' ? -1 : 1, next = new Map();
     const groups = [];
     for (const n of d.notes.filter((x) => set.has(x.id)).sort((a, b) => a.beat - b.beat)) {
@@ -222,7 +223,7 @@ export function cleanTake(notes, grid, tuning) {
 // The command of cleanTake on the notes `ids`. Notes keep their place in the list.
 export function cleanNotes(ids, grid, tuning) {
   const set = new Set(ids);
-  return cmd(`nettoyer ${many(set.size)}`, (d) => {
+  return cmd(t('nettoyer {notes}', { notes: many(set.size) }), (d) => {
     const done = new Map(cleanTake(d.notes.filter((n) => set.has(n.id)), grid, tuning).map((n) => [n.id, n]));
     let changed = false;
     const notes = d.notes.flatMap((n) => {
@@ -238,13 +239,13 @@ export function cleanNotes(ids, grid, tuning) {
 }
 
 const FIELDS = {
-  title: 'le titre', id: "l'identifiant", instruction: 'la consigne', bpm: 'le tempo',
-  beatsPerBar: 'les temps par mesure', author: "l'auteur", source: 'la source', tuning: "l'accord",
+  title: t('le titre'), id: t("l'identifiant"), instruction: t('la consigne'), bpm: t('le tempo'),
+  beatsPerBar: t('les temps par mesure'), author: t("l'auteur"), source: t('la source'), tuning: t("l'accord"),
 };
 
 // A new title also changes the id while the id still follows the title.
 export function setMeta(key, value) {
-  return cmd(`modifier ${FIELDS[key] ?? key}`, (d) => {
+  return cmd(t('modifier {field}', { field: FIELDS[key] ?? key }), (d) => {
     if (d[key] === value) return d;
     const next = { ...d, [key]: value };
     if (key === 'title' && d.id === slugify(d.title)) next.id = slugify(value);
@@ -253,7 +254,7 @@ export function setMeta(key, value) {
 }
 
 export function setSections(list) {
-  return cmd('modifier les passages', (d) => {
+  return cmd(t('modifier les passages'), (d) => {
     const sections = [...list].sort((a, b) => a.startBeat - b.startBeat)
       .map((s) => ({ name: s.name, startBeat: clean(s.startBeat), endBeat: clean(s.endBeat) }));
     return JSON.stringify(sections) === JSON.stringify(d.sections) ? d : { ...d, sections };
@@ -262,7 +263,7 @@ export function setSections(list) {
 
 // list: [{ startBeat, endBeat, text }]. Sorted by start; overlap is allowed.
 export function setComments(list) {
-  return cmd('modifier les commentaires', (d) => {
+  return cmd(t('modifier les commentaires'), (d) => {
     const comments = [...list].sort((a, b) => a.startBeat - b.startBeat)
       .map((c) => ({ startBeat: clean(c.startBeat), endBeat: clean(c.endBeat), text: c.text }));
     return JSON.stringify(comments) === JSON.stringify(d.comments) ? d : { ...d, comments };
@@ -272,12 +273,12 @@ export function setComments(list) {
 // "mesure 3, temps 1,5": a beat as bar and beat in the bar, both from 1.
 export function barBeat(beat, perBar) {
   const bar = Math.floor(clean(beat / perBar) + 1e-9);
-  return `mesure ${bar + 1}, temps ${fmtBeat(beat - bar * perBar + 1)}`;
+  return t('mesure {bar}, temps {beat}', { bar: bar + 1, beat: fmtBeat(beat - bar * perBar + 1) });
 }
 // "Mesure 3, temps 1 à mesure 5, temps 1".
 export const fmtRange = (start, end, perBar) => {
   const a = barBeat(start, perBar);
-  return `${a[0].toUpperCase()}${a.slice(1)} à ${barBeat(end, perBar)}`;
+  return t('{start} à {end}', { start: `${a[0].toUpperCase()}${a.slice(1)}`, end: barBeat(end, perBar) });
 };
 
 // Grid 0 means free placement: the beat rounds to one tick.
@@ -293,12 +294,12 @@ export function copyNotes(d, ids) {
   return d.notes.filter((n) => set.has(n.id)).map((n) => ({ string: n.string, beat: clean(n.beat - r.start), length: n.length, ...layerKey(n) }));
 }
 
-export const paste = (clip, atBeat) => addNotes(clip.map((n) => ({ ...n, beat: n.beat + atBeat })), `coller ${many(clip.length)}`);
+export const paste = (clip, atBeat) => addNotes(clip.map((n) => ({ ...n, beat: n.beat + atBeat })), t('coller {notes}', { notes: many(clip.length) }));
 
 // The copy starts at the end of the selection.
 export function duplicate(ids) {
   const set = new Set(ids);
-  return cmd(`dupliquer ${many(set.size)}`, (d) => {
+  return cmd(t('dupliquer {notes}', { notes: many(set.size) }), (d) => {
     const r = notesRange(d, ids);
     if (!r) return d;
     const copy = d.notes.filter((n) => set.has(n.id)).map((n) => ({ ...n, beat: n.beat + r.end - r.start }));
@@ -332,8 +333,8 @@ const freeName = (d, name) => {
   for (let k = 2; motifsOf(d).some((m) => m.name === s); k++) s = `${name} ${k}`;
   return s;
 };
-const manyBlocks = (n) => (n === 1 ? 'le bloc' : `${n} blocs`);
-const sectionName = (s, k) => s.name.trim() || `Passage ${k + 1}`;
+const manyBlocks = (n) => tn(n, 'le bloc', '{n} blocs');
+const sectionName = (s, k) => s.name.trim() || t('Passage {n}', { n: k + 1 });
 
 // The notes of a block at their place. string is undefined when the shift takes the note out of the strings.
 function placed(d, b, order, rank) {
@@ -375,7 +376,7 @@ function withMotif(d, m, beat) {
 // count occurrences in all (2 = one copy). Copy k starts span * k beats later.
 export function repeatNotes(ids, count, span) {
   const set = new Set(ids);
-  return cmd(`répéter ${many(set.size)}`, (d) => {
+  return cmd(t('répéter {notes}', { notes: many(set.size) }), (d) => {
     const sel = d.notes.filter((n) => set.has(n.id));
     if (!sel.length || count < 2 || !(span > 0)) return d;
     const copies = [];
@@ -387,7 +388,7 @@ export function repeatNotes(ids, count, span) {
 // Linked copies: copy k of a block starts motif length * k beats later.
 export function repeatBlocks(blockIds, count) {
   const set = new Set(blockIds);
-  return cmd(`répéter ${manyBlocks(set.size)}`, (d) => {
+  return cmd(t('répéter {blocks}', { blocks: manyBlocks(set.size) }), (d) => {
     const sel = blocksOf(d).filter((b) => set.has(b.id) && motifOf(d, b.motif));
     if (!sel.length || count < 2) return d;
     let id = nextBlockId(d);
@@ -400,7 +401,7 @@ export function repeatBlocks(blockIds, count) {
 // Beat (0 or later) and shift. The shift does not change when it takes every note of a block out of the strings.
 export function moveBlocks(blockIds, dBeat, dRow, tuning) {
   const set = new Set(blockIds);
-  return cmd(`déplacer ${manyBlocks(set.size)}`, (d) => {
+  return cmd(t('déplacer {blocks}', { blocks: manyBlocks(set.size) }), (d) => {
     const sel = blocksOf(d).filter((b) => set.has(b.id));
     if (!sel.length) return d;
     const { order, rank } = pitchOrder(tuning);
@@ -416,13 +417,14 @@ export function moveBlocks(blockIds, dBeat, dRow, tuning) {
 }
 
 export function shiftBlocks(blockIds, dRow, tuning) {
-  const rows = Math.abs(dRow) === 1 ? "d'une corde" : `de ${Math.abs(dRow)} cordes`;
-  return { ...moveBlocks(blockIds, 0, dRow, tuning), label: `décaler ${manyBlocks(new Set(blockIds).size)} ${rows}` };
+  const blocks = manyBlocks(new Set(blockIds).size);
+  const label = tn(Math.abs(dRow), "décaler {blocks} d'une corde", "décaler {blocks} de {n} cordes", { blocks });
+  return { ...moveBlocks(blockIds, 0, dRow, tuning), label };
 }
 
 export function removeBlocks(blockIds) {
   const set = new Set(blockIds);
-  return cmd(`supprimer ${manyBlocks(set.size)}`, (d) => {
+  return cmd(t('supprimer {blocks}', { blocks: manyBlocks(set.size) }), (d) => {
     const blocks = blocksOf(d).filter((b) => !set.has(b.id));
     return blocks.length === blocksOf(d).length ? d : { ...d, blocks };
   });
@@ -432,7 +434,7 @@ export function removeBlocks(blockIds) {
 // start is the first note start at most, so that no motif note starts before 0.
 export function makeMotif(ids, name, start, span) {
   const set = new Set(ids);
-  return cmd(`créer le motif « ${name} »`, (d) => {
+  return cmd(t('créer le motif « {name} »', { name }), (d) => {
     const sel = d.notes.filter((n) => set.has(n.id));
     if (!sel.length || !(span > 0)) return d;
     const s = Math.min(start, ...sel.map((n) => n.beat));
@@ -444,22 +446,22 @@ export function makeMotif(ids, name, start, span) {
 // A command whose label names a motif or a section of the draft sets its label in apply.
 // createHistory reads the label after apply.
 export function placeMotif(motifId, beat, shift = 0) {
-  const c = cmd('poser le motif', (d) => {
+  const c = cmd(t('poser le motif'), (d) => {
     const m = motifOf(d, motifId);
     if (!m) return d;
-    c.label = `poser le motif « ${m.name} »`;
+    c.label = t('poser le motif « {name} »', { name: m.name });
     return addBlock(d, m.id, beat, shift);
   });
   return c;
 }
 
 // A copy of the template (new id, name made unique) and one block at beat.
-export const motifFromTemplate = (t, beat) =>
-  cmd(`poser le modèle « ${t.name} »`, (d) => withMotif(d, { name: freeName(d, t.name), length: t.length, notes: t.notes }, beat));
+export const motifFromTemplate = (m, beat) =>
+  cmd(t('poser le modèle « {name} »', { name: m.name }), (d) => withMotif(d, { name: freeName(d, m.name), length: m.length, notes: m.notes }, beat));
 
 // The block becomes free notes (new ids). Notes out of the strings are lost.
 export function detachBlock(blockId, tuning) {
-  return cmd('détacher le bloc', (d) => {
+  return cmd(t('détacher le bloc'), (d) => {
     const b = blocksOf(d).find((x) => x.id === blockId);
     if (!b) return d;
     const { order, rank } = pitchOrder(tuning);
@@ -469,7 +471,7 @@ export function detachBlock(blockId, tuning) {
 }
 
 export function renameMotif(id, name) {
-  return cmd('renommer le motif', (d) => {
+  return cmd(t('renommer le motif'), (d) => {
     const m = motifOf(d, id);
     return !m || m.name === name ? d : { ...d, motifs: motifsOf(d).map((x) => (x === m ? { ...m, name } : x)) };
   });
@@ -477,10 +479,10 @@ export function renameMotif(id, name) {
 
 // Removes the motif and its blocks.
 export function removeMotif(id) {
-  const c = cmd('supprimer le motif', (d) => {
+  const c = cmd(t('supprimer le motif'), (d) => {
     const m = motifOf(d, id);
     if (!m) return d;
-    c.label = `supprimer le motif « ${m.name} »`;
+    c.label = t('supprimer le motif « {name} »', { name: m.name });
     return { ...d, motifs: motifsOf(d).filter((x) => x !== m), blocks: blocksOf(d).filter((b) => b.motif !== id) };
   });
   return c;
@@ -523,11 +525,11 @@ export function inMotif(c, blockId, tuning) {
 // 2. Every free note, block, section and comment that starts at the section end or later moves L beats later.
 // 3. Each block that starts in the section gets a copy L beats later, and the section "<name> (reprise)" covers the copy.
 export function repriseSection(k) {
-  const c = cmd('reprendre le passage', (d) => {
+  const c = cmd(t('reprendre le passage'), (d) => {
     const s = d.sections[k];
     if (!s || !(s.endBeat > s.startBeat)) return d;
     const name = sectionName(s, k), start = s.startBeat, end = s.endBeat, L = clean(end - start);
-    c.label = `reprendre le passage « ${name} »`;
+    c.label = t('reprendre le passage « {name} »', { name });
     const inside = (beat) => beat > start - 1e-6 && beat < end - 1e-6;
     const later = (beat) => beat > end - 1e-6;
     const x = makeMotif(d.notes.filter((n) => inside(n.beat)).map((n) => n.id), freeName(d, name), start, L).apply(d);
@@ -538,7 +540,7 @@ export function repriseSection(k) {
       ...x,
       notes: x.notes.map((n) => (later(n.beat) ? { ...n, beat: clean(n.beat + L) } : n)),
       blocks: [...blocksOf(x).map((b) => (later(b.beat) ? { ...b, beat: clean(b.beat + L) } : b)), ...copies],
-      sections: [...x.sections.map(range), { name: `${name} (reprise)`, startBeat: end, endBeat: clean(end + L) }]
+      sections: [...x.sections.map(range), { name: t('{name} (reprise)', { name }), startBeat: end, endBeat: clean(end + L) }]
         .sort((a, b) => a.startBeat - b.startBeat),
       comments: x.comments.map(range),
     };
@@ -550,10 +552,10 @@ export function repriseSection(k) {
 // the later of its end and the song end. Segment k goes to place `to`, then the segments follow one another from
 // the first start, with their free notes, blocks and comments (by their start). Content before the first start stays.
 export function moveSection(k, to) {
-  const c = cmd('déplacer le passage', (d) => {
+  const c = cmd(t('déplacer le passage'), (d) => {
     const secs = [...d.sections].sort((a, b) => a.startBeat - b.startBeat), n = secs.length;
     if (!(k >= 0 && k < n && to >= 0 && to < n) || k === to) return d;
-    c.label = `déplacer le passage « ${sectionName(secs[k], k)} »`;
+    c.label = t('déplacer le passage « {name} »', { name: sectionName(secs[k], k) });
     const starts = secs.map((s) => s.startBeat);
     const ends = [...starts.slice(1), Math.max(secs[n - 1].endBeat, songEnd(d))];
     const seq = secs.map((_, i) => i);
@@ -612,9 +614,9 @@ export function arpeggioNotes({ root, size, figure, step, beats }, tuning) {
 }
 
 // A new motif "Arpège do 4" (length `beats`) and one block at beat.
-export const addArpeggio = (opts, beat, tuning) => cmd('ajouter un arpège', (d) => {
+export const addArpeggio = (opts, beat, tuning) => cmd(t('ajouter un arpège'), (d) => {
   const s = tuning.strings[opts.root];
-  return withMotif(d, { name: freeName(d, `Arpège ${s.name} ${s.octave}`), length: clean(opts.beats), notes: arpeggioNotes(opts, tuning) }, beat);
+  return withMotif(d, { name: freeName(d, t('Arpège {note}', { note: noteLabel(Math.round(s.pitch ?? s.midi)) })), length: clean(opts.beats), notes: arpeggioNotes(opts, tuning) }, beat);
 });
 
 // Notes in groups by start: a note joins a group when it starts less than 1/16 beat after the group start.
@@ -632,7 +634,7 @@ function chordGroups(notes) {
 // next group start (the last one: the group start plus its longest note). Single notes stay.
 export function chordsToArpeggio(ids, figure, step, tuning) {
   const set = new Set(ids);
-  const c = cmd('arpéger', (d) => {
+  const c = cmd(t('arpéger'), (d) => {
     const { rank } = pitchOrder(tuning), groups = chordGroups(d.notes.filter((x) => set.has(x.id)));
     const chords = groups.map((g, k) => {
       const start = g[0].beat, end = groups[k + 1]?.[0].beat ?? start + Math.max(...g.map((n) => n.length));
@@ -641,7 +643,7 @@ export function chordsToArpeggio(ids, figure, step, tuning) {
       return { g, notes: figureNotes(tones, figure, step, end - start).map((n) => ({ ...n, beat: start + n.beat, ...layerKey({ layer }) })) };
     }).filter((x) => x.g.length > 1);
     if (!chords.length) return d;
-    c.label = `arpéger ${chords.length === 1 ? 'un accord' : `${chords.length} accords`}`;
+    c.label = tn(chords.length, 'arpéger un accord', 'arpéger {n} accords');
     const gone = new Set(chords.flatMap((x) => x.g.map((n) => n.id)));
     return addNotes(chords.flatMap((x) => x.notes)).apply(withNotes(d, d.notes.filter((n) => !gone.has(n.id))));
   });
@@ -667,9 +669,9 @@ function putLayers(d, set, layerOf) {
 
 export function setLayer(ids, layer) {
   const set = new Set(ids);
-  const c = cmd(`palier ${layer} pour ${many(set.size)}`, (d) => {
+  const c = cmd(t('palier {layer} pour {notes}', { layer, notes: many(set.size) }), (d) => {
     const r = putLayers(d, set, () => layer);
-    c.label = `palier ${layer} pour ${many(r.count)}`;
+    c.label = t('palier {layer} pour {notes}', { layer, notes: many(r.count) });
     return r.draft;
   });
   return c;
@@ -712,7 +714,7 @@ export function proposeLayers(notes, beatsPerBar, tuning) {
 
 // Sets the layers of proposeLayers on the free notes `ids` (no id: all the free notes).
 export function applyLayers(ids, tuning) {
-  return cmd('proposer les paliers', (d) => {
+  return cmd(t('proposer les paliers'), (d) => {
     const set = new Set(ids?.length ? ids : d.notes.map((n) => n.id));
     const map = proposeLayers(d.notes.filter((n) => set.has(n.id)), d.beatsPerBar, tuning);
     return putLayers(d, set, (n) => map.get(n.id)).draft;
@@ -728,45 +730,45 @@ export function applyLayers(ids, tuning) {
 export function validate(d, tuning) {
   const errors = [], warnings = [];
   const err = (field, text) => errors.push({ field, text });
-  if (!d.title.trim()) err('title', 'Ajoutez un titre.');
-  if (!ID_PATTERN.test(d.id) || d.id.length > ID_MAX) err('id', 'Utilisez des lettres minuscules, des chiffres et des tirets.');
+  if (!d.title.trim()) err('title', t('Ajoutez un titre.'));
+  if (!ID_PATTERN.test(d.id) || d.id.length > ID_MAX) err('id', t('Utilisez des lettres minuscules, des chiffres et des tirets.'));
   const bpmOk = Number.isInteger(d.bpm) && d.bpm >= BPM_MIN && d.bpm <= BPM_MAX;
-  if (!bpmOk) err('bpm', `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_MAX} bpm.`);
-  if (d.instruction.length > INSTRUCTION_MAX) err('instruction', `La consigne dépasse ${INSTRUCTION_MAX} caractères.`);
-  if (!d.author.trim()) err('author', "Indiquez l'auteur de la leçon.");
-  if (!d.source.trim()) err('source', "Indiquez la source de la musique.");
+  if (!bpmOk) err('bpm', t('Le tempo de base est un nombre entier de {min} à {max} bpm.', { min: BPM_MIN, max: BPM_MAX }));
+  if (d.instruction.length > INSTRUCTION_MAX) err('instruction', t('La consigne dépasse {max} caractères.', { max: INSTRUCTION_MAX }));
+  if (!d.author.trim()) err('author', t("Indiquez l'auteur de la leçon."));
+  if (!d.source.trim()) err('source', t('Indiquez la source de la musique.'));
   motifsOf(d).forEach((m, k) => {
-    if (!m.name.trim()) err(`motif-${m.id}`, `Donnez un nom au motif ${k + 1}.`);
+    if (!m.name.trim()) err(`motif-${m.id}`, t('Donnez un nom au motif {n}.', { n: k + 1 }));
     if (m.notes.length > MOTIF_MAX || m.notes.some((n) => !(n.id >= 1 && n.id <= MOTIF_MAX))) {
-      err(`motif-${m.id}`, `Le motif « ${m.name.trim() || k + 1} » a plus de ${MOTIF_MAX} notes.`);
+      err(`motif-${m.id}`, t('Le motif « {name} » a plus de {max} notes.', { name: m.name.trim() || k + 1, max: MOTIF_MAX }));
     }
   });
   const { order, rank } = pitchOrder(tuning);
   for (const b of blocksOf(d)) {
     const m = motifOf(d, b.motif);
-    if (!m) { err(`block-${b.id}`, `Le bloc du temps ${fmtBeat(b.beat)} pose un motif qui n'existe pas.`); continue; }
+    if (!m) { err(`block-${b.id}`, t("Le bloc du temps {beat} pose un motif qui n'existe pas.", { beat: fmtBeat(b.beat) })); continue; }
     const all = placed(d, b, order, rank), kept = all.filter((n) => n.string !== undefined);
     if (kept.length < all.length) warnings.push({ ids: kept.map((n) => n.id), beat: b.beat, block: b.id,
-      text: `Notes de bloc hors des cordes au temps ${fmtBeat(b.beat)} : le décalage retire ${many(all.length - kept.length)} du motif « ${m.name} ».` });
+      text: t('Notes de bloc hors des cordes au temps {beat} : le décalage retire {notes} du motif « {name} ».', { beat: fmtBeat(b.beat), notes: many(all.length - kept.length), name: m.name }) });
   }
   // The other checks read the notes of the lesson: free notes and block notes.
   d = expand(d, tuning);
-  if (!d.notes.length) err('notes', 'Ajoutez au moins une note.');
+  if (!d.notes.length) err('notes', t('Ajoutez au moins une note.'));
   // The lesson ends 1 second after the last note.
   const last = songEnd(d) + (bpmOk ? d.bpm / 60 : 0);
   d.sections.forEach((s, k) => {
-    const name = s.name.trim() || `Passage ${k + 1}`;
-    if (!s.name.trim()) err(`section-${k}`, `Donnez un nom au passage ${k + 1}.`);
-    if (!(s.startBeat < s.endBeat)) err(`section-${k}`, `La fin du passage « ${name} » doit venir après son début.`);
-    else if (d.notes.length && s.endBeat > last + 1e-6) err(`section-${k}`, `Le passage « ${name} » finit après la fin du morceau.`);
+    const name = sectionName(s, k);
+    if (!s.name.trim()) err(`section-${k}`, t('Donnez un nom au passage {n}.', { n: k + 1 }));
+    if (!(s.startBeat < s.endBeat)) err(`section-${k}`, t('La fin du passage « {name} » doit venir après son début.', { name }));
+    else if (d.notes.length && s.endBeat > last + 1e-6) err(`section-${k}`, t('Le passage « {name} » finit après la fin du morceau.', { name }));
   });
-  if (sectionsOverlap(d.sections)) err('sections', 'Les passages ne doivent pas se chevaucher.');
+  if (sectionsOverlap(d.sections)) err('sections', t('Les passages ne doivent pas se chevaucher.'));
   d.comments.forEach((c, k) => {
     const text = c.text.trim();
-    if (!text) err(`comment-${k}`, `Écrivez le texte du commentaire ${k + 1}.`);
-    else if (text.length > COMMENT_MAX) err(`comment-${k}`, `Le commentaire ${k + 1} dépasse ${COMMENT_MAX} caractères.`);
-    if (!(c.startBeat < c.endBeat)) err(`comment-${k}`, `La fin du commentaire ${k + 1} doit venir après son début.`);
-    else if (d.notes.length && c.endBeat > last + 1e-6) err(`comment-${k}`, `Le commentaire ${k + 1} finit après la fin du morceau.`);
+    if (!text) err(`comment-${k}`, t('Écrivez le texte du commentaire {n}.', { n: k + 1 }));
+    else if (text.length > COMMENT_MAX) err(`comment-${k}`, t('Le commentaire {n} dépasse {max} caractères.', { n: k + 1, max: COMMENT_MAX }));
+    if (!(c.startBeat < c.endBeat)) err(`comment-${k}`, t('La fin du commentaire {n} doit venir après son début.', { n: k + 1 }));
+    else if (d.notes.length && c.endBeat > last + 1e-6) err(`comment-${k}`, t('Le commentaire {n} finit après la fin du morceau.', { n: k + 1 }));
   });
 
   // A hand plays two strings at once at most.
@@ -777,24 +779,26 @@ export function validate(d, tuning) {
   }
   for (const list of groups.values()) {
     if (list.length < 3) continue;
-    const hand = tuning.strings[list[0].string].hand === 'left' ? 'gauche' : 'droite';
+    const beat = fmtBeat(list[0].beat);
     warnings.push({ ids: list.map((n) => n.id), beat: list[0].beat,
-      text: `Trop de notes pour la main ${hand} au temps ${fmtBeat(list[0].beat)} : une main joue deux cordes au plus.` });
+      text: tuning.strings[list[0].string].hand === 'left'
+        ? t('Trop de notes pour la main gauche au temps {beat} : une main joue deux cordes au plus.', { beat })
+        : t('Trop de notes pour la main droite au temps {beat} : une main joue deux cordes au plus.', { beat }) });
   }
   if (d.notes.length) {
     const first = Math.min(...d.notes.map((n) => n.beat));
     if (first < 1) warnings.push({ ids: d.notes.filter((n) => n.beat === first).map((n) => n.id), beat: first,
-      text: "La première note arrive tôt : l'élève a peu de temps pour se préparer." });
+      text: t("La première note arrive tôt : l'élève a peu de temps pour se préparer.") });
   }
   if (d.notes.length && !d.notes.some((n) => (n.layer ?? 1) === 1)) {
-    warnings.push({ ids: [], beat: 0, text: 'Le palier 1 est vide : la version Simple n\'a pas de note.' });
+    warnings.push({ ids: [], beat: 0, text: t("Le palier 1 est vide : la version Simple n'a pas de note.") });
   }
   const byString = [...d.notes].sort((a, b) => a.string - b.string || a.beat - b.beat);
   byString.forEach((b, k) => {
     const a = byString[k - 1];
     if (a && a.string === b.string && a.beat + a.length > b.beat + 1e-6) {
       warnings.push({ ids: [a.id, b.id], beat: b.beat,
-        text: `Deux notes se chevauchent sur la corde ${b.string + 1} au temps ${fmtBeat(b.beat)}.` });
+        text: t('Deux notes se chevauchent sur la corde {n} au temps {beat}.', { n: b.string + 1, beat: fmtBeat(b.beat) }) });
     }
   });
   warnings.sort((a, b) => a.beat - b.beat);

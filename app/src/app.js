@@ -32,13 +32,17 @@ import { createHearing, WEAK } from './hear.js';
 import { tapBpm, createTapDetector } from './tap.js';
 import { createKeep, keepNotes, freeDraft, refString, RATE, MIN_NOTES } from './keep.js';
 import { getTake, putTake } from './takes.js';
+import { t, tn, lang, translatePage } from './i18n.js';
+
+// The static text of the page in the interface language, before any code reads it.
+translatePage();
 
 const BASE = '.';
 const TUNING = 'valiha-16'; // The reference tuning of a lesson with an unknown tuning.
 const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi: base64 of song.mid }.
-const NO_LESSON = 'Aucune leçon chargée';
-const TUNING_ON = "Inactif pendant l'accordage";
-const WAIT_LABEL = 'Mode attente : le morceau attend la bonne corde';
+const NO_LESSON = t('Aucune leçon chargée');
+const TUNING_ON = t("Inactif pendant l'accordage");
+const WAIT_LABEL = t('Mode attente : le morceau attend la bonne corde');
 const TRANSPORT = ['restart', 'play', 'loop', 'wait', 'listen', 'metro', 'slower', 'faster', 'bpm', 'tap'];
 const APP_SOUND = 500; // ms. The microphone ignores a string that starts this long after the start of an app sound.
 const EXPECT_AHEAD = 0.4; // s. Without wait mode, the microphone waits for the strings of the open notes this far ahead.
@@ -51,15 +55,15 @@ const phone = matchMedia('(max-width: 960px)');
 const preview = new URLSearchParams(location.search).has('preview');
 // The localStorage getter throws when the browser blocks storage. Lot B functions get null then.
 const store = (() => { try { return localStorage; } catch { return null; } })();
-const pct = (x) => `${Math.round(100 * x)} %`;
-const mins = (s = 0) => (s > 0 && s < 60 ? "moins d'1 min" : `${Math.round(s / 60)} min`);
+const pct = (x) => t('{n} %', { n: Math.round(100 * x) });
+const mins = (s = 0) => (s > 0 && s < 60 ? t("moins d'1 min") : t('{n} min', { n: Math.round(s / 60) }));
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const today = () => {
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 const dayLabel = (date) => {
-  const s = new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
+  const s = new Date(`${date}T12:00:00`).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'short' });
   return s[0].toUpperCase() + s.slice(1);
 };
 
@@ -100,7 +104,7 @@ let ghostNext = 0; // Next ghost note to pluck.
 let loopWins = 0; // Good loops in a row that can go to the next version.
 const offered = new Set(); // Range and version keys that already got the loop offer, for the life of the page.
 let scorer = createScorer([]), runFrom = 0, runClosed = true;
-let t = 0, playing = false, wait = true, loop = false, listen = false, bpm = 60;
+let songAt = 0, playing = false, wait = true, loop = false, listen = false, bpm = 60;
 let listenNext = 0, listenLit = 0; // Listen mode: next note to pluck, next note to light.
 const heardIds = new Set(); // Listen mode: the notes that the app played, shown as hit on time (an example).
 let lastBeat = -1, leadBeat = null, practiced = 0, drag = null, midiPrev = 'idle', outsideShown = false;
@@ -122,7 +126,7 @@ function readTokens() {
   for (const k of TOKENS) C[k] = cs.getPropertyValue('--' + k).trim();
   for (const k of RING_TOKENS) R[k] = rs.getPropertyValue('--' + k).trim();
   const d = document.documentElement.dataset.theme, label = (d ? d === 'dark' : dark.matches)
-    ? 'Éteindre la lampe (mode clair)' : 'Allumer la lampe (mode sombre)';
+    ? t('Éteindre la lampe (mode clair)') : t('Allumer la lampe (mode sombre)');
   $('theme').setAttribute('aria-label', label);
   $('theme').title = label;
 }
@@ -139,7 +143,7 @@ function useSettings() {
   app.classList.toggle('no-hands', !settings.handGuide);
   app.classList.toggle('no-handpics', !settings.handPictures);
   showArrival();
-  setIcon($('focus'), 'focus', settings.focus ? 'Quitter le mode focus' : 'Mode focus : le valiha seul');
+  setIcon($('focus'), 'focus', settings.focus ? t('Quitter le mode focus') : t('Mode focus : le valiha seul'));
   $('focus').setAttribute('aria-pressed', settings.focus);
   placeLamp(); // Focus mode hides the cabinet with the lamp.
 }
@@ -227,13 +231,15 @@ function applyInstrument(announce) {
   showInstrument();
   if (!raw) return;
   fitLesson(announce);
-  if (ready) selectRange(sel, sel === 'custom' ? range : null, t);
+  if (ready) selectRange(sel, sel === 'custom' ? range : null, songAt);
 }
 function showInstrument() {
   const b = $('instbtn'), n = tuning.strings.length;
-  $('instname').textContent = tuning.name;
-  b.setAttribute('aria-label', `Valiha : ${tuning.name}, ${n} cordes. Changer de valiha ou accorder`);
-  $('tun-inst').replaceChildren(...instruments.list.map((i) => new Option(i.name, i.id, false, i.id === instruments.current)));
+  // A predefined valiha has a French name ('Valiha en Do'): t() gives it in the interface language.
+  $('instname').textContent = t(tuning.name);
+  b.setAttribute('aria-label', tn(n, 'Valiha : {name}, {n} corde. Changer de valiha ou accorder',
+    'Valiha : {name}, {n} cordes. Changer de valiha ou accorder', { name: t(tuning.name) }));
+  $('tun-inst').replaceChildren(...instruments.list.map((i) => new Option(t(i.name), i.id, false, i.id === instruments.current)));
 }
 // New strings from the tuner. A change of cents keeps the string objects (lanes, overview and input keep them).
 // A new note or hand builds all again.
@@ -268,8 +274,9 @@ function fitLesson(announce) {
   showKeyHint();
   if (!announce || !(moved || removed)) return;
   const text = [
-    moved && `${moved} ${moved > 1 ? "notes changées d'octave" : "note changée d'octave"} pour votre valiha de ${n} cordes`,
-    removed && (removed > 1 ? `${removed} notes retirées : votre valiha n'a pas ces cordes` : "1 note retirée : votre valiha n'a pas cette corde"),
+    moved && tn(moved, "{n} note changée d'octave pour votre valiha de {strings} cordes",
+      "{n} notes changées d'octave pour votre valiha de {strings} cordes", { strings: n }),
+    removed && tn(removed, "{n} note retirée : votre valiha n'a pas cette corde", "{n} notes retirées : votre valiha n'a pas ces cordes"),
   ].filter(Boolean).join('. ');
   if (tuneOn()) laterToast = text;
   else toast(text, 5000);
@@ -332,39 +339,39 @@ function showKeyHint() {
   const k = raw && KEYS.find((x) => x.tuning === raw.tuning), off = !k || k.id === tuningKey(tuning);
   $('keyhint').hidden = off;
   if (off) return;
-  const text = k.id === 'sol' ? "Leçon en Sol : montez les cordes fa d'un demi-ton." : "Leçon en Do : baissez les cordes fa♯ d'un demi-ton.";
+  const text = k.id === 'sol' ? t("Leçon en Sol : montez les cordes fa d'un demi-ton.") : t("Leçon en Do : baissez les cordes fa♯ d'un demi-ton.");
   $('keyhinttxt').textContent = text;
-  $('keyhintbtn').textContent = `Passer au valiha en ${k.name}`;
+  $('keyhintbtn').textContent = t('Passer au valiha en {key}', { key: t(k.name) });
   $('keyhintbtn').onclick = () => useInstrument(k.tuning);
 }
 
 const separator = () => document.createElement('hr');
-const PRESET = 'Valiha prédéfini : impossible de le supprimer. Dupliquez-le pour en faire un autre.';
+const PRESET = t('Valiha prédéfini : impossible de le supprimer. Dupliquez-le pour en faire un autre.');
 // Header: the valihas, then "Accorder…" and "Nouveau valiha…".
 bindMenu($('instmenu'), $('instbtn'), () => {
   const m = $('instmenu');
   m.replaceChildren(
-    ...instruments.list.map((i) => menuItem(m, i.name, () => { if (i.id !== instruments.current) useInstrument(i.id); },
-      { checked: i.id === instruments.current, note: `${i.strings.length} cordes` })),
+    ...instruments.list.map((i) => menuItem(m, t(i.name), () => { if (i.id !== instruments.current) useInstrument(i.id); },
+      { checked: i.id === instruments.current, note: tn(i.strings.length, '{n} corde', '{n} cordes') })),
     separator(),
-    menuItem(m, 'Accorder…', openTuning, { why: tuneOn() ? "L'écran Accorder est déjà ouvert" : '' }),
-    menuItem(m, 'Nouveau valiha…', () => openInstDialog(false)),
+    menuItem(m, t('Accorder…'), openTuning, { why: tuneOn() ? t("L'écran Accorder est déjà ouvert") : '' }),
+    menuItem(m, t('Nouveau valiha…'), () => openInstDialog(false)),
   );
 });
 // Tuner screen: "Gérer" acts on the current valiha.
 bindMenu($('managemenu'), $('tun-manage'), () => {
   const m = $('managemenu'), inst = currentInst();
   m.replaceChildren(
-    menuItem(m, 'Nouveau valiha…', () => openInstDialog(false)),
-    menuItem(m, 'Renommer…', () => openInstDialog(true)),
-    menuItem(m, 'Dupliquer', () => addInstrument(makeInstrument(copyName(inst.name), inst.strings.length, inst))),
-    menuItem(m, 'Supprimer…', () => deleteInstrument(inst), { why: isPreset(inst.id) ? PRESET : '' }),
+    menuItem(m, t('Nouveau valiha…'), () => openInstDialog(false)),
+    menuItem(m, t('Renommer…'), () => openInstDialog(true)),
+    menuItem(m, t('Dupliquer'), () => addInstrument(makeInstrument(copyName(t(inst.name)), inst.strings.length, inst))),
+    menuItem(m, t('Supprimer…'), () => deleteInstrument(inst), { why: isPreset(inst.id) ? PRESET : '' }),
   );
 });
 $('tun-inst').onchange = (e) => useInstrument(e.target.value);
 
 function deleteInstrument(inst) {
-  if (!confirm(`Supprimer le valiha « ${inst.name} » ? Son accordage est perdu. Les leçons et la progression restent.`)) return;
+  if (!confirm(t('Supprimer le valiha « {name} » ? Son accordage est perdu. Les leçons et la progression restent.', { name: t(inst.name) }))) return;
   const list = instruments.list.filter((i) => i.id !== inst.id);
   saveState({ list });
   useInstrument(list[0].id);
@@ -375,10 +382,10 @@ let renaming = false;
 function openInstDialog(rename) {
   const d = $('instdlg'), f = $('instform').elements;
   renaming = rename;
-  $('instdlgtitle').textContent = rename ? 'Renommer le valiha' : 'Nouveau valiha';
-  $('instok').textContent = rename ? 'Renommer' : 'Créer';
+  $('instdlgtitle').textContent = rename ? t('Renommer le valiha') : t('Nouveau valiha');
+  $('instok').textContent = rename ? t('Renommer') : t('Créer');
   for (const el of d.querySelectorAll('[data-new]')) { el.hidden = rename; el.disabled = rename; }
-  f.name.value = rename ? currentInst().name : '';
+  f.name.value = rename ? t(currentInst().name) : '';
   f.name.setCustomValidity('');
   f.count.value = 16;
   f.from.value = 'standard';
@@ -386,7 +393,7 @@ function openInstDialog(rename) {
   f.name.focus();
 }
 $('instcancel').onclick = () => $('instdlg').close();
-$('instform').elements.name.addEventListener('input', (e) => e.target.setCustomValidity(e.target.value.trim() ? '' : 'Saisissez un nom.'));
+$('instform').elements.name.addEventListener('input', (e) => e.target.setCustomValidity(e.target.value.trim() ? '' : t('Saisissez un nom.')));
 // The submit runs in the click, so that the tuner screen can start the microphone.
 $('instform').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -423,10 +430,10 @@ const helpOpen = () => { try { return $('keyhelp').matches(':popover-open'); } c
 // tab. select(tab) shows the tab; the roving tabindex is set here.
 function bindTabs(list, select) {
   const pick = (tab) => {
-    for (const t of list.children) { t.setAttribute('aria-selected', t === tab); t.tabIndex = t === tab ? 0 : -1; }
+    for (const x of list.children) { x.setAttribute('aria-selected', x === tab); x.tabIndex = x === tab ? 0 : -1; }
     select(tab);
   };
-  list.addEventListener('click', (e) => { const t = e.target.closest('[role="tab"]'); if (t) pick(t); });
+  list.addEventListener('click', (e) => { const x = e.target.closest('[role="tab"]'); if (x) pick(x); });
   list.addEventListener('keydown', (e) => {
     const tabs = [...list.children], i = tabs.indexOf(document.activeElement);
     const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
@@ -440,11 +447,11 @@ function bindTabs(list, select) {
   return pick;
 }
 bindTabs($('keyhelp').querySelector('[role="tablist"]'), (tab) => {
-  for (const t of tab.parentElement.children) $(t.getAttribute('aria-controls')).hidden = t !== tab;
+  for (const x of tab.parentElement.children) $(x.getAttribute('aria-controls')).hidden = x !== tab;
 });
 
 // One toast at a time. Problems stay 5 s. action: the function of the button, or null. label: the text of the button.
-function toast(text, ms = 2800, action = null, label = 'Annuler') {
+function toast(text, ms = 2800, action = null, label = t('Annuler|défaire')) {
   const T = $('toast');
   $('toasttxt').textContent = text;
   $('toastbtn').textContent = label;
@@ -457,7 +464,7 @@ function toast(text, ms = 2800, action = null, label = 'Annuler') {
 
 // Transport buttons are inactive with no lesson and on the tuner screen (their tooltip says why).
 for (const id of TRANSPORT) $(id).dataset.label = $(id).getAttribute('aria-label') ?? '';
-const refreshWait = () => setDisabled($('wait'), listen, "Mode attente : inactif pendant l'écoute", WAIT_LABEL);
+const refreshWait = () => setDisabled($('wait'), listen, t("Mode attente : inactif pendant l'écoute"), WAIT_LABEL);
 let ready = false; // A lesson is loaded.
 function setReady(value) {
   ready = value;
@@ -470,10 +477,10 @@ function setReady(value) {
 
 /* ---------- States on the sheet: loading, errors ---------- */
 const STATES = {
-  load: { text: 'Chargement de la leçon' },
-  lesson: { title: 'Leçon indisponible', text: "La leçon n'a pas pu être chargée. Vérifiez la connexion, puis réessayez." },
-  start: { title: "Valiha n'a pas pu démarrer", text: "Les fichiers de l'application n'ont pas pu être chargés. Vérifiez la connexion, puis réessayez." },
-  preview: { text: "Aucun aperçu à afficher. Ouvrez l'aperçu depuis le studio." },
+  load: { text: t('Chargement de la leçon') },
+  lesson: { title: t('Leçon indisponible'), text: t("La leçon n'a pas pu être chargée. Vérifiez la connexion, puis réessayez.") },
+  start: { title: t("Valiha n'a pas pu démarrer"), text: t("Les fichiers de l'application n'ont pas pu être chargés. Vérifiez la connexion, puis réessayez.") },
+  preview: { text: t("Aucun aperçu à afficher. Ouvrez l'aperçu depuis le studio.") },
 };
 function showState(kind, retry = null) {
   const s = STATES[kind];
@@ -483,7 +490,7 @@ function showState(kind, retry = null) {
   $('retry').onclick = retry;
   $('statelink').hidden = kind !== 'preview';
   $('state').hidden = false;
-  if (kind !== 'load') showHead('', s.title ?? 'Aperçu indisponible', '');
+  if (kind !== 'load') showHead('', s.title ?? t('Aperçu indisponible'), '');
 }
 const hideState = () => { $('state').hidden = true; };
 // The loading text shows only when the load is slow, so that a fast load does not flash.
@@ -492,12 +499,14 @@ const slowLoad = () => setTimeout(() => showState('load'), 200);
 /* ---------- Versions and ghost notes ---------- */
 const rangeNotes = () => lesson.notes.filter((n) => n.time >= range.start && n.time < range.end);
 const versionKey = () => (typeof sel === 'number' && sel >= 0 ? String(sel) : 'all');
-const plural = (n) => `${n} note${n > 1 ? 's' : ''}`;
+const plural = (n) => tn(n, '{n} note', '{n} notes');
 const GHOST_VELOCITY = 70; // A ghost note sounds softer than a note of the learner (100).
 // The version buttons: one in the bottom bar (computer), one next to "Tout" (phone). With one layer, or no lesson, they
-// keep their place but do not show.
+// keep their place but do not show. The version names of lesson.js are French keys: vname gives them in the interface
+// language.
+const vname = (k) => t(versionNames(count)[k] ?? '');
 function showVersion() {
-  const name = versionNames(count)[version - 1] ?? '', off = !ready || count < 2, label = `Version : ${name}`;
+  const name = vname(version - 1), off = !ready || count < 2, label = t('Version : {name}', { name });
   for (const b of document.querySelectorAll('.verbtn')) {
     b.toggleAttribute('data-off', off);
     b.setAttribute('aria-label', label);
@@ -511,12 +520,14 @@ function setVersion(v) {
   const was = shown.length, up = v > version;
   versions = { ...versions, [lesson.id]: { ...versions[lesson.id], [versionKey()]: v } };
   if (!preview) saveVersions(versions, store);
-  selectRange(sel, range, t);
-  const d = Math.abs(shown.length - was);
-  toast(`Version ${versionNames(count)[version - 1]} : ${d ? plural(d) : 'aucune note'} de ${up ? 'plus' : 'moins'}.`);
+  selectRange(sel, range, songAt);
+  const d = Math.abs(shown.length - was), name = vname(version - 1);
+  if (!d) toast(t('Version {name} : le même nombre de notes.', { name }));
+  else if (up) toast(tn(d, 'Version {name} : {n} note de plus.', 'Version {name} : {n} notes de plus.', { name }));
+  else toast(tn(d, 'Version {name} : {n} note de moins.', 'Version {name} : {n} notes de moins.', { name }));
 }
 const rangeKey = () => `${lesson.id}|${sel === 'custom' ? `${range.start}-${range.end}` : sel}|${version}`;
-const mastered = () => (sel === -1 ? 'Leçon maîtrisée' : sel === 'custom' ? 'Sélection maîtrisée' : 'Passage maîtrisé');
+const mastered = () => (sel === -1 ? t('Leçon maîtrisée') : sel === 'custom' ? t('Sélection maîtrisée') : t('Passage maîtrisé'));
 // A run that can lead to the next version: base tempo first, then the notes.
 const canRise = (s) => version < count && bpm >= Math.round(lesson.bpm) && s.judged > 0 && s.accuracy >= 0.9;
 // Loop: after 2 good loops in a row, one offer of the next version per range and version.
@@ -526,12 +537,12 @@ function offerRise(s) {
   if (loopWins < 2 || offered.has(key)) return;
   offered.add(key);
   const next = version + 1; // The button acts only while the range and the version stay the same.
-  toast(`${mastered()} : 2 boucles réussies.`, 6000, () => { if (rangeKey() === key) setVersion(next); },
-    `Version ${versionNames(count)[next - 1]}`);
+  toast(t('{what} : 2 boucles réussies.', { what: mastered() }), 6000, () => { if (rangeKey() === key) setVersion(next); },
+    t('Version {name}', { name: vname(next - 1) }));
 }
 bindMenu($('vermenu'), () => [...document.querySelectorAll('.verbtn')].find((b) => b.offsetWidth), () => {
   const m = $('vermenu'), notes = lesson ? rangeNotes() : [];
-  m.replaceChildren(...versionNames(count).map((name, k) => menuItem(m, name, () => setVersion(k + 1),
+  m.replaceChildren(...versionNames(count).map((name, k) => menuItem(m, t(name), () => setVersion(k + 1),
     { checked: k + 1 === version, note: plural(splitVersion(notes, k + 1).played.length) })));
 });
 
@@ -553,7 +564,7 @@ function newRun(from) {
 let series = 0;
 function showSeries(pulse = false) {
   const S = $('hudseries');
-  S.textContent = series >= 3 ? `${series} d'affilée` : '';
+  S.textContent = series >= 3 ? t("{n} d'affilée", { n: series }) : '';
   if (pulse) restartAnim(S, 'beat');
 }
 
@@ -584,14 +595,14 @@ function closeRun(complete) {
 
 function seek(time) {
   closeRun(false);
-  t = time;
-  listenNext = listenLit = firstAt(t);
-  ghostNext = ghosts.findIndex((n) => n.time >= t);
+  songAt = time;
+  listenNext = listenLit = firstAt(songAt);
+  ghostNext = ghosts.findIndex((n) => n.time >= songAt);
   if (ghostNext < 0) ghostNext = ghosts.length;
   heardIds.clear();
-  lastBeat = Math.ceil(t / lesson.beat - 1e-9) - 1; // A beat exactly at t clicks when play starts.
+  lastBeat = Math.ceil(songAt / lesson.beat - 1e-9) - 1; // A beat exactly at songAt clicks when play starts.
   leadBeat = null;
-  if (!listen) newRun(t);
+  if (!listen) newRun(songAt);
   series = 0;
   showSeries();
   $('summary').hidden = true;
@@ -622,10 +633,10 @@ function selectRange(k, r = null, at = null) {
 const JUDGES = [$('judge'), $('hudjudge')];
 // count: the notes of this judgement (a chord of wait mode counts all its notes in the series).
 function judge(grade, offset = null, count = 1) {
-  const word = { perfect: 'Parfait', good: 'Bien', miss: 'Raté' }[grade];
+  const word = { perfect: t('Parfait'), good: t('Bien'), miss: t('Raté') }[grade];
   $('judge').textContent = word;
   const side = document.createElement('small');
-  side.textContent = grade === 'good' && offset !== null ? (offset < 0 ? 'en avance' : 'en retard') : '';
+  side.textContent = grade === 'good' && offset !== null ? (offset < 0 ? t('en avance') : t('en retard')) : '';
   $('hudjudge').replaceChildren(word, side);
   for (const J of JUDGES) {
     J.classList.remove('perfect', 'good', 'miss');
@@ -660,9 +671,9 @@ function press(i, velocity = 100, at = null, real = performance.now()) {
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
   const lag = scoring && !wait && at === null ? ((settings.latencyMs / 1000) * bpm) / lesson.bpm : 0;
-  const r = scoring ? scorer.hit(i, (at ?? t) - lag, heldGroup(), settings.chordTolerance, real / 1000) : null;
+  const r = scoring ? scorer.hit(i, (at ?? songAt) - lag, heldGroup(), settings.chordTolerance, real / 1000) : null;
   if (scoring && !r) {
-    scorer.wrong(t);
+    scorer.wrong(songAt);
     ring.wrong(i);
     lanes.light(i, true);
     renderHud();
@@ -677,14 +688,14 @@ function press(i, velocity = 100, at = null, real = performance.now()) {
 function setPlaying(value) {
   if (!value) { flushTime(); showCount(0); leadBeat = null; }
   playing = value;
-  setIcon($('play'), value ? 'pause' : 'play', value ? 'Pause' : 'Jouer');
+  setIcon($('play'), value ? 'pause' : 'play', value ? t('Pause') : t('Jouer'));
   spin();
 }
 // The platter of the record player turns while the lesson plays, listens or counts in (style.css, .spinning).
 function spin() { app.classList.toggle('spinning', playing); }
 // Start from pause. At the start of the range (or in its lead-in), the play starts again at the start of the lead-in.
 function play() {
-  if (t <= range.start + 1e-6) rewind();
+  if (songAt <= range.start + 1e-6) rewind();
   setPlaying(true);
 }
 // Back to the start of the lead-in of the range: the first notes wait up in the lanes, never on their strings.
@@ -694,7 +705,7 @@ function rewind() {
 function togglePlay() {
   if (!lesson || modalOpen() || tuneOn()) return;
   if (playing) { setPlaying(false); return; }
-  if (!$('summary').hidden || t >= range.end) rewind();
+  if (!$('summary').hidden || songAt >= range.end) rewind();
   play();
 }
 function setLoop(value) {
@@ -722,8 +733,8 @@ function showCount(n) {
 }
 // Each frame of play: the beats of the lead-in, numbered from the start of the lead-in (1 on its bar lines).
 function tickLead() {
-  if (t >= range.start - 1e-9) { if (leadBeat !== null) { leadBeat = null; showCount(0); } return; }
-  const k = Math.floor((t - range.start) / lesson.beat + 1e-9); // Negative: beats before the range.
+  if (songAt >= range.start - 1e-9) { if (leadBeat !== null) { leadBeat = null; showCount(0); } return; }
+  const k = Math.floor((songAt - range.start) / lesson.beat + 1e-9); // Negative: beats before the range.
   if (k === leadBeat) return;
   leadBeat = k;
   const n = (((k % lesson.beatsPerBar) + lesson.beatsPerBar) % lesson.beatsPerBar) + 1;
@@ -745,14 +756,14 @@ function endRange() {
     // Tempo trainer: a good loop below the base tempo speeds up by 4 bpm.
     if (settings.trainer && s.judged && s.accuracy >= 0.9 && bpm < lesson.bpm) {
       setBpm(Math.min(lesson.bpm, bpm + 4));
-      toast(`Tempo : ${bpm} bpm`);
+      toast(t('Tempo : {bpm} bpm', { bpm }));
     }
     offerRise(s);
     rewind();
     return;
   }
   setPlaying(false);
-  t = range.end;
+  songAt = range.end;
   showSummary(s, full, before);
 }
 
@@ -762,7 +773,7 @@ function advice(s) {
     const weak = lesson.sections.map((sec, k) => ({ k, acc: scorer.accuracyIn(sec.start, sec.end) }))
       .filter((x) => x.acc !== null && x.acc < 0.85).sort((a, b) => a.acc - b.acc)[0];
     if (weak) {
-      return [`À revoir : ${lesson.sections[weak.k].name}`, 'Travailler ce passage', () => {
+      return [t('À revoir : {name}', { name: lesson.sections[weak.k].name }), t('Travailler ce passage'), () => {
         selectRange(weak.k);
         setLoop(true);
         setBpm(bpm - 8);
@@ -772,18 +783,19 @@ function advice(s) {
   }
   const off = s.meanOffset == null ? 0 : (s.meanOffset * lesson.bpm) / bpm; // Real seconds.
   if (!wait && Math.abs(off) > 0.04) {
-    return [`Vous jouez en ${off < 0 ? 'avance' : 'retard'} de ${Math.round(Math.abs(off) * 100) * 10} ms en moyenne.`];
+    const ms = Math.round(Math.abs(off) * 100) * 10;
+    return [off < 0 ? t('Vous jouez en avance de {ms} ms en moyenne.', { ms }) : t('Vous jouez en retard de {ms} ms en moyenne.', { ms })];
   }
   if (canRise(s)) {
-    const name = versionNames(count)[version];
-    return [`${mastered()}. Ajoutez les notes de la version ${name}.`, `Version ${name}`, () => {
+    const name = vname(version);
+    return [t('{what}. Ajoutez les notes de la version {name}.', { what: mastered(), name }), t('Version {name}', { name }), () => {
       setVersion(version + 1);
       rewind();
       play();
     }];
   }
   if (sel === -1 && s.accuracy >= 0.95 && bpm < lesson.bpm) {
-    return [`Essayez au tempo de base (${Math.round(lesson.bpm)} bpm).`, 'Tempo de base', () => {
+    return [t('Essayez au tempo de base ({bpm} bpm).', { bpm: Math.round(lesson.bpm) }), t('Tempo de base'), () => {
       setBpm(lesson.bpm);
       rewind();
       play();
@@ -794,20 +806,23 @@ function advice(s) {
 
 function showSummary(s, full, before) {
   const whole = sel === -1;
-  $('sumtitle').textContent = whole ? 'Leçon terminée' : sel === 'custom' ? 'Sélection terminée' : `Passage terminé : ${lesson.sections[sel].name}`;
+  $('sumtitle').textContent = whole ? t('Leçon terminée') : sel === 'custom' ? t('Sélection terminée')
+    : t('Passage terminé : {name}', { name: lesson.sections[sel].name });
   const record = !preview && full && before != null && s.accuracy > before;
   $('sumrecord').hidden = !record;
-  const figs = [['Précision', pct(s.accuracy)], ['Parfait', s.perfect], ['Bien', s.good], ['Raté', s.miss]];
-  if (s.wrong > 0) figs.push(['Fausses notes', s.wrong]);
-  if (s.passed > 0) figs.push(['Notes tolérées', s.passed]);
+  const figs = [[t('Précision'), pct(s.accuracy)], [t('Parfait'), s.perfect], [t('Bien'), s.good], [t('Raté'), s.miss]];
+  if (s.wrong > 0) figs.push([t('Fausses notes'), s.wrong]);
+  if (s.passed > 0) figs.push([t('Notes tolérées'), s.passed]);
   $('sumfigs').replaceChildren(...figs.map(([dt, dd]) => {
     const d = document.createElement('div');
     d.append(Object.assign(document.createElement('dt'), { textContent: dt }), Object.assign(document.createElement('dd'), { textContent: dd }));
     return d;
   }));
   $('sumbest').hidden = preview || !whole || before == null;
-  const which = count >= 2 ? ` (${versionNames(count)[version - 1]})` : '';
-  $('sumbest').textContent = `${record ? 'Ancien record' : 'Record'}${which} : ${pct(before ?? 0)}`;
+  const v = { acc: pct(before ?? 0), version: vname(version - 1) }, versioned = count >= 2;
+  $('sumbest').textContent = record
+    ? (versioned ? t('Ancien record ({version}) : {acc}', v) : t('Ancien record : {acc}', v))
+    : (versioned ? t('Record ({version}) : {acc}', v) : t('Record : {acc}', v));
   const a = advice(s);
   $('advice').hidden = !a;
   if (a) {
@@ -828,9 +843,9 @@ function setBpm(v) {
   bpm = Math.min(hi, Math.max(lo, Math.round(v)));
   if (bpm !== was) loopWins = 0;
   $('bpmn').textContent = bpm;
-  if (!disabled($('bpm'))) $('bpm').title = `${bpm} bpm, ${Math.round((100 * bpm) / lesson.bpm)} % du tempo de base. Cliquez pour saisir.`;
-  setDisabled($('slower'), bpm <= lo, 'Tempo minimum atteint (moitié du tempo de base)', 'Ralentir');
-  setDisabled($('faster'), bpm >= hi, 'Tempo maximum atteint (une fois et demie le tempo de base)', 'Accélérer');
+  if (!disabled($('bpm'))) $('bpm').title = t('{bpm} bpm, {p} % du tempo de base. Cliquez pour saisir.', { bpm, p: Math.round((100 * bpm) / lesson.bpm) });
+  setDisabled($('slower'), bpm <= lo, t('Tempo minimum atteint (moitié du tempo de base)'), t('Ralentir'));
+  setDisabled($('faster'), bpm >= hi, t('Tempo maximum atteint (une fois et demie le tempo de base)'), t('Accélérer'));
 }
 
 // Hold minus or plus: one step at once, then one step every 120 ms after 400 ms.
@@ -857,7 +872,7 @@ on('bpm', () => {
   Object.assign(input, {
     type: 'number', className: 'bpmin', min: Math.round(lesson.bpm * 0.5), max: Math.round(lesson.bpm * 1.5), step: 1, value: bpm,
   });
-  input.setAttribute('aria-label', 'Tempo en bpm');
+  input.setAttribute('aria-label', t('Tempo en bpm'));
   input.style.width = `${Math.max(64, b.offsetWidth)}px`;
   let done = false;
   const close = (set) => {
@@ -904,7 +919,7 @@ async function openTapMic(s) {
     } });
     if (tapping === s) s.mic = m; else m.close();
   } catch {
-    if (tapping === s && !openTapMic.told) toast('Micro indisponible : tapez T, espace ou le bouton.');
+    if (tapping === s && !openTapMic.told) toast(t('Micro indisponible : tapez T, espace ou le bouton.'));
     openTapMic.told = true; // Once per page: a computer with no microphone would show it at each session.
   }
 }
@@ -921,7 +936,7 @@ function addTap(at) {
   clearTimeout(s.idle);
   s.idle = setTimeout(() => endTap(), 2000);
   const v = tapBpm(s.times);
-  $('bpmn').textContent = v ? Math.round(v) : 'Tapez';
+  $('bpmn').textContent = v ? Math.round(v) : t('Tapez');
   $('bpm').querySelector('.unit').hidden = !v;
 }
 // cancel: Escape, the lesson or the tuner screen opens. The tempo stays.
@@ -937,11 +952,11 @@ function endTap(cancel = false) {
   const v = tapBpm(s.times);
   if (!cancel && s.times.length >= 4 && v) {
     setBpm(v);
-    if (bpm !== Math.round(v)) toast(`Tempo tapé : ${Math.round(v)} bpm. Limité à ${bpm} bpm (50 à 150 % du tempo de base).`, 5000);
+    if (bpm !== Math.round(v)) toast(t('Tempo tapé : {tapped} bpm. Limité à {bpm} bpm (50 à 150 % du tempo de base).', { tapped: Math.round(v), bpm }), 5000);
     return;
   }
   setBpm(bpm); // The tempo of before, in place of "Tapez" or the measure.
-  if (!cancel) toast('Tempo inchangé : tapez au moins 4 temps.');
+  if (!cancel) toast(t('Tempo inchangé : tapez au moins 4 temps.'));
 }
 on('tap', tap);
 
@@ -950,13 +965,13 @@ function setListen(value) {
   listen = value;
   $('listen').setAttribute('aria-pressed', value);
   refreshWait();
-  seek(t >= range.end ? range.start : t);
+  seek(songAt >= range.end ? range.start : songAt);
 }
 
 /* ---------- Clock ---------- */
 function advance(dt) {
   const notes = lesson.notes;
-  let nt = t + (dt * bpm) / lesson.bpm;
+  let nt = songAt + (dt * bpm) / lesson.bpm;
   if (listen) {
     for (; listenNext < notes.length && notes[listenNext].time <= nt; listenNext++) {
       const n = notes[listenNext];
@@ -964,13 +979,13 @@ function advance(dt) {
     }
   } else if (wait && !runClosed) {
     // Wait mode: the song stops at the next group until all its notes are hit.
-    const g = scorer.nextGroup(t);
-    if (g.length && nt >= g[0].time) nt = Math.max(t, g[0].time);
+    const g = scorer.nextGroup(songAt);
+    if (g.length && nt >= g[0].time) nt = Math.max(songAt, g[0].time);
   }
-  t = nt;
+  songAt = nt;
   // Ghost notes: the app plays them when the time passes them, softer, and lights their string. Not in listen mode
   // (it plays all the notes), and not with the microphone on (it would hear them as wrong strings).
-  for (; ghostNext < ghosts.length && ghosts[ghostNext].time < t; ghostNext++) {
+  for (; ghostNext < ghosts.length && ghosts[ghostNext].time < songAt; ghostNext++) {
     const n = ghosts[ghostNext];
     if (listen || mic) continue;
     audio.pluck(tuning.strings[n.string].pitch, GHOST_VELOCITY);
@@ -979,7 +994,7 @@ function advance(dt) {
   }
   if (listen) {
     // The light follows the sound: it waits for the output latency of the audio device.
-    const seen = t - (audio.latency * bpm) / lesson.bpm;
+    const seen = songAt - (audio.latency * bpm) / lesson.bpm;
     for (; listenLit < notes.length && notes[listenLit].time <= seen; listenLit++) {
       const n = notes[listenLit];
       heardIds.add(n.id);
@@ -989,16 +1004,16 @@ function advance(dt) {
   // Metronome on each beat, accent on the first beat of the bar.
   // ponytail: clicks follow the frame clock (up to 16 ms jitter); schedule on the audio clock ahead if a player hears it.
   tickLead();
-  const beat = Math.floor(t / lesson.beat + 1e-9);
-  if (beat > lastBeat && settings.metronome && t >= range.start - 1e-9) audio.click(beat % lesson.beatsPerBar === 0);
+  const beat = Math.floor(songAt / lesson.beat + 1e-9);
+  if (beat > lastBeat && settings.metronome && songAt >= range.start - 1e-9) audio.click(beat % lesson.beatsPerBar === 0);
   lastBeat = Math.max(lastBeat, beat);
   if (!listen && !wait && !runClosed) {
     // With the microphone on, a note is a miss later: the microphone hears a string late.
     const late = mic ? ((HEAR_DELAY + Math.max(0, settings.micLatencyMs) / 1000) * bpm) / lesson.bpm : 0;
-    const missed = scorer.expire(t - late);
+    const missed = scorer.expire(songAt - late);
     if (missed.length) { judge('miss'); renderHud(); }
   }
-  if (t >= range.end) endRange();
+  if (songAt >= range.end) endRange();
 }
 
 // The guide: next group of notes, and the next strings of each hand.
@@ -1024,10 +1039,10 @@ function showComing(notes) {
   const key = notes.map((n) => `${n.id}:${n.string}`).join();
   if (key === comingKey) return;
   comingKey = key;
-  $('hudnext').replaceChildren(...(notes.length ? ['puis'] : []), ...notes.map((n, k) => {
+  $('hudnext').replaceChildren(...(notes.length ? [t('puis')] : []), ...notes.map((n, k) => {
     const b = document.createElement('b'), s = tuning.strings[n.string];
     b.textContent = s.name;
-    b.style.color = noteColor(s.name);
+    b.style.color = noteColor(s.midi);
     if (k && n.time - notes[k - 1].time > STRUM_GAP) b.className = 'gap';
     return b;
   }));
@@ -1036,8 +1051,8 @@ function showComing(notes) {
 // The notes that wait mode waits for, while it holds the clock.
 function heldGroup() {
   if (!playing || listen || !wait || runClosed) return [];
-  const g = scorer.nextGroup(t);
-  return g.length && t >= g[0].time - 1e-6 ? g : [];
+  const g = scorer.nextGroup(songAt);
+  return g.length && songAt >= g[0].time - 1e-6 ? g : [];
 }
 
 const gradeOf = (id) => (listen ? null : scorer.grade(id));
@@ -1053,9 +1068,9 @@ function frame(ts) {
       if (!listen) practiced += dt;
       advance(dt);
     }
-    frameAt = { perf: ts, song: t };
+    frameAt = { perf: ts, song: songAt };
     // Listen mode draws at the time the learner hears.
-    const at = listen ? Math.max(0, t - (audio.latency * bpm) / lesson.bpm) : t;
+    const at = listen ? Math.max(0, songAt - (audio.latency * bpm) / lesson.bpm) : songAt;
     updateGuide(at);
     const waiting = new Set(heldGroup().map((n) => n.id));
     // One view of the notes at a time: the lanes on the sheet, or the radial lanes on the ring.
@@ -1068,12 +1083,12 @@ function frame(ts) {
         effects: settings.effects,
       });
     } else radial.draw(at, drawn, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
-    overview.draw(Math.max(range.start, t), map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
+    overview.draw(Math.max(range.start, songAt), map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     showRemark(commentAt(remarks, at));
-    $('clock').textContent = `${mmss(Math.max(range.start, t))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
+    $('clock').textContent = `${mmss(Math.max(range.start, songAt))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
-  hearing?.expect(lesson && playing && !listen && !runClosed ? scorer.expect(t, wait, (EXPECT_AHEAD * bpm) / lesson.bpm) : []);
+  hearing?.expect(lesson && playing && !listen && !runClosed ? scorer.expect(songAt, wait, (EXPECT_AHEAD * bpm) / lesson.bpm) : []);
   requestAnimationFrame(frame);
 }
 
@@ -1099,23 +1114,25 @@ function renderLedger() {
   }));
   const best = recordText(progress.lessons[lesson.id]);
   $('best').hidden = preview;
-  $('bestval').textContent = best ?? 'À découvrir';
+  $('bestval').textContent = best ?? t('À découvrir');
   $('bestval').classList.toggle('none', !best);
 }
 
 // "N %", or "N % (Simple)" for the record of a lower version (recordOf). null with no record.
 function recordText(rec) {
   const r = recordOf(rec);
-  return r && `${pct(r.acc)}${r.version ? ` (${r.version})` : ''}`;
+  return r && (r.version ? t('{acc} ({version})', { acc: pct(r.acc), version: t(r.version) }) : pct(r.acc));
 }
 
 function renderStreak() {
   const d = today(), n = streak(progress.days, d), time = progress.time ?? {};
   $('streak').textContent = n;
-  $('streakunit').textContent = n > 1 ? 'jours' : 'jour';
-  $('todaytime').textContent = `aujourd'hui ${mins(time[d])}`;
+  $('streakunit').textContent = tn(n, 'jour', 'jours');
+  $('todaytime').textContent = t("aujourd'hui {time}", { time: mins(time[d]) });
+  // The letter of each day in the interface language (L M M J V S D, M T W T F S S).
+  const letter = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(lang, { weekday: 'narrow' });
   $('week').innerHTML = week(progress.days, d)
-    .map((w) => `<div class="${w.done ? 'ok' : ''} ${w.isToday ? 'today' : ''}" title="${dayLabel(w.date)} : ${mins(time[w.date])}"><i></i>${w.label}</div>`).join('');
+    .map((w) => `<div class="${w.done ? 'ok' : ''} ${w.isToday ? 'today' : ''}" title="${t('{day} : {time}', { day: dayLabel(w.date), time: mins(time[w.date]) })}"><i></i>${letter(w.date)}</div>`).join('');
 }
 
 /* ---------- The cabinet: the session of today ---------- */
@@ -1125,13 +1142,14 @@ function renderStreak() {
 // full title and a status line. The current lesson has the bookmark, and its disc is on the record player. The
 // preview has one disc, "Aperçu". "Tout le répertoire" under the levels opens the repertoire dialog.
 const TILT = ['-.8deg', '.6deg', '-.4deg']; // The card of each level leans a little.
-const DUE = 'À rejouer', KIND = { draft: 'Brouillon', received: 'Reçu' };
+// The kickers of session() (repertoire.js) are French keys: t(kicker) shows them.
+const DUE = t('À rejouer'), KIND = { draft: t('Brouillon'), received: t('Reçu') };
 // A lesson of the path or a disc of Mes disques, for the cabinet and the repertoire. n: its number in the path, 0 for
 // a disc or the preview. fresh: no record.
 function itemOf(id, day) {
   const d = mineOf(id), k = path.indexOf(id), m = d?.lesson ?? meta[id] ?? {}, rec = preview ? null : progress.lessons[id];
   return {
-    id, n: k + 1, kind: d?.kind, title: d?.title ?? m.title ?? `Leçon ${k + 1}`, instruction: m.instruction, group: m.group,
+    id, n: k + 1, kind: d?.kind, title: d?.title ?? m.title ?? t('Leçon {n}', { n: k + 1 }), instruction: m.instruction, group: m.group,
     source: d ? d.draft?.source ?? d.entry.meta.source : m.source, key: keyName(m.tuning), bpm: m.bpm, rec,
     replay: toReplay(rec, day), fresh: !recordOf(rec),
   };
@@ -1139,12 +1157,12 @@ function itemOf(id, day) {
 // "Leçon 10, Ah ! vous dirai-je, maman, record 88 % (Simple), à rejouer". A disc: "<title>, brouillon, à découvrir".
 function itemName(it) {
   const r = recordText(it.rec);
-  return [it.n && `Leçon ${it.n}`, it.title, it.kind && KIND[it.kind].toLowerCase(), r ? `record ${r}` : 'à découvrir',
+  return [it.n && t('Leçon {n}', { n: it.n }), it.title, it.kind && KIND[it.kind].toLowerCase(), r ? t('record {r}', { r }) : t('à découvrir'),
     it.replay && DUE.toLowerCase()].filter(Boolean).join(', ');
 }
 function renderPath() {
   const day = today(), shelf = $('lessons'), focus = shelf.contains(document.activeElement);
-  const slots = preview ? (lesson ? [{ id: lesson.id, kicker: 'Aperçu' }] : [])
+  const slots = preview ? (lesson ? [{ id: lesson.id, kicker: t('Aperçu') }] : [])
     : session({ path, mine: mine.map((d) => d.id), progress, current: lesson?.id, day });
   shelf.querySelectorAll('.level').forEach((lv, k) => lv.replaceChildren(...(slots[k] ? [slot(slots[k], k, day)] : [])));
   if (focus) shelf.querySelector('[aria-current]')?.focus(); // A click on a disc: the focus stays on the new current one.
@@ -1165,10 +1183,12 @@ function slot({ id, kicker }, level, day) {
     + '<span class="card" aria-hidden="true"><span class="tg"></span><span class="ttl"></span><span class="st"></span></span>';
   const [num, tg, ttl, st] = b.querySelectorAll('.lab b, .tg, .ttl, .st');
   num.textContent = it.n ? roman(it.n) : '';
-  tg.textContent = kicker;
+  tg.textContent = t(kicker);
   ttl.textContent = it.title;
-  st.textContent = !r ? 'À découvrir' : kicker === DUE ? `Il y a ${daysSince(it.rec.last, day)} jours, record ${r}` : `Record ${r}`;
-  b.setAttribute('aria-label', `${kicker} : ${itemName(it)}`);
+  const days = r && daysSince(it.rec.last, day);
+  st.textContent = !r ? t('À découvrir') : t(kicker) === DUE
+    ? tn(days, 'Il y a {n} jour, record {r}', 'Il y a {n} jours, record {r}', { r }) : t('Record {r}', { r });
+  b.setAttribute('aria-label', t('{kicker} : {name}', { kicker: t(kicker), name: itemName(it) }));
   if (now) {
     b.setAttribute('aria-current', 'step');
     b.firstChild.insertAdjacentHTML('afterbegin', '<span class="rib"></span>');
@@ -1194,7 +1214,7 @@ function readMine() {
   for (const d of loadStore(store).drafts) {
     try {
       if (!d.notes.length || !refs.has(d.tuning)) continue;
-      const id = `brouillon-${d.uid}`, title = d.title.trim() || 'Sans titre', l = draftToLesson(d, refs.get(d.tuning));
+      const id = `brouillon-${d.uid}`, title = d.title.trim() || t('Sans titre'), l = draftToLesson(d, refs.get(d.tuning));
       mine.push({ id, kind: 'draft', title, date: d.updated, draft: d,
         lesson: { ...l, id, title, tuning: d.tuning, sections: l.sections.filter((x) => x.start < x.end) } });
     } catch { /* A broken draft stays out. */ }
@@ -1202,7 +1222,7 @@ function readMine() {
   for (const e of loadDisks(store)) {
     try {
       if (metaProblem(e.meta, BAD_LINK)) continue;
-      const l = parseLesson(e.meta, fromBase64(e.midi), refs.get(e.meta.tuning)), title = e.meta.title.trim() || 'Sans titre';
+      const l = parseLesson(e.meta, fromBase64(e.midi), refs.get(e.meta.tuning)), title = e.meta.title.trim() || t('Sans titre');
       if (!l.notes.length) continue;
       const instruction = typeof l.instruction === 'string' ? l.instruction : '';
       mine.push({ id: e.id, kind: 'received', title, date: e.added, entry: e, lesson: { ...l, id: e.id, title, instruction } });
@@ -1285,8 +1305,8 @@ function renderRep() {
   repTabs[0].querySelector('.cnt').textContent = path.length;
   repTabs[1].querySelector('.cnt').textContent = mine.length;
   $('reppage').textContent = `${p + 1} / ${n}`;
-  setDisabled($('repprev'), p <= 0, 'Page précédente : vous êtes sur la première page', 'Page précédente');
-  setDisabled($('repnext'), p >= n - 1, 'Page suivante : vous êtes sur la dernière page', 'Page suivante');
+  setDisabled($('repprev'), p <= 0, t('Page précédente : vous êtes sur la première page'), t('Page précédente'));
+  setDisabled($('repnext'), p >= n - 1, t('Page suivante : vous êtes sur la dernière page'), t('Page suivante'));
 }
 // A line: the roman number (or the tag of a disc), the title, the key and the tempo, the record, "À rejouer".
 function repLine(it) {
@@ -1302,8 +1322,8 @@ function repLine(it) {
   const [num, tt, mt, rec] = o.querySelectorAll('b, .tt, .mt, .rec');
   num.textContent = it.kind ? KIND[it.kind] : roman(it.n);
   tt.textContent = it.title;
-  mt.textContent = [it.key, it.bpm && `${Math.round(it.bpm)} bpm`].filter(Boolean).join(', ');
-  rec.textContent = recordText(it.rec) ?? 'À découvrir';
+  mt.textContent = [t(it.key), it.bpm && `${Math.round(it.bpm)} bpm`].filter(Boolean).join(', ');
+  rec.textContent = recordText(it.rec) ?? t('À découvrir');
   o.onclick = () => openItem(it.id);
   return o;
 }
@@ -1375,11 +1395,11 @@ bindMenu($('diskmenu'), $('diskbtn'), () => {
   shareLink = Promise.resolve().then(() => { const f = diskFiles(d); return shareUrl(f.meta, f.midi); });
   shareLink.catch(() => {});
   m.replaceChildren(...[
-    diskTake?.uid === d.id && menuItem(m, diskAudio ? 'Arrêter la prise' : 'Écouter la prise', toggleDiskAudio),
-    menuItem(m, 'Partager le lien', () => shareDisk(d)),
+    diskTake?.uid === d.id && menuItem(m, diskAudio ? t('Arrêter la prise') : t('Écouter la prise'), toggleDiskAudio),
+    menuItem(m, t('Partager le lien'), () => shareDisk(d)),
     d.kind === 'draft'
-      ? menuItem(m, 'Ouvrir dans le studio', () => location.assign(`studio.html?draft=${encodeURIComponent(d.draft.uid)}`))
-      : menuItem(m, 'Retirer de Mes disques…', () => removeDisk(d)),
+      ? menuItem(m, t('Ouvrir dans le studio'), () => location.assign(`studio.html?draft=${encodeURIComponent(d.draft.uid)}`))
+      : menuItem(m, t('Retirer de Mes disques…'), () => removeDisk(d)),
   ].filter(Boolean));
 });
 // The take of the current draft disc (takes.js), read when the disc opens: { uid: disc id, wav }. diskAudio: the take
@@ -1390,7 +1410,7 @@ function readDiskTake() {
   diskTake = null;
   const d = mineOf(lesson?.id);
   if (d?.kind !== 'draft') return;
-  getTake(d.draft.uid).then((t) => { if (t?.wav && lesson?.id === d.id) diskTake = { uid: d.id, wav: t.wav }; }, () => {});
+  getTake(d.draft.uid).then((take) => { if (take?.wav && lesson?.id === d.id) diskTake = { uid: d.id, wav: take.wav }; }, () => {});
 }
 function toggleDiskAudio() {
   if (diskAudio) return stopDiskAudio();
@@ -1410,35 +1430,37 @@ function diskFiles(d) {
   if (d.kind === 'received') return { meta: d.entry.meta, midi: fromBase64(d.entry.midi) };
   const meta = lessonMeta(d.draft);
   meta.id ||= 'brouillon';
-  meta.title ||= 'Sans titre';
+  meta.title ||= t('Sans titre');
   meta.sections = meta.sections.filter((s) => s.startBeat < s.endBeat);
   return { meta, midi: draftToMidi(d.draft, refOf(d.draft.tuning)) };
 }
 // The share sheet of the system when it exists, else the clipboard.
 async function shareDisk(d) {
   let url;
-  try { url = await shareLink; } catch { toast("Le lien de ce disque n'a pas pu être créé.", 5000); return; }
+  try { url = await shareLink; } catch { toast(t("Le lien de ce disque n'a pas pu être créé."), 5000); return; }
   if (navigator.share) {
     try { await navigator.share({ title: d.title, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast('Lien copié.');
+    toast(t('Lien copié.'));
   } catch {
-    toast("Le lien n'a pas pu être copié. Autorisez le presse-papiers, puis réessayez.", 5000);
+    toast(t("Le lien n'a pas pu être copié. Autorisez le presse-papiers, puis réessayez."), 5000);
   }
 }
 async function removeDisk(d) {
-  const ok = await ask({ title: 'Retirer ce disque ?', text: `« ${d.title} » quitte Mes disques. Son record reste sur cet appareil.`, ok: 'Retirer' });
+  const ok = await ask({
+    title: t('Retirer ce disque ?'), text: t('« {title} » quitte Mes disques. Son record reste sur cet appareil.', { title: d.title }), ok: t('Retirer'),
+  });
   if (!ok) return;
   if (!saveDisks(loadDisks(store).filter((e) => e.id !== d.id), store)) {
-    toast("Le disque n'a pas pu être retiré : l'espace de stockage est bloqué.", 5000);
+    toast(t("Le disque n'a pas pu être retiré : l'espace de stockage est bloqué."), 5000);
     return;
   }
   readMine();
   if (lesson?.id === d.id) await openLesson(firstToPlay(progress, path));
   else renderPath();
-  toast('Disque retiré de Mes disques.');
+  toast(t('Disque retiré de Mes disques.'));
 }
 
 // Dialog of a disc: a title, rows [label, value] or a text, "Annuler" and the button `ok`. Resolves true on `ok`.
@@ -1476,15 +1498,15 @@ async function offerDisk({ meta, midi }, code, bad) {
   setDrawer(false);
   if (mineOf(id)) {
     if (lesson?.id !== id) await openLesson(id);
-    toast('Ce disque est déjà dans Mes disques.');
+    toast(t('Ce disque est déjà dans Mes disques.'));
     return;
   }
   const author = typeof meta.author === 'string' ? meta.author.trim() : '';
-  const rows = [author && ['Auteur', author], ['Notes', String(l.notes.length)], ['Durée', mmss(l.duration)]].filter(Boolean);
-  if (!(await ask({ title: meta.title.trim() || 'Sans titre', rows, ok: 'Ajouter à Mes disques', focusOk: true }))) return;
+  const rows = [author && [t('Auteur'), author], [t('Notes'), String(l.notes.length)], [t('Durée'), mmss(l.duration)]].filter(Boolean);
+  if (!(await ask({ title: meta.title.trim() || t('Sans titre'), rows, ok: t('Ajouter à Mes disques'), focusOk: true }))) return;
   const entry = { id, meta, midi: toBase64(midi), added: today() };
   if (!saveDisks([...loadDisks(store).filter((e) => e.id !== id), entry], store)) {
-    toast("Le disque n'a pas pu être rangé : l'espace de stockage est plein ou bloqué.", 5000);
+    toast(t("Le disque n'a pas pu être rangé : l'espace de stockage est plein ou bloqué."), 5000);
     return;
   }
   readMine();
@@ -1524,7 +1546,7 @@ $('diskfile').onchange = async (e) => {
     const disk = await readFiles(files);
     await offerDisk(disk, await encodeDisk(disk.meta, disk.midi), BAD_FILE);
   } catch (err) {
-    toast(err.message === BAD_FILE ? BAD_FILE : "Ce fichier n'a pas pu être lu.", 5000);
+    toast(err.message === BAD_FILE ? BAD_FILE : t("Ce fichier n'a pas pu être lu."), 5000);
   }
 };
 // The studio saves its drafts in another tab, a received disc can come from another tab: the level follows.
@@ -1549,10 +1571,11 @@ function renderChips() {
   const custom = document.createElement('span');
   custom.className = 'custom';
   custom.id = 'custom';
-  custom.innerHTML = `<button type="button" class="chip" aria-pressed="true">Sélection</button><button type="button" class="chipx" aria-label="Effacer la sélection" title="Effacer la sélection">${icon('x')}</button>`;
+  const clear = t('Effacer la sélection');
+  custom.innerHTML = `<button type="button" class="chip" aria-pressed="true">${t('Sélection')}</button><button type="button" class="chipx" aria-label="${clear}" title="${clear}">${icon('x')}</button>`;
   custom.firstChild.onclick = rewind;
-  custom.lastChild.onclick = () => selectRange(-1, null, t);
-  $('chips').replaceChildren(chip('Tout', -1), custom, $('commentbtn'), $('verchip'));
+  custom.lastChild.onclick = () => selectRange(-1, null, songAt);
+  $('chips').replaceChildren(chip(t('Tout'), -1), custom, $('commentbtn'), $('verchip'));
   $('seclab').replaceChildren(...lesson.sections.map((sec, k) => {
     const b = chip(sec.name, k);
     b.title = sec.name;
@@ -1574,7 +1597,7 @@ function renderRemarks() {
   remarks = [...lesson.comments.map((c) => ({ ...c, mine: false })), ...own].sort((a, b) => a.start - b.start);
   $('remarks').replaceChildren(...remarks.map((c) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: c.mine ? 'mine' : '', innerHTML: icon('comment') });
-    b.title = `${c.mine ? 'Mon commentaire' : 'Commentaire'} : ${c.text}`;
+    b.title = c.mine ? t('Mon commentaire : {text}', { text: c.text }) : t('Commentaire : {text}', { text: c.text });
     b.setAttribute('aria-label', b.title);
     b.style.left = `${(c.start / lesson.duration) * 100}%`;
     b.onclick = () => {
@@ -1595,14 +1618,14 @@ function showRemark(c) {
   $('remark').classList.remove('open');
   if (!c) return;
   $('remark').classList.toggle('mine', c.mine);
-  $('remarkk').textContent = c.mine ? 'Mon commentaire' : 'Commentaire';
+  $('remarkk').textContent = c.mine ? t('Mon commentaire') : t('Commentaire');
   $('remarktxt').textContent = $('remark').title = c.text;
 }
 $('remark').onclick = () => $('remark').classList.toggle('open');
 function renderCommentBtn() {
   const b = $('commentbtn');
-  setDisabled(b, preview || !lesson || sel === -1, preview ? "Les commentaires ne sont pas enregistrés dans l'aperçu."
-    : 'Choisissez un passage ou faites une sélection pour le commenter.', 'Commenter ce passage');
+  setDisabled(b, preview || !lesson || sel === -1, preview ? t("Les commentaires ne sont pas enregistrés dans l'aperçu.")
+    : t('Choisissez un passage ou faites une sélection pour le commenter.'), t('Commenter ce passage'));
   b.setAttribute('aria-label', b.title);
 }
 // The editor (#notepop). editing: { id: lesson id, k: index in the list of the learner or -1, start, end } while open.
@@ -1610,7 +1633,7 @@ let editing = null;
 function openMine(k, start, end, anchor) {
   const c = myComments[lesson.id]?.[k], s = lesson.sections.find((x) => Math.abs(x.start - start) < 1e-6 && Math.abs(x.end - end) < 1e-6);
   editing = { id: lesson.id, k: c ? k : -1, start, end };
-  $('noterange').textContent = s ? `Passage « ${s.name} »` : `Sélection de ${mmss(start)} à ${mmss(end)}`;
+  $('noterange').textContent = s ? t('Passage « {name} »', { name: s.name }) : t('Sélection de {from} à {to}', { from: mmss(start), to: mmss(end) });
   $('notetext').value = c?.text ?? '';
   $('notedel').hidden = !c;
   renderNote();
@@ -1620,7 +1643,7 @@ function openMine(k, start, end, anchor) {
 }
 function renderNote() {
   $('notecount').textContent = `${$('notetext').value.length} / ${COMMENT_MAX}`;
-  setDisabled($('notesave'), !$('notetext').value.trim(), 'Écrivez un commentaire.', 'Enregistrer');
+  setDisabled($('notesave'), !$('notetext').value.trim(), t('Écrivez un commentaire.'), t('Enregistrer'));
 }
 // Writes the list of the learner for lesson `id`. False when the storage refuses it.
 function saveMine(id, list) {
@@ -1628,7 +1651,7 @@ function saveMine(id, list) {
   if (list.length) all[id] = [...list].sort((a, b) => a.start - b.start);
   else delete all[id];
   if (!saveComments(all, store)) {
-    toast("Le commentaire n'a pas pu être enregistré : le navigateur bloque le stockage.", 5000);
+    toast(t("Le commentaire n'a pas pu être enregistré : le navigateur bloque le stockage."), 5000);
     return false;
   }
   myComments = all;
@@ -1654,7 +1677,7 @@ $('notesave').onclick = (e) => {
 $('notedel').onclick = () => {
   const { id, k } = editing, old = myComments[id] ?? [];
   $('notepop').hidePopover();
-  if (saveMine(id, old.filter((_, j) => j !== k))) toast('Commentaire supprimé.', 5000, () => saveMine(id, old));
+  if (saveMine(id, old.filter((_, j) => j !== k))) toast(t('Commentaire supprimé.'), 5000, () => saveMine(id, old));
 };
 
 /* ---------- Path drawer (phone) ---------- */
@@ -1678,7 +1701,7 @@ function showHead(kicker, title, instruction) {
 }
 function showLesson() {
   hideState();
-  showHead(preview ? 'Aperçu' : mineOf(lesson.id) ? 'Mes disques' : `Leçon ${lessonIndex() + 1}`, lesson.title, lesson.instruction);
+  showHead(preview ? t('Aperçu') : mineOf(lesson.id) ? t('Mes disques') : t('Leçon {n}', { n: lessonIndex() + 1 }), lesson.title, lesson.instruction);
   setBpm(lesson.bpm);
   renderChips();
   renderRemarks();
@@ -1728,7 +1751,7 @@ async function start() {
   else {
     let ok = false;
     try { ok = storageOK(store); } catch { /* ok stays false */ }
-    if (!ok) toast('Votre progrès ne peut pas être enregistré sur cet appareil. Le navigateur bloque le stockage.', 5000);
+    if (!ok) toast(t('Votre progrès ne peut pas être enregistré sur cet appareil. Le navigateur bloque le stockage.'), 5000);
   }
   const slow = slowLoad();
   try {
@@ -1737,7 +1760,7 @@ async function start() {
       Promise.all(TUNINGS.map((id) => (id === TUNING ? loadTuning(BASE, id) : loadTuning(BASE, id).catch(() => null)))),
       preview ? [] : loadPath(BASE),
     ]);
-    for (const t of list) if (t) refs.set(t.id, t);
+    for (const x of list) if (x) refs.set(x.id, x);
     path = p;
   } catch {
     clearTimeout(slow);
@@ -1769,28 +1792,28 @@ async function start() {
 }
 
 const MIDI = {
-  unsupported: ['MIDI non disponible', 'Ce navigateur ne prend pas en charge le Web MIDI. Utilisez Chrome ou Edge.'],
-  idle: ['Connecter un clavier MIDI', "Demander l'accès au clavier MIDI"],
-  denied: ['Accès MIDI refusé', 'Accès MIDI refusé. Autorisez-le dans les réglages du site, puis cliquez à nouveau.'],
-  none: ['Aucun clavier MIDI', 'Aucun clavier MIDI détecté. Branchez un clavier, puis cliquez à nouveau.'],
-  connected: ['Clavier MIDI', ''],
+  unsupported: [t('MIDI non disponible'), t('Ce navigateur ne prend pas en charge le Web MIDI. Utilisez Chrome ou Edge.')],
+  idle: [t('Connecter un clavier MIDI'), t("Demander l'accès au clavier MIDI")],
+  denied: [t('Accès MIDI refusé'), t('Accès MIDI refusé. Autorisez-le dans les réglages du site, puis cliquez à nouveau.')],
+  none: [t('Aucun clavier MIDI'), t('Aucun clavier MIDI détecté. Branchez un clavier, puis cliquez à nouveau.')],
+  connected: [t('Clavier MIDI'), ''],
 };
 function midiState(state, names) {
   if (state === 'outside') {
-    if (!outsideShown) toast("Ces touches ne correspondent à aucune corde. Changez l'octave dans les réglages.", 5000);
+    if (!outsideShown) toast(t("Ces touches ne correspondent à aucune corde. Changez l'octave dans les réglages."), 5000);
     outsideShown = true;
     return;
   }
   const b = $('midi'), [text, tip] = MIDI[state], connected = state === 'connected';
-  const label = connected ? `Clavier MIDI : ${names}` : tip;
+  const label = connected ? t('Clavier MIDI : {names}', { names }) : tip;
   $('miditxt').textContent = text;
   b.querySelector('.dot').hidden = !connected;
   b.title = label;
   b.setAttribute('aria-label', label);
   if (state === 'unsupported') b.setAttribute('aria-disabled', 'true');
-  if (state === 'denied') toast('Accès MIDI refusé. Autorisez-le dans les réglages du site, puis réessayez.', 5000);
-  else if (state === 'none') toast(midiPrev === 'connected' ? 'Clavier MIDI débranché.' : 'Aucun clavier MIDI détecté. Branchez un clavier, puis réessayez.', 5000);
-  else if (connected && midiPrev !== 'connected') toast(`Clavier connecté : ${names}.`);
+  if (state === 'denied') toast(t('Accès MIDI refusé. Autorisez-le dans les réglages du site, puis réessayez.'), 5000);
+  else if (state === 'none') toast(midiPrev === 'connected' ? t('Clavier MIDI débranché.') : t('Aucun clavier MIDI détecté. Branchez un clavier, puis réessayez.'), 5000);
+  else if (connected && midiPrev !== 'connected') toast(t('Clavier connecté : {names}.', { names }));
   midiPrev = state;
   showInputs();
 }
@@ -1808,7 +1831,7 @@ const levelDots = document.querySelectorAll('#micbtn .dot, #inputbtn .dot');
 
 function setMic(state) {
   micState = state;
-  const b = $('micbtn'), label = state === 'on' ? 'Micro actif' : 'Jouer au micro';
+  const b = $('micbtn'), label = state === 'on' ? t('Micro actif') : t('Jouer au micro');
   b.setAttribute('aria-pressed', state !== 'off');
   $('mictxt').textContent = label;
   b.title = MIC_OFF || label;
@@ -1820,8 +1843,8 @@ function setMic(state) {
 // Phone: one header button "Entrée" for the microphone and the MIDI keyboard, as the header has no room for both.
 // Its dot shows when one of them is on.
 function showInputs() {
-  const on = [micState === 'on' && 'micro actif', midiPrev === 'connected' && 'clavier MIDI connecté'].filter(Boolean);
-  const b = $('inputbtn'), label = `Entrée : ${on.join(', ') || 'micro ou clavier MIDI'}`;
+  const on = [micState === 'on' && t('micro actif'), midiPrev === 'connected' && t('clavier MIDI connecté')].filter(Boolean);
+  const b = $('inputbtn'), label = on.length ? t('Entrée : {list}', { list: on.join(', ') }) : t('Entrée : micro ou clavier MIDI');
   b.title = label;
   b.setAttribute('aria-label', label);
   b.querySelector('.dot').hidden = !on.length;
@@ -1875,7 +1898,7 @@ async function keepPlay() {
   const s = loadStore(store), { samples, startBeat } = kept.clip();
   const d = freeDraft(keepNotes(kept.notes), s.drafts, new Date(), refOf(keyRef()).id);
   if (!saveStore({ ...s, drafts: [...s.drafts, d] }, store)) {
-    toast("Le jeu n'a pas pu être gardé : l'espace de stockage est plein ou bloqué.", 5000);
+    toast(t("Le jeu n'a pas pu être gardé : l'espace de stockage est plein ou bloqué."), 5000);
     return;
   }
   kept.clear();
@@ -1885,9 +1908,9 @@ async function keepPlay() {
   try {
     const wav = new Blob([encodeWav(Float32Array.from(samples, (v) => v / 32767), RATE)], { type: 'audio/wav' });
     await putTake(d.uid, { wav, startBeat, bpm: d.bpm });
-    toast('Gardé dans Mes disques.');
+    toast(t('Gardé dans Mes disques.'));
   } catch {
-    toast("Gardé dans Mes disques, sans le son : ce navigateur n'a pas pu l'enregistrer.", 5000);
+    toast(t("Gardé dans Mes disques, sans le son : ce navigateur n'a pas pu l'enregistrer."), 5000);
   }
 }
 for (const b of keepBtns) b.onclick = keepPlay;
@@ -1945,7 +1968,7 @@ function heard(string, strength, index, weak = false) {
   if (kept && !playing) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
   // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
   const rate = playing ? bpm / lesson.bpm : 0;
-  press(string, 40 + 87 * strength, wait || !lesson ? t : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs), at);
+  press(string, 40 + 87 * strength, wait || !lesson ? songAt : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs), at);
 }
 
 // Every sound of the app goes through pluck or click: the microphone must not take it for the valiha.
@@ -1974,7 +1997,7 @@ on('micbtn', toggleMic);
 bindMenu($('inputmenu'), $('inputbtn'), () => {
   const m = $('inputmenu'), midi = $('midi');
   m.replaceChildren(
-    menuItem(m, micState === 'off' ? 'Jouer au micro' : 'Arrêter le micro', toggleMic, { why: MIC_OFF }),
+    menuItem(m, micState === 'off' ? t('Jouer au micro') : t('Arrêter le micro'), toggleMic, { why: MIC_OFF }),
     menuItem(m, $('miditxt').textContent, () => midi.click(), { why: disabled(midi) ? midi.title : '' }),
   );
 });
@@ -1990,13 +2013,16 @@ function setKeys() {
 function numberList(nums) {
   const runs = [];
   for (const k of nums) { const r = runs.at(-1); if (r && k === r[1] + 1) r[1] = k; else runs.push([k, k]); }
-  const parts = runs.flatMap(([a, b]) => (b - a > 1 ? [`${a} à ${b}`] : b > a ? [`${a}`, `${b}`] : [`${a}`]));
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts.at(-1)}` : parts[0];
+  const parts = runs.flatMap(([a, b]) => (b - a > 1 ? [t('{a} à {b}', { a, b })] : b > a ? [`${a}`, `${b}`] : [`${a}`]));
+  return parts.length > 1 ? t('{list} et {last}', { list: parts.slice(0, -1).join(', '), last: parts.at(-1) }) : parts[0];
 }
 async function fillKeyHelp() {
   const keyed = new Set(codes.values()), none = tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
   $('keysnone').hidden = !none.length;
-  if (none.length) $('keysnone').textContent = none.length > 1 ? `Les cordes ${numberList(none)} n'ont pas de touche.` : `La corde ${none[0]} n'a pas de touche.`;
+  if (none.length) {
+    $('keysnone').textContent = none.length > 1
+      ? t("Les cordes {list} n'ont pas de touche.", { list: numberList(none) }) : t("La corde {n} n'a pas de touche.", { n: none[0] });
+  }
   const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV', 'KeyT']);
   keyLabel.clear();
   for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
@@ -2017,7 +2043,7 @@ async function fillKeyHelp() {
 // Step through: the next or previous group of notes of the range, played and lit, no scoring.
 function step(dir) {
   if (playing) setPlaying(false);
-  const n = dir > 0 ? shown.find((x) => x.time > t + 1e-3) : shown.findLast((x) => x.time < t - 1e-3);
+  const n = dir > 0 ? shown.find((x) => x.time > songAt + 1e-3) : shown.findLast((x) => x.time < songAt - 1e-3);
   if (!n) return;
   const group = shown.filter((x) => (dir > 0 ? x.time >= n.time : x.time <= n.time) && Math.abs(x.time - n.time) <= CHORD);
   seek(Math.min(...group.map((x) => x.time)));
@@ -2074,7 +2100,7 @@ function showArrival() {
   }
   // The lanes box holds the columns only in the mode "Tombent"; else only the judgement and the toast.
   document.querySelector('.lanes').setAttribute('aria-label', settings.arrival === 'fall'
-    ? 'Cordes déroulées, les notes tombent vers les chevalets' : 'Jugement de la dernière note');
+    ? t('Cordes déroulées, les notes tombent vers les chevalets') : t('Jugement de la dernière note'));
 }
 $('arrival').addEventListener('click', (e) => {
   const b = e.target.closest('[data-arrival]');
@@ -2141,13 +2167,13 @@ $('map').addEventListener('pointerdown', (e) => {
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
 });
-$('map').addEventListener('dblclick', () => { if (lesson && sel !== -1) selectRange(-1, null, t); });
+$('map').addEventListener('dblclick', () => { if (lesson && sel !== -1) selectRange(-1, null, songAt); });
 
 // Full screen, only where the browser allows it (not on iOS Safari).
 if (document.fullscreenEnabled) {
   const buttons = document.querySelectorAll('.fsbtn');
   const sync = () => {
-    const full = Boolean(document.fullscreenElement), label = full ? 'Quitter le plein écran' : 'Plein écran';
+    const full = Boolean(document.fullscreenElement), label = full ? t('Quitter le plein écran') : t('Plein écran');
     for (const b of buttons) {
       setIcon(b, full ? 'minimize' : 'maximize', label);
       const span = b.querySelector('span');

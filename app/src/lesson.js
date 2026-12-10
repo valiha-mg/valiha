@@ -1,5 +1,6 @@
 // Lesson loading: lesson.json plus song.mid, mapped to the strings of a tuning.
 import { buildTuning, stringForMidi } from './tuning.js';
+import { t } from './i18n.js';
 
 const DEFAULT_BPM = 120;
 export const COMMENT_MAX = 200; // Characters of a comment (FORMAT.md 1.1).
@@ -129,7 +130,7 @@ export function layersOf(notes) {
 }
 
 // The names of the versions of a lesson with `count` layers. One layer: no choice.
-export const versionNames = (count) => (count >= 3 ? ['Simple', 'Enrichie', 'Complète'] : count === 2 ? ['Simple', 'Complète'] : []);
+export const versionNames = (count) => (count >= 3 ? [t('Simple'), t('Enrichie'), t('Complète')] : count === 2 ? [t('Simple'), t('Complète')] : []);
 
 // version: 1 to layersOf(notes).length (other values go to the nearest one). Version k plays the notes of the k-th
 // layer present and of the layers below. Returns { played, ghosts }: the same note objects, in the same order.

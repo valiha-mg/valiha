@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { noteColor, bell, reach, lift, tapLevel, goertzel } from '../app/src/membrane.js';
-import { SOLFEGE } from '../app/src/tuning.js';
 
-test('noteColor: each name of SOLFEGE takes the token of its letter name', () => {
+test('noteColor: each MIDI note takes the token of its letter name', () => {
   const want = ['do', 'do', 're', 're', 'mi', 'fa', 'fa', 'sol', 'sol', 'la', 'la', 'si'];
-  assert.deepEqual(SOLFEGE.map(noteColor), want.map((t) => `var(--note-${t})`));
+  assert.deepEqual([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71].map(noteColor), want.map((t) => `var(--note-${t})`));
 });
 
 test('bell: peak at the string with a round tip, symmetric, near 0 at the neighbour string', () => {

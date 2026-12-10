@@ -1,19 +1,21 @@
 // First-run guided tour: a welcome card, then one card next to each main control.
+import { t } from './i18n.js';
+
 export const TOUR_KEY = 'valiha.tour.v1';
 const MARGIN = 8, GAP = 12; // px: card to window edge, card to target.
 const CLOSE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
 const STOPS = [
-  { sel: '.tube', side: 'right', title: 'Les cordes', text: 'Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.' },
+  { sel: '.tube', side: 'right', title: t('Les cordes'), text: t('Chaque point est une corde. Touchez-le pour jouer. Posez plusieurs doigts pour un accord, glissez pour gratter. La couleur indique la main.') },
   {
-    sel: '.sheet', side: 'left', title: 'Les notes tombent sur la feuille du pupitre', text: 'Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.',
+    sel: '.sheet', side: 'left', title: t('Les notes tombent sur la feuille du pupitre'), text: t('Jouez la corde quand sa note touche le chevalet. Sous les colonnes, la feuille nomme la prochaine corde, la main et le doigt.'),
     // The arrival modes "out" and "in" (root data-arrival): the notes come on the ring.
-    radial: { sel: '.tube', side: 'left', title: 'Les notes arrivent sur le cercle', text: 'Chaque note avance vers sa corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et les notes réussies d\'affilée.' },
+    radial: { sel: '.tube', side: 'left', title: t('Les notes arrivent sur le cercle'), text: t('Chaque note avance vers sa corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et les notes réussies d\'affilée.') },
   },
-  { sel: '#arrival', side: 'top', title: 'Arrivée des notes', text: 'Choisissez ici d\'où arrivent les notes : elles tombent sur la feuille, ou elles arrivent sur le cercle de l\'extérieur ou de l\'intérieur.' },
-  { sel: '#wait', side: 'top', title: 'Mode attente', text: 'Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.' },
-  { sel: '#play', side: 'top', title: 'Jouer', text: 'Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.' },
-  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: 'Votre séance du jour', text: 'Reprenez la leçon en cours, rejouez une leçon ancienne ou passez à la suivante. « Tout le répertoire » (touche /) montre toutes les leçons et Mes disques. Votre progrès reste sur cet appareil.' },
+  { sel: '#arrival', side: 'top', title: t('Arrivée des notes'), text: t('Choisissez ici d\'où arrivent les notes : elles tombent sur la feuille, ou elles arrivent sur le cercle de l\'extérieur ou de l\'intérieur.') },
+  { sel: '#wait', side: 'top', title: t('Mode attente'), text: t('Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.') },
+  { sel: '#play', side: 'top', title: t('Jouer'), text: t('Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.') },
+  { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: t('Votre séance du jour'), text: t('Reprenez la leçon en cours, rejouez une leçon ancienne ou passez à la suivante. « Tout le répertoire » (touche /) montre toutes les leçons et Mes disques. Votre progrès reste sur cet appareil.') },
 ];
 
 let seen = false; // Memory copy, for a browser that blocks storage.
@@ -67,11 +69,11 @@ function welcome() {
     const d = document.createElement('dialog');
     d.className = 'tour-welcome';
     d.setAttribute('aria-labelledby', 'tour-welcome-title');
-    d.innerHTML = `<h2 id="tour-welcome-title">Bienvenue</h2>
-<p>Apprenez la valiha corde par corde, au toucher, au clavier ou avec un clavier MIDI.</p>
+    d.innerHTML = `<h2 id="tour-welcome-title">${t('Bienvenue')}</h2>
+<p>${t('Apprenez la valiha corde par corde, au toucher, au clavier ou avec un clavier MIDI.')}</p>
 <div class="actions">
-  <button type="button" class="btn" value="skip">Passer</button>
-  <button type="button" class="btn primary" value="start" autofocus>Commencer</button>
+  <button type="button" class="btn" value="skip">${t('Passer')}</button>
+  <button type="button" class="btn primary" value="start" autofocus>${t('Commencer')}</button>
 </div>`;
     keepKeys(d);
     d.addEventListener('click', (e) => {
@@ -97,11 +99,11 @@ function steps(stops) {
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-labelledby', 'tour-title');
     card.innerHTML = `<header><span class="tour-count"></span>
-  <button type="button" class="ibtn" data-act="skip" aria-label="Passer la visite" title="Passer la visite">${CLOSE_ICON}</button></header>
+  <button type="button" class="ibtn" data-act="skip" aria-label="${t('Passer la visite')}" title="${t('Passer la visite')}">${CLOSE_ICON}</button></header>
 <h2 id="tour-title"></h2>
 <p></p>
 <div class="actions">
-  <button type="button" class="btn" data-act="prev">Précédent</button>
+  <button type="button" class="btn" data-act="prev">${t('Précédent')}</button>
   <button type="button" class="btn primary" data-act="next"></button>
 </div>`;
     const $ = (s) => card.querySelector(s), next = $('[data-act="next"]');
@@ -113,11 +115,11 @@ function steps(stops) {
       stop = stops[k];
       stop.el.classList.add('tour-target');
       stop.el.scrollIntoView({ block: 'nearest' });
-      $('.tour-count').textContent = `${k + 1} sur ${stops.length}`;
+      $('.tour-count').textContent = t('{k} sur {n}', { k: k + 1, n: stops.length });
       $('h2').textContent = stop.title;
       $('p').textContent = stop.text;
       $('[data-act="prev"]').hidden = k === 0;
-      next.textContent = k === stops.length - 1 ? 'Terminer' : 'Suivant';
+      next.textContent = k === stops.length - 1 ? t('Terminer') : t('Suivant');
       reposition();
       next.focus();
     }

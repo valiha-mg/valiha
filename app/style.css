@@ -715,6 +715,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .help-panels { display: grid; }
 .help-panels .set-panel { gap: 0; }
 .help-panels .set-panel > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.help-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; margin-bottom: 6px; }
+.help-head h2 { margin: 0; }
+.help-author { margin: 0; color: var(--muted); font-size: 12px; }
+.help-author a { color: inherit; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .keys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .keys li { display: flex; align-items: center; gap: 8px; font-size: 13px; }

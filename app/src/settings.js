@@ -5,13 +5,14 @@ import { createAudio, SOUNDS } from './audio.js';
 import { changedStrings } from './tuning.js';
 import { FINGERINGS } from './fingers.js';
 import { TOLERANCES } from './score.js';
+import { t, tn } from './i18n.js';
 
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid',
+  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto',
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -40,6 +41,7 @@ const RULES = {
   focus: bool,
   sound: oneOf(...SOUNDS.map((x) => x.id)),
   chordTolerance: oneOf(...TOLERANCES),
+  lang: oneOf('auto', 'fr', 'en'), // 'auto': the browser language (i18n.js).
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
@@ -85,76 +87,79 @@ const radios = (name, list) => list.map(([value, text, extra = '']) =>
 const dots = (pal) => `<span class="set-dots" data-pal="${pal}" aria-hidden="true"><i></i><i></i></span>`;
 
 // Tabs of the dialog: [id, label]. Each tab fits the dialog with no scroll, also on a phone of 360 x 740.
-const TABS = [['display', 'Affichage'], ['valiha', 'Valiha'], ['sound', 'Son et jeu'], ['input', 'Micro et MIDI']];
+const TABS = [['display', t('Affichage')], ['valiha', t('Valiha')], ['sound', t('Son et jeu')], ['input', t('Micro et MIDI')]];
 const TAB_KEY = 'valiha.settings.tab.v1'; // The last tab, on the device.
 const PHRASE = [60, 64, 67, 72]; // "Écouter": do 4, mi 4, sol 4, do 5.
 const PHRASE_STEP = 0.28; // s between two notes of the phrase.
 const panel = (id, html) => `<div class="set-panel" role="tabpanel" id="set-panel-${id}" aria-labelledby="set-tab-${id}" hidden>${html}</div>`;
 
-const HTML = `<header><h2 id="set-title">Réglages</h2>
-  <button type="button" class="ibtn" data-act="close" aria-label="Fermer" title="Fermer">${CLOSE_ICON}</button>
+const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
+  <button type="button" class="ibtn" data-act="close" aria-label="${t('Fermer')}" title="${t('Fermer')}">${CLOSE_ICON}</button>
   <div class="set-tabs" role="tablist" aria-labelledby="set-title">${TABS.map(([id, text]) =>
     `<button type="button" role="tab" id="set-tab-${id}" aria-controls="set-panel-${id}" aria-selected="false" tabindex="-1" data-tab="${id}">${text}</button>`).join('')}</div></header>
 <form class="set-body">
   ${panel('display', `<section class="set-group">
-    <fieldset><legend>Thème</legend><div class="set-choices">${radios('theme', [['system', 'Système'], ['light', 'Clair'], ['dark', 'Sombre']])}</div></fieldset>
-    <fieldset><legend>Texte sur les notes</legend><div class="set-choices">${radios('labels', [['solfege', 'Nom de la note'], ['keys', 'Touche du clavier'], ['hand', 'Main (G ou D)'], ['none', 'Aucun']])}</div></fieldset>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">Position des mains sur le cercle</label></div>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="handPictures">Illustration des mains</label></div>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">Effets à l'impact</label>
-      <p class="set-help" data-motion hidden>Inactifs si votre système réduit les animations.</p></div>
-    <div class="set-field"><label for="set-membrane">Sensibilité de la membrane</label>
+    <div class="set-head"><span id="set-lang-label">${t('Langue')}</span>
+      <select id="set-lang" name="lang" aria-labelledby="set-lang-label"><option value="auto">${t('Langue du navigateur')}</option>
+      <option value="fr" lang="fr">${t('Français')}</option><option value="en" lang="en">${t('English')}</option></select></div>
+    <fieldset><legend>${t('Thème')}</legend><div class="set-choices">${radios('theme', [['system', t('Système')], ['light', t('Clair')], ['dark', t('Sombre')]])}</div></fieldset>
+    <fieldset><legend>${t('Texte sur les notes')}</legend><div class="set-choices">${radios('labels', [['solfege', t('Nom de la note')], ['keys', t('Touche du clavier')], ['hand', t('Main (G ou D)')], ['none', t('Aucun')]])}</div></fieldset>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">${t('Position des mains sur le cercle')}</label></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="handPictures">${t('Illustration des mains')}</label></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">${t("Effets à l'impact")}</label>
+      <p class="set-help" data-motion hidden>${t('Inactifs si votre système réduit les animations.')}</p></div>
+    <div class="set-field"><label for="set-membrane">${t('Sensibilité de la membrane')}</label>
       <div class="set-row"><input id="set-membrane" type="range" name="membraneGain" min="50" max="400" step="10" aria-describedby="set-membrane-help"><output for="set-membrane"></output></div>
-      <p class="set-help" id="set-membrane-help">Plus haut : la membrane monte pour des cordes plus douces.</p></div>
+      <p class="set-help" id="set-membrane-help">${t('Plus haut : la membrane monte pour des cordes plus douces.')}</p></div>
   </section>`)}
-  ${panel('valiha', `<section class="set-group"><h3 class="label">Mains</h3>
-    <fieldset><legend>Couleurs des mains</legend><div class="set-choices">${radios('hands', [['default', 'Vert et rouge', dots('default')], ['bleu-orange', 'Bleu et orange', dots('bleu-orange')]])}</div></fieldset>
-    <fieldset aria-describedby="set-fingering-help"><legend>Doigté</legend><div class="set-choices">${radios('fingering', [['courante', 'Méthode courante'], ['trois', 'Trois doigts']])}</div>
-      <p class="set-help" id="set-fingering-help">Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.</p></fieldset>
+  ${panel('valiha', `<section class="set-group"><h3 class="label">${t('Mains')}</h3>
+    <fieldset><legend>${t('Couleurs des mains')}</legend><div class="set-choices">${radios('hands', [['default', t('Vert et rouge'), dots('default')], ['bleu-orange', t('Bleu et orange'), dots('bleu-orange')]])}</div></fieldset>
+    <fieldset aria-describedby="set-fingering-help"><legend>${t('Doigté')}</legend><div class="set-choices">${radios('fingering', [['courante', t('Méthode courante')], ['trois', t('Trois doigts')]])}</div>
+      <p class="set-help" id="set-fingering-help">${t('Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.')}</p></fieldset>
   </section>
-  <section class="set-group" data-tune hidden><h3 class="label">Accordage</h3>
+  <section class="set-group" data-tune hidden><h3 class="label">${t('Accordage')}</h3>
     <div class="set-field"><p class="set-state"></p>
-      <button type="button" class="btn" data-act="tune">Accorder</button></div>
+      <button type="button" class="btn" data-act="tune">${t('Accorder')}</button></div>
   </section>`)}
-  ${panel('sound', `<section class="set-group"><h3 class="label">Son</h3>
-    <div class="set-field"><div class="set-head"><span id="set-sound-label">Son du valiha</span>
-      <button type="button" class="btn" data-act="listen">Écouter</button></div>
+  ${panel('sound', `<section class="set-group"><h3 class="label">${t('Son')}</h3>
+    <div class="set-field"><div class="set-head"><span id="set-sound-label">${t('Son du valiha')}</span>
+      <button type="button" class="btn" data-act="listen">${t('Écouter')}</button></div>
       <div class="set-choices" role="radiogroup" aria-labelledby="set-sound-label">${radios('sound', SOUNDS.map((x) => [x.id, x.name]))}</div></div>
-    <div class="set-field"><label for="set-volume">Volume de la valiha</label>
+    <div class="set-field"><label for="set-volume">${t('Volume de la valiha')}</label>
       <div class="set-row"><input id="set-volume" type="range" name="volume" min="0" max="100" step="5"><output for="set-volume"></output></div></div>
-    <div class="set-field"><label for="set-metro">Volume du métronome</label>
+    <div class="set-field"><label for="set-metro">${t('Volume du métronome')}</label>
       <div class="set-row"><input id="set-metro" type="range" name="metronomeVolume" min="0" max="100" step="5"><output for="set-metro"></output></div></div>
   </section>
-  <section class="set-group"><h3 class="label">Jeu</h3>
-    <div class="set-pair"><div class="set-field"><label for="set-countin">Décompte avant de jouer</label>
-      <select id="set-countin" name="countIn"><option value="0">Aucun</option><option value="1">1 mesure</option><option value="2">2 mesures</option></select></div>
-    <div class="set-field"><label for="set-tolerance">Accords en mode attente</label>
-      <select id="set-tolerance" name="chordTolerance"><option value="none">Toutes les notes</option><option value="mid">2 notes sur 3</option><option value="high">Une note suffit</option></select></div></div>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="trainer">Accélérer à chaque boucle réussie</label></div>
+  <section class="set-group"><h3 class="label">${t('Jeu')}</h3>
+    <div class="set-pair"><div class="set-field"><label for="set-countin">${t('Décompte avant de jouer')}</label>
+      <select id="set-countin" name="countIn"><option value="0">${t('Aucun')}</option><option value="1">${tn(1, '{n} mesure', '{n} mesures')}</option><option value="2">${tn(2, '{n} mesure', '{n} mesures')}</option></select></div>
+    <div class="set-field"><label for="set-tolerance">${t('Accords en mode attente')}</label>
+      <select id="set-tolerance" name="chordTolerance"><option value="none">${t('Toutes les notes')}</option><option value="mid">${t('2 notes sur 3')}</option><option value="high">${t('Une note suffit')}</option></select></div></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="trainer">${t('Accélérer à chaque boucle réussie')}</label></div>
   </section>`)}
-  ${panel('input', `<section class="set-group"><h3 class="label">Toucher et clavier</h3>
-    <div class="set-field"><label for="set-latency">Décalage de latence</label>
+  ${panel('input', `<section class="set-group"><h3 class="label">${t('Toucher et clavier')}</h3>
+    <div class="set-field"><label for="set-latency">${t('Décalage de latence')}</label>
       <div class="set-row"><input id="set-latency" type="number" name="latencyMs" min="-200" max="200" step="10"><span class="set-unit">ms</span>
-      <button type="button" class="btn" data-act="calibrate">Calibrer</button></div></div>
+      <button type="button" class="btn" data-act="calibrate">${t('Calibrer')}</button></div></div>
   </section>
-  <section class="set-group"><h3 class="label">Micro</h3>
-    <div class="set-field"><label for="set-micgain">Sensibilité</label>
+  <section class="set-group"><h3 class="label">${t('Micro')}</h3>
+    <div class="set-field"><label for="set-micgain">${t('Sensibilité')}</label>
       <div class="set-row"><input id="set-micgain" type="range" name="micGain" min="50" max="400" step="10"><output for="set-micgain"></output></div></div>
-    <div class="set-field"><label for="set-miclatency">Décalage du micro</label>
+    <div class="set-field"><label for="set-miclatency">${t('Décalage du micro')}</label>
       <div class="set-row"><input id="set-miclatency" type="number" name="micLatencyMs" min="-200" max="300" step="10" aria-describedby="set-miclatency-help"><span class="set-unit">ms</span>
-      <button type="button" class="btn" data-act="calibrate-mic">Calibrer</button></div>
-      <p class="set-help" id="set-miclatency-help">Calibrez ou avancez si vos notes au micro sont notées en retard.</p></div>
+      <button type="button" class="btn" data-act="calibrate-mic">${t('Calibrer')}</button></div>
+      <p class="set-help" id="set-miclatency-help">${t('Calibrez ou avancez si vos notes au micro sont notées en retard.')}</p></div>
   </section>
-  <section class="set-group"><h3 class="label">Clavier MIDI</h3>
-    <div class="set-field"><label for="set-octave">Décaler les notes du clavier</label>
-      <select id="set-octave" name="midiOctave"><option value="-2">-2 octaves</option><option value="-1">-1 octave</option><option value="0">0</option><option value="1">+1 octave</option><option value="2">+2 octaves</option></select></div>
+  <section class="set-group"><h3 class="label">${t('Clavier MIDI')}</h3>
+    <div class="set-field"><label for="set-octave">${t('Décaler les notes du clavier')}</label>
+      <select id="set-octave" name="midiOctave"><option value="-2">${t('-2 octaves')}</option><option value="-1">${t('-1 octave')}</option><option value="0">0</option><option value="1">${t('+1 octave')}</option><option value="2">${t('+2 octaves')}</option></select></div>
   </section>`)}
 </form>
 <footer>
-  <button type="button" class="btn" data-act="tour">Revoir la visite guidée</button>
-  <button type="button" class="btn" data-act="keys">Raccourcis clavier</button>
-  <button type="button" class="btn" data-act="reset">Rétablir les réglages par défaut</button>
-  <div class="set-undo" role="status"><span hidden>Réglages par défaut rétablis.</span><button type="button" class="btn" data-act="undo" hidden>Annuler</button></div>
+  <button type="button" class="btn" data-act="tour">${t('Revoir la visite guidée')}</button>
+  <button type="button" class="btn" data-act="keys">${t('Raccourcis clavier')}</button>
+  <button type="button" class="btn" data-act="reset">${t('Rétablir les réglages par défaut')}</button>
+  <div class="set-undo" role="status"><span hidden>${t('Réglages par défaut rétablis.')}</span><button type="button" class="btn" data-act="undo" hidden>${t('Annuler|défaire')}</button></div>
 </footer>`;
 
 let dialog = null, current = { ...DEFAULTS }, onChangeFn = () => {}, audio = null, undoTimer = 0, beforeReset = null, tune = null, listen = null;
@@ -202,7 +207,9 @@ function read(k) {
   if (typeof DEFAULTS[k] === 'boolean') v = el.checked;
   else if (typeof DEFAULTS[k] === 'number') v = v === '' ? NaN : Number(v) / (PERCENT.includes(k) ? 100 : 1);
   v = RULES[k](v);
-  if (v !== undefined && v !== current[k]) commit({ ...current, [k]: v }, [k]);
+  if (v === undefined || v === current[k]) return;
+  commit({ ...current, [k]: v }, [k]);
+  if (k === 'lang') location.reload(); // The text of the whole page is read at load.
 }
 
 // The undo bar lies over the buttons of the footer for 6 s: the footer keeps its size. The focus goes to "Annuler",
@@ -246,14 +253,17 @@ async function act(name) {
     dialog.close();
     document.getElementById('keyhelp')?.showPopover();
   }
-  if (name === 'reset' && confirm('Rétablir tous les réglages par défaut ?')) {
+  // The reset and its undo keep the language: a new language reloads the page.
+  if (name === 'reset' && confirm(t('Rétablir tous les réglages par défaut ?'))) {
     beforeReset = current;
-    commit({ ...DEFAULTS }, changedKeys(beforeReset, DEFAULTS));
+    const next = { ...DEFAULTS, lang: current.lang };
+    commit(next, changedKeys(beforeReset, next));
     fill();
     setUndo(true);
   }
   if (name === 'undo' && beforeReset) {
-    commit(beforeReset, changedKeys(beforeReset, current));
+    const back = { ...beforeReset, lang: current.lang };
+    commit(back, changedKeys(back, current));
     fill();
     setUndo(false);
   }
@@ -319,9 +329,11 @@ export function openSettings(s, onChange = () => {}, sound = null, tuneWith = nu
   dialog.querySelector('[data-act="calibrate-mic"]').hidden = !listen;
   dialog.querySelector('[data-tune]').hidden = !tune;
   if (tune) {
-    const t = tune.tuning, n = changedStrings(t);
+    const tu = tune.tuning, n = changedStrings(tu);
     const state = dialog.querySelector('.set-state');
-    state.textContent = `${t.name}, ${t.strings.length} cordes : ${n ? `${n} ${n > 1 ? 'cordes changées' : 'corde changée'}` : 'accordage standard'}`;
+    state.textContent = tn(tu.strings.length, '{name}, {n} corde : {state}', '{name}, {n} cordes : {state}', {
+      name: t(tu.name), state: n ? tn(n, '{n} corde changée', '{n} cordes changées') : t('accordage standard'),
+    });
     state.title = state.textContent; // One line: a long name is cut.
   }
   let tab = null;

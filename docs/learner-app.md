@@ -622,7 +622,10 @@ cabinet" and section "Repertoire").
   hidden`), so the dialog has the height of the tallest tab and does not
   jump. Width `min(560px, 100vw - 24px)`, one column, height at most
   `100dvh - 24px`. The last tab is saved in `valiha.settings.tab.v1`.
-  - "Affichage": Thème, Texte sur les notes, Position des mains sur le
+  - "Affichage": Langue (a select on the first line: "Langue du navigateur",
+    "Français", "English"; a change saves the setting `lang` and reloads the
+    page; "Rétablir les réglages par défaut" and its undo keep the language),
+    Thème, Texte sur les notes, Position des mains sur le
     cercle, Effets à l'impact, Sensibilité de la membrane with the help
     "Plus haut : la membrane monte pour des cordes plus douces.".
   - "Valiha": group "Mains" (Couleurs des mains, Doigté with the help

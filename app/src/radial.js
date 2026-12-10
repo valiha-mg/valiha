@@ -177,7 +177,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         const dt = n.time - t;
         if (dt > FALL) break;
         if (dt < -LATE || n.ghost) continue; // Past the string point: effects run for at most 1 s after the grade.
-        const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
+        const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.midi)}`];
         if (!grade) { hitAt.delete(n); missAt.delete(n); } // A new run clears the grades.
         else { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, now); }
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a), [px, py] = at(DOT, s);
@@ -241,7 +241,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         const dt = n.time - t;
         if (dt > FALL) break;
         if (dt < -LATE) continue;
-        const ghost = n.ghost === true, grade = ghost ? null : gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.name)}`];
+        const ghost = n.ghost === true, grade = ghost ? null : gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.midi)}`];
         // A ghost note past its time stays on the string point and fades as a hit note (song seconds here).
         const hit = grade === 'perfect' || grade === 'good' || (ghost && dt < 0);
         let alpha = ghost ? GHOST : 1, smoke = -1; // smoke: 0 to 1 while a missed note turns to smoke.

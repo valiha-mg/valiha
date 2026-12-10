@@ -1,6 +1,7 @@
 // The valihas of the learner, saved on the device: { current: id, list: [instrument], way: 'follow' | 'tune' }.
 // An instrument is { id, name, strings: [{ pitch, hand }] }, strings in tube order (see defaultStrings in tuning.js).
 import { defaultStrings, KEYS, MIN_STRINGS, MAX_STRINGS, MIN_PITCH, MAX_PITCH } from './tuning.js';
+import { t } from './i18n.js';
 
 export const INSTRUMENTS_KEY = 'valiha.instruments.v1';
 // Before 2026-12-08: { base: 'valiha-16', pitches: [16 numbers], way } of one valiha. Read once, then removed.
@@ -9,7 +10,8 @@ export const NAME_MAX = 40;
 
 export const newId = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 // The predefined valihas, one per key: "Valiha en Do" (id valiha-16) and "Valiha en Sol" (id valiha-16-sol).
-// They always exist: the learner can tune, rename and copy them, not delete them.
+// They always exist: the learner can tune, rename and copy them, not delete them. Their saved names stay French:
+// the interface shows t(name).
 export const presets = () => KEYS.map((k) => ({ id: k.tuning, name: `Valiha en ${k.name}`, strings: defaultStrings(16, k.id) }));
 export const isPreset = (id) => KEYS.some((k) => k.tuning === id);
 export const standardInstrument = () => presets()[0];
@@ -86,4 +88,8 @@ export function makeInstrument(name, n, from = null) {
   return { id: newId(), name: name.trim(), strings: d.map((s, i) => ({ ...(from?.strings[i] ?? s) })) };
 }
 
-export const copyName = (name) => `${name.slice(0, NAME_MAX - 8)} (copie)`;
+// The name of a copy, in the interface language: "Valiha in C (copy)" in English.
+export const copyName = (name) => {
+  const end = ` ${t('(copie)')}`;
+  return `${t(name).slice(0, NAME_MAX - end.length)}${end}`;
+};

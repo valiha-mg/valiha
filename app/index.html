@@ -70,7 +70,7 @@ try {
 <div class="app">
   <header class="top">
     <h1 class="who">Valiha</h1>
-    <button class="inst" id="instbtn" type="button" popovertarget="instmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Valiha : Valiha en Do, 16 cordes. Changer de valiha ou accorder" title="Changer de valiha ou accorder"><span id="instname">Valiha en Do</span><svg class="i"><use href="#i-down"/></svg></button>
+    <button class="inst" id="instbtn" type="button" popovertarget="instmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Changer de valiha ou accorder" title="Changer de valiha ou accorder"><span id="instname">Valiha en Do</span><svg class="i"><use href="#i-down"/></svg></button>
     <div class="previewbar" id="previewbar" hidden><span class="tag">Aperçu du studio</span><a class="btn" href="studio.html">Retour au studio</a></div>
     <p class="acc">Précision <b id="acc">-</b></p>
     <span class="offline" id="offline" hidden>Hors ligne</span>
@@ -212,7 +212,7 @@ try {
           <canvas id="lanes"></canvas>
           <div class="judge" id="judge"></div>
           <div class="countin" aria-live="polite"></div>
-          <div class="toast" id="toast" role="status" hidden><b id="toasttxt"></b><button class="btn" id="toastbtn" type="button" hidden>Annuler</button></div>
+          <div class="toast" id="toast" role="status" hidden><b id="toasttxt"></b><button class="btn" id="toastbtn" type="button" data-i18n="Annuler|défaire" hidden>Annuler</button></div>
         </section>
         <div class="next">
           <p><span class="k">Prochaine corde</span><b id="nextname"></b></p>
@@ -280,7 +280,7 @@ try {
               <button class="btn" type="button" data-act="all" data-d="1" aria-label="Tout décaler de +1/2 ton">+1/2 ton</button></div>
             <div class="tun-end">
               <!-- "Annuler" takes the place of the reset button for 6 s: one cell, the width of the larger one. -->
-              <span class="tun-swap"><button class="btn" type="button" data-act="reset">Rétablir l'accordage standard</button><button class="btn" type="button" data-act="undo" hidden>Annuler</button></span>
+              <span class="tun-swap"><button class="btn" type="button" data-act="reset">Rétablir l'accordage standard</button><button class="btn" type="button" data-act="undo" data-i18n="Annuler|défaire" hidden>Annuler</button></span>
               <button class="btn" id="tun-rec" type="button" data-act="record" hidden>Enregistrer 20 s (WAV)</button>
               <button class="btn" id="tun-try" type="button" data-act="try" hidden><svg class="i"><use href="#i-mic"/></svg>Essayer au micro</button>
               <button class="btn primary" type="button" data-act="done">Terminer</button>
@@ -334,7 +334,10 @@ try {
 </div>
 
 <div id="keyhelp" class="popover" popover aria-labelledby="keyhelptitle">
-  <h2 id="keyhelptitle">Jouer les cordes</h2>
+  <div class="help-head">
+    <h2 id="keyhelptitle">Jouer les cordes</h2>
+    <p class="help-author" data-i18n-html>Créé par <a href="https://donovan-ratefison.mg/" target="_blank" rel="noopener">Donovan Ratefison</a></p>
+  </div>
   <div class="set-tabs help-tabs" role="tablist" aria-labelledby="keyhelptitle">
     <button type="button" role="tab" id="help-tab-play" aria-controls="help-panel-play" aria-selected="true" tabindex="0">Jouer</button>
     <button type="button" role="tab" id="help-tab-marks" aria-controls="help-panel-marks" aria-selected="false" tabindex="-1">Repères</button>

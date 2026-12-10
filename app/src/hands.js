@@ -1,6 +1,7 @@
 // Hand pictures in the bottom corners of the ring: the left hand on the left, the right hand on the right.
 // The fingers to play take the hand colour. The finger that plays flashes in the colour of its note.
 import { fingersFor } from './fingers.js';
+import { t } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -69,7 +70,7 @@ function el(parent, tag, attrs) {
 // Place of the left hand in the ring (viewBox 600 x 600): the bottom left corner, out of the radius of the
 // finger markers and of the palm arcs (271): its nearest point is 285 from the centre. The right hand is its mirror.
 const PLACE = 'translate(-6,440) scale(1.05)';
-const CAPTION = { left: 'Main gauche', right: 'Main droite' };
+const CAPTION = { left: t('Main gauche'), right: t('Main droite') };
 
 // Draws both hands at the end of svg (on top of the ring). Returns { show(hand, fingers), play(hand, finger, colour) }.
 export function drawHands(svg) {

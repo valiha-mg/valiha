@@ -1,6 +1,6 @@
 // Teacher studio page: drafts, overview, editor, playback, learner preview, import, export, autosave.
 import { loadTuning, loadPath, COMMENT_MAX } from './lesson.js';
-import { KEYS } from './tuning.js';
+import { KEYS, noteLabel } from './tuning.js';
 import { createAudio, SOUNDS, soundOf } from './audio.js';
 import { createOverview, createLanes } from './lanes.js';
 import { createRing } from './ring.js';
@@ -28,20 +28,27 @@ import {
 } from './studio-midi.js';
 import { shareUrl } from './disks.js';
 import { getTake, putTake, deleteTake } from './takes.js';
+import { t, tn, lang, translatePage } from './i18n.js';
+
+translatePage(); // Before any code reads or writes text of the page.
+document.querySelector('#grid optgroup').label = t('Triolets'); // translatePage does not read the label attribute.
+for (const a of ['title', 'aria-label']) document.getElementById('undo').setAttribute(a, t('Annuler|défaire')); // Not "Cancel".
 
 const BASE = '.';
 const $ = (id) => document.getElementById(id);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wide = matchMedia('(min-width: 900px)'); // Below: read only, with export.
 const big = matchMedia('(min-width: 1280px)'); // From here the right column is a column; below, it opens over the roll.
-const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+// "label : text" ("label: text" in English).
+const lead = (label, text) => t('{label} : {text}', { label, text });
+const lower = (s) => s && `${s[0].toLowerCase()}${s.slice(1)}`;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const norm = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const BPM_ERROR = `Le tempo de base est un nombre entier de ${BPM_MIN} à ${BPM_MAX} bpm.`;
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const BPM_ERROR = t('Le tempo de base est un nombre entier de {min} à {max} bpm.', { min: BPM_MIN, max: BPM_MAX });
 // The message line of a form field: a short text that fits one line of a half column (the full text in the title).
 const SHORT = {
-  title: 'Titre requis.', id: 'Minuscules, chiffres et tirets.', bpm: `Entier de ${BPM_MIN} à ${BPM_MAX}.`,
-  instruction: `${INSTRUCTION_MAX} caractères au plus.`, author: 'Auteur requis.', source: 'Source requise.',
+  title: t('Titre requis.'), id: t('Minuscules, chiffres et tirets.'), bpm: t('Entier de {min} à {max}.', { min: BPM_MIN, max: BPM_MAX }),
+  instruction: t('{n} caractères au plus.', { n: INSTRUCTION_MAX }), author: t('Auteur requis.'), source: t('Source requise.'),
 };
 
 /* ---------- State ---------- */
@@ -109,14 +116,14 @@ function useTuning(id) {
 const C = {}, O = {};
 const NOTES = ['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`);
 const dark = matchMedia('(prefers-color-scheme: dark)');
-const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : dark.matches; };
+const isDark = () => { const th = document.documentElement.dataset.theme; return th ? th === 'dark' : dark.matches; };
 function readTokens() {
   const cs = getComputedStyle(document.documentElement), os = getComputedStyle($('ovstrip'));
   for (const k of ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'bamboo', 'left', 'right', 'tube', 'on-accent', 'glow', 'blade', 'lane',
     ...NOTES]) C[k] = cs.getPropertyValue(`--${k}`).trim();
   for (const k of ['fg', 'bamboo', ...NOTES]) O[k] = os.getPropertyValue(`--${k}`).trim();
   // The lamp button names the theme that it gives, as in the learner app.
-  const label = isDark() ? 'Éteindre la lampe (mode clair)' : 'Allumer la lampe (mode sombre)';
+  const label = isDark() ? t('Éteindre la lampe (mode clair)') : t('Allumer la lampe (mode sombre)');
   $('theme').title = label;
   $('theme').setAttribute('aria-label', label);
   if (hist) roll?.invalidate();
@@ -164,7 +171,7 @@ $('theme').onclick = async () => {
 // "Son du valiha": the setting `sound` of the learner app (both pages use it). The menu has the sounds and "Écouter";
 // it stays open, so that the teacher compares the sounds.
 function renderSound() {
-  const label = `Son du valiha : ${soundOf(audio.sound).name}`;
+  const label = t('Son du valiha : {name}', { name: t(soundOf(audio.sound).name) });
   $('soundbtn').title = label;
   $('soundbtn').setAttribute('aria-label', label);
 }
@@ -187,10 +194,10 @@ $('soundbtn').onclick = (e) => {
       b.lastChild.replaceWith(on ? icon('check') : h('kbd'));
     }
   };
-  const label = h('p', { className: 'st-menu-label', textContent: 'Son du valiha' });
+  const label = h('p', { className: 'st-menu-label', textContent: t('Son du valiha') });
   label.setAttribute('aria-hidden', 'true');
   m.replaceChildren(label, ...SOUNDS.map((x) => {
-    const b = item('menuitemradio', x.name, () => {
+    const b = item('menuitemradio', t(x.name), () => {
       audio.sound = x.id;
       saveSetting({ sound: x.id });
       renderSound();
@@ -199,7 +206,7 @@ $('soundbtn').onclick = (e) => {
     });
     b.dataset.sound = x.id;
     return b;
-  }), h('hr'), item('menuitem', 'Écouter', listenSound));
+  }), h('hr'), item('menuitem', t('Écouter'), listenSound));
   check();
   openMenuAt(m, e.currentTarget);
 };
@@ -211,9 +218,9 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 function icon(id) {
-  const t = document.createElement('template');
-  t.innerHTML = `<svg class="i"><use href="#i-${id}"/></svg>`;
-  return t.content.firstChild;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = `<svg class="i"><use href="#i-${id}"/></svg>`;
+  return tpl.content.firstChild;
 }
 function ibtn(id, label, onclick) {
   const b = h('button', { type: 'button', className: 'ibtn', title: label, onclick }, icon(id));
@@ -254,14 +261,14 @@ function checkRadios(group, on) {
 }
 // Shows the panel of a tab (aria-controls) and hides the panels of the other tabs of its list.
 function showTab(tab) {
-  for (const t of tab.parentElement.querySelectorAll('[role="tab"]')) {
-    const on = t === tab;
-    t.setAttribute('aria-selected', String(on));
-    t.tabIndex = on ? 0 : -1;
-    $(t.getAttribute('aria-controls')).hidden = !on;
+  for (const x of tab.parentElement.querySelectorAll('[role="tab"]')) {
+    const on = x === tab;
+    x.setAttribute('aria-selected', String(on));
+    x.tabIndex = on ? 0 : -1;
+    $(x.getAttribute('aria-controls')).hidden = !on;
   }
 }
-for (const t of document.querySelectorAll('.st-qtabs [role="tab"], .st-keytabs [role="tab"]')) t.onclick = () => showTab(t);
+for (const x of document.querySelectorAll('.st-qtabs [role="tab"], .st-keytabs [role="tab"]')) x.onclick = () => showTab(x);
 for (const g of document.querySelectorAll('.st-qtabs, .st-keytabs')) arrows(g, showTab);
 
 let toastTimer = 0;
@@ -296,11 +303,11 @@ function saveNow() {
   saveTimer = 0;
   if (saveStore(store)) {
     saveFailed = false;
-    $('savestate').textContent = `Enregistré sur cet appareil à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    $('savestate').textContent = t('Enregistré sur cet appareil à {time}', { time: new Date().toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) });
     return;
   }
-  $('savestate').textContent = 'Non enregistré';
-  if (!saveFailed) toast("Le brouillon n'a pas pu être enregistré : l'espace de stockage est plein ou bloqué. Exportez la leçon.");
+  $('savestate').textContent = t('Non enregistré');
+  if (!saveFailed) toast(t("Le brouillon n'a pas pu être enregistré : l'espace de stockage est plein ou bloqué. Exportez la leçon."));
   saveFailed = true;
 }
 addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
@@ -355,10 +362,10 @@ function newLesson() {
 function duplicateDraft(uid) {
   const d = store.drafts.find((x) => x.uid === uid), copy = {
     ...structuredClone(d), uid: `d-${stamp()}`,
-    title: d.title ? `${d.title} (copie)` : '', id: d.id ? `${d.id}-copie`.slice(0, 40) : '',
+    title: d.title ? t('{title} (copie)', { title: d.title }) : '', id: d.id ? `${d.id}-copie`.slice(0, 40) : '',
   };
   addDraft(copy, '', true);
-  toast('Brouillon dupliqué', () => {
+  toast(t('Brouillon dupliqué'), () => {
     const i = store.drafts.findIndex((x) => x.uid === copy.uid);
     if (i >= 0) store.drafts.splice(i, 1);
     openDraft(uid);
@@ -376,7 +383,7 @@ function renameDraft(uid, title) {
   putDraft(next);
   saveNow();
   refresh();
-  toast('Leçon renommée.', () => {
+  toast(t('Leçon renommée.'), () => {
     const i = store.drafts.findIndex((x) => x.uid === uid);
     if (i >= 0) store.drafts[i] = old;
     saveNow();
@@ -386,7 +393,7 @@ function renameDraft(uid, title) {
 
 function askDelete(uid) {
   const d = store.drafts.find((x) => x.uid === uid), dlg = $('dlg-delete');
-  $('deltext').textContent = `« ${d.title.trim() || 'Sans titre'} » sera retiré de cet appareil.`;
+  $('deltext').textContent = t('« {title} » sera retiré de cet appareil.', { title: d.title.trim() || t('Sans titre') });
   dlg.returnValue = '';
   dlg.onclose = () => { if (dlg.returnValue === 'delete') removeDraft(uid); };
   dlg.showModal();
@@ -396,15 +403,15 @@ function askDelete(uid) {
 function removeDraft(uid) {
   const i = store.drafts.findIndex((x) => x.uid === uid);
   const [d] = store.drafts.splice(i, 1);
-  const sound = getTake(uid).then(async (t) => { if (t) await deleteTake(uid); return t; }).catch(() => null);
+  const sound = getTake(uid).then(async (x) => { if (x) await deleteTake(uid); return x; }).catch(() => null);
   if (draft()?.uid === uid) openDraft(latest()?.uid);
   else refresh();
   saveNow();
-  toast('Brouillon supprimé', async () => {
+  toast(t('Brouillon supprimé'), async () => {
     store.drafts.splice(Math.min(i, store.drafts.length), 0, d);
     saveNow();
-    const t = await sound;
-    if (t) await putTake(uid, t).catch(() => {});
+    const x = await sound;
+    if (x) await putTake(uid, x).catch(() => {});
     openDraft(d.uid);
   });
 }
@@ -456,18 +463,18 @@ function refresh() {
 
 function renderHeader() {
   const d = draft(), n = checks.warnings.length;
-  const title = d ? d.title.trim() || 'Sans titre' : '';
+  const title = d ? d.title.trim() || t('Sans titre') : '';
   $('doctitle').textContent = title;
   $('doctitle').title = title;
-  document.title = d ? `${title}, studio Valiha` : 'Studio Valiha';
+  document.title = d ? t('{title}, studio Valiha', { title }) : t('Studio Valiha');
   $('checks').hidden = !n;
   $('checksn').textContent = n;
-  $('checkstxt').textContent = n === 1 ? '1 point à vérifier' : `${n} points à vérifier`;
-  $('checks').title = 'Aller au point suivant';
-  setDisabled($('exportbtn'), !d, "Ouvrez ou créez une leçon pour l'exporter.", 'Exporter la leçon');
-  setDisabled($('previewbtn'), !d, "Ouvrez ou créez une leçon pour voir l'aperçu élève.", 'Aperçu élève');
-  setDisabled($('panelbtn'), !d, 'Ouvrez ou créez une leçon pour la régler.', 'Réglages de la leçon');
-  setDisabled($('trybtn'), !full()?.notes.length, d ? 'Ajoutez au moins une note pour essayer la leçon.' : "Ouvrez ou créez une leçon pour l'essayer.", "Essayer dans l'appli élève");
+  $('checkstxt').textContent = tn(n, '{n} point à vérifier', '{n} points à vérifier');
+  $('checks').title = t('Aller au point suivant');
+  setDisabled($('exportbtn'), !d, t("Ouvrez ou créez une leçon pour l'exporter."), t('Exporter la leçon'));
+  setDisabled($('previewbtn'), !d, t("Ouvrez ou créez une leçon pour voir l'aperçu élève."), t('Aperçu élève'));
+  setDisabled($('panelbtn'), !d, t('Ouvrez ou créez une leçon pour la régler.'), t('Réglages de la leçon'));
+  setDisabled($('trybtn'), !full()?.notes.length, d ? t('Ajoutez au moins une note pour essayer la leçon.') : t("Ouvrez ou créez une leçon pour l'essayer."), t("Essayer dans l'appli élève"));
 }
 
 // A small picture of notes (a draft, a motif, a template): one line per note, high strings at the top, in the colour
@@ -477,11 +484,11 @@ function thumb(key, notes, end) {
   if (!thumbs.has(key)) {
     const S = tuning?.strings ?? [], { rank } = pitchOrder({ strings: S });
     const x = (b) => (2 + (b / end) * 36).toFixed(1), top = Math.max(1, S.length - 1);
-    const t = document.createElement('template');
-    t.innerHTML = `<svg class="st-thumb" viewBox="0 0 40 28" aria-hidden="true">${notes.filter((n) => S[n.string]).map((n) =>
+    const tpl = document.createElement('template');
+    tpl.innerHTML = `<svg class="st-thumb" viewBox="0 0 40 28" aria-hidden="true">${notes.filter((n) => S[n.string]).map((n) =>
       `<rect class="${S[n.string].hand}" x="${x(n.beat)}" y="${(2.5 + ((top - rank[n.string]) / top) * 22).toFixed(1)}" width="${Math.max(1, (n.length / end) * 36).toFixed(1)}" height="1.6" rx=".8"/>`).join('')}</svg>`;
-    if (!tuning) return t.content.firstChild; // The strings are not loaded yet: an empty picture, not kept.
-    thumbs.set(key, t.content.firstChild);
+    if (!tuning) return tpl.content.firstChild; // The strings are not loaded yet: an empty picture, not kept.
+    thumbs.set(key, tpl.content.firstChild);
   }
   return thumbs.get(key).cloneNode(true);
 }
@@ -492,14 +499,16 @@ function renderNarrow() {
   const d = draft();
   $('narrowdraft').hidden = !d;
   if (!d) return;
-  $('nd-title').textContent = d.title.trim() || 'Sans titre';
-  $('nd-meta').textContent = `${plural(notesOf(d).length, 'note')}, ${plural(d.sections.length, 'passage')}, ${d.bpm} bpm`;
+  $('nd-title').textContent = d.title.trim() || t('Sans titre');
+  $('nd-meta').textContent = t('{notes}, {sections}, {bpm} bpm', {
+    notes: tn(notesOf(d).length, '{n} note', '{n} notes'), sections: tn(d.sections.length, '{n} passage', '{n} passages'), bpm: d.bpm,
+  });
   $('nd-instruction').textContent = d.instruction;
 }
 
 function renderToolbar() {
-  setDisabled($('undo'), !hist.canUndo, 'Rien à annuler', `Annuler : ${hist.undoLabel}`);
-  setDisabled($('redo'), !hist.canRedo, 'Rien à rétablir', `Rétablir : ${hist.redoLabel}`);
+  setDisabled($('undo'), !hist.canUndo, t('Rien à annuler'), t('Annuler : {action}', { action: hist.undoLabel }));
+  setDisabled($('redo'), !hist.canRedo, t('Rien à rétablir'), t('Rétablir : {action}', { action: hist.redoLabel }));
   renderPlay();
   renderZoom();
 }
@@ -507,11 +516,11 @@ function renderPlay() {
   if (!hist) return;
   setIcon($('play'), playing ? 'pause' : 'play');
   setDisabled($('play'), !full().notes.length || mode !== 'off',
-    mode !== 'off' ? 'Arrêtez la saisie au valiha pour écouter.' : 'Ajoutez des notes pour écouter la leçon.', playing ? 'Pause' : 'Écouter');
+    mode !== 'off' ? t('Arrêtez la saisie au valiha pour écouter.') : t('Ajoutez des notes pour écouter la leçon.'), playing ? t('Pause') : t('Écouter'));
 }
 function renderZoom() {
-  setDisabled($('zoomin'), !roll.canZoom(2), 'Zoom maximum atteint', 'Zoom avant');
-  setDisabled($('zoomout'), !roll.canZoom(0.5), 'Zoom minimum atteint', 'Zoom arrière');
+  setDisabled($('zoomin'), !roll.canZoom(2), t('Zoom maximum atteint'), t('Zoom avant'));
+  setDisabled($('zoomout'), !roll.canZoom(0.5), t('Zoom minimum atteint'), t('Zoom arrière'));
 }
 
 /* ---------- Lesson form ---------- */
@@ -571,7 +580,7 @@ function selectTab(name) {
   if (!sideOn('panel')) toggleSide('panel', true); // The tabs are in the lesson panel.
   showTab($(`tab-${name}`));
 }
-for (const t of TABS) $(`tab-${t}`).onclick = () => selectTab(t);
+for (const x of TABS) $(`tab-${x}`).onclick = () => selectTab(x);
 arrows($('tab-lesson').parentElement, (tab) => selectTab(tab.id.slice(4)));
 
 /* ---------- Sections (passages) ---------- */
@@ -594,26 +603,26 @@ function renderSections() {
     el.setAttribute('aria-label', label);
     return el;
   };
-  const head = h('li', { className: 'st-sec head' }, h('span', { textContent: 'Nom' }), h('span', { textContent: 'Début' }), h('span', { textContent: 'Fin' }));
+  const head = h('li', { className: 'st-sec head' }, h('span', { textContent: t('Nom') }), h('span', { textContent: t('Début|passage') }), h('span', { textContent: t('Fin') }));
   head.setAttribute('aria-hidden', 'true');
   list.replaceChildren(...(d.sections.length ? [head] : []),
   ...d.sections.map((s, k) => {
     const name = h('input', { name: 'name', value: s.name, autocomplete: 'off' });
-    name.setAttribute('aria-label', `Nom du passage ${k + 1}`);
+    name.setAttribute('aria-label', t('Nom du passage {n}', { n: k + 1 }));
     const on = section === k;
-    const loopBtn = ibtn('loop', on ? 'Arrêter la boucle sur ce passage' : 'Lire ce passage en boucle', () => selectSection(on ? -1 : k));
+    const loopBtn = ibtn('loop', on ? t('Arrêter la boucle sur ce passage') : t('Lire ce passage en boucle'), () => selectSection(on ? -1 : k));
     loopBtn.setAttribute('aria-pressed', String(on));
-    const L = s.endBeat - s.startBeat, prev = d.sections[k - 1], next = d.sections[k + 1], nm = (x, j) => x.name.trim() || `Passage ${j + 1}`;
+    const L = s.endBeat - s.startBeat, prev = d.sections[k - 1], next = d.sections[k + 1], nm = (x, j) => x.name.trim() || t('Passage {n}', { n: j + 1 });
     const acts = h('div', { className: 'st-secacts' },
-      textBtn('copyplus', 'Reprendre', !(L > 0), "La fin du passage doit venir après son début.",
-        `Reprendre : ses notes deviennent un motif, et une copie liée se pose juste après. La suite du morceau se décale de ${fmtBeat(L)} temps.`, () => reprise(k)),
-      textBtn('up', 'Monter', !prev, 'Ce passage est déjà le premier.',
-        `Monter : le passage et ses notes passent avant « ${prev ? nm(prev, k - 1) : ''} ».`, () => moveSec(k, k - 1)),
-      textBtn('down', 'Descendre', !next, 'Ce passage est déjà le dernier.',
-        `Descendre : le passage et ses notes passent après « ${next ? nm(next, k + 1) : ''} ».`, () => moveSec(k, k + 1)));
+      textBtn('copyplus', t('Reprendre|passage'), !(L > 0), t('La fin du passage doit venir après son début.'),
+        t('Reprendre : ses notes deviennent un motif, et une copie liée se pose juste après. La suite du morceau se décale de {beats} temps.', { beats: fmtBeat(L) }), () => reprise(k)),
+      textBtn('up', t('Monter'), !prev, t('Ce passage est déjà le premier.'),
+        t('Monter : le passage et ses notes passent avant « {name} ».', { name: prev ? nm(prev, k - 1) : '' }), () => moveSec(k, k - 1)),
+      textBtn('down', t('Descendre'), !next, t('Ce passage est déjà le dernier.'),
+        t('Descendre : le passage et ses notes passent après « {name} ».', { name: next ? nm(next, k + 1) : '' }), () => moveSec(k, k + 1)));
     const li = h('li', { className: `st-sec${on ? ' now' : ''}` }, name,
-      num('startBeat', s.startBeat, `Début du passage ${k + 1}, en temps`), num('endBeat', s.endBeat, `Fin du passage ${k + 1}, en temps`),
-      loopBtn, ibtn('trash', 'Supprimer le passage', () => {
+      num('startBeat', s.startBeat, t('Début du passage {n}, en temps', { n: k + 1 })), num('endBeat', s.endBeat, t('Fin du passage {n}, en temps', { n: k + 1 })),
+      loopBtn, ibtn('trash', t('Supprimer le passage'), () => {
         section = section === k ? -1 : section > k ? section - 1 : section;
         commit(setSections(d.sections.filter((_, j) => j !== k)));
       }), acts);
@@ -632,9 +641,9 @@ $('seclist').addEventListener('change', (e) => {
   }));
   // [short text of the message line, full text]
   const bad = next.some((s) => !Number.isFinite(s.startBeat) || !Number.isFinite(s.endBeat) || s.startBeat < 0)
-    ? ['Début et fin : 0 temps ou plus.', 'Les débuts et fins sont des nombres de temps, à partir de 0.']
-    : next.some((s) => s.startBeat >= s.endBeat) ? ['La fin doit suivre le début.', 'La fin d\'un passage doit venir après son début.']
-      : sectionsOverlap(next) ? ['Les passages se chevauchent.', 'Les passages ne doivent pas se chevaucher.'] : ['', ''];
+    ? [t('Début et fin : 0 temps ou plus.'), t('Les débuts et fins sont des nombres de temps, à partir de 0.')]
+    : next.some((s) => s.startBeat >= s.endBeat) ? [t('La fin doit suivre le début.'), t("La fin d'un passage doit venir après son début.")]
+      : sectionsOverlap(next) ? [t('Les passages se chevauchent.'), t('Les passages ne doivent pas se chevaucher.')] : ['', ''];
   setErr($('e-sections'), ...bad);
   if (bad[0]) {
     e.target.setAttribute('aria-invalid', 'true');
@@ -665,7 +674,7 @@ function moveSec(k, to) {
 
 $('addsection').onclick = () => {
   const d = draft(), start = Math.max(0, ...d.sections.map((s) => s.endBeat));
-  if (commit(setSections([...d.sections, { name: `Passage ${d.sections.length + 1}`, startBeat: start, endBeat: start + 2 * d.beatsPerBar }]))) {
+  if (commit(setSections([...d.sections, { name: t('Passage {n}', { n: d.sections.length + 1 }), startBeat: start, endBeat: start + 2 * d.beatsPerBar }]))) {
     setErr($('e-sections'), '');
     const rows = $('seclist').querySelectorAll('li.st-sec:not(.head) [name="name"]');
     rows[rows.length - 1]?.select();
@@ -704,7 +713,7 @@ function editComment(k) {
 function renderNote() {
   const n = $('notetext').value.length;
   $('notecount').textContent = `${n} / ${COMMENT_MAX}`;
-  setDisabled($('notesave'), !$('notetext').value.trim(), 'Écrivez un commentaire.', 'Enregistrer');
+  setDisabled($('notesave'), !$('notetext').value.trim(), t('Écrivez un commentaire.'), t('Enregistrer'));
 }
 $('notetext').addEventListener('input', renderNote);
 $('notepop').addEventListener('toggle', (e) => {
@@ -723,7 +732,7 @@ $('notesave').onclick = (e) => {
 $('notedel').onclick = () => {
   const old = draft().comments, k = editing?.k ?? -1;
   $('notepop').hidePopover();
-  if (k >= 0 && commit(setComments(old.filter((_, j) => j !== k)))) toast('Commentaire supprimé', () => commit(setComments(old)));
+  if (k >= 0 && commit(setComments(old.filter((_, j) => j !== k)))) toast(t('Commentaire supprimé'), () => commit(setComments(old)));
 };
 
 function renderComments() {
@@ -802,11 +811,11 @@ function frame(ts) {
     renderTools();
     renderBar();
     roll.draw(ts);
-    const l = shown(), t = (playhead * 60) / draft().bpm;
-    overview.draw(t, l, l.sections[section] ?? null, () => null);
+    const l = shown(), sec = (playhead * 60) / draft().bpm;
+    overview.draw(sec, l, l.sections[section] ?? null, () => null);
     renderFrame(l);
-    if (sideOn('preview')) drawPreview(l, t, ts / 1000);
-    const clock = `${mmss(t)} / ${mmss(l.notes.length ? l.duration : 0)}`;
+    if (sideOn('preview')) drawPreview(l, sec, ts / 1000);
+    const clock = `${mmss(sec)} / ${mmss(l.notes.length ? l.duration : 0)}`;
     if (clock !== shownClock) $('clock').textContent = shownClock = clock;
     renderPos();
   }
@@ -838,17 +847,17 @@ function renderArrival() {
 }
 for (const b of $('pvarrival').children) b.onclick = () => { setView({ arrival: b.dataset.arrival }); renderArrival(); };
 arrows($('pvarrival'), (b) => b.click());
-function drawPreview(l, t, now) {
-  const pending = l.notes.filter((n) => !n.ghost && n.time >= t - 1e-6), group = firstGroup(pending), targets = {};
+function drawPreview(l, sec, now) {
+  const pending = l.notes.filter((n) => !n.ghost && n.time >= sec - 1e-6), group = firstGroup(pending), targets = {};
   for (const hand of ['left', 'right']) {
     const own = group.filter((n) => n.hand === hand), mine = pending.filter((n) => n.hand === hand);
     targets[hand] = (own.length ? own : mine.slice(0, 3).filter((n) => n.time - mine[0].time <= CHORD)).map((n) => n.string);
   }
   ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
-  const heard = (id) => (playing && !l.notes[id].ghost && l.notes[id].beat >= playFrom - 1e-6 && l.notes[id].time <= t ? 'perfect' : null);
+  const heard = (id) => (playing && !l.notes[id].ghost && l.notes[id].beat >= playFrom - 1e-6 && l.notes[id].time <= sec ? 'perfect' : null);
   const a = arrival();
-  if (a === 'fall') lanes.draw(t, l.notes, heard, now, { grid: { beat: l.beat, perBar: l.beatsPerBar }, labels: settings.labels, effects: settings.effects });
-  else radial.draw(t, l.notes, heard, now, { mode: a, beat: l.beat, effects: settings.effects });
+  if (a === 'fall') lanes.draw(sec, l.notes, heard, now, { grid: { beat: l.beat, perBar: l.beatsPerBar }, labels: settings.labels, effects: settings.effects });
+  else radial.draw(sec, l.notes, heard, now, { mode: a, beat: l.beat, effects: settings.effects });
 }
 // A string sounds: its point flashes on the ring and its name pulses (no pulse with reduced motion or no effects).
 function lightRing(i) {
@@ -883,7 +892,7 @@ function renderSide() {
     $('app').classList.toggle(cls, sideOn(k));
     $(btn).setAttribute('aria-pressed', String(sideOn(k)));
   }
-  const z = zoomed(), label = z ? "Réduire l'aperçu" : "Agrandir l'aperçu";
+  const z = zoomed(), label = z ? t("Réduire l'aperçu") : t("Agrandir l'aperçu");
   $('app').classList.toggle('pv-big', z);
   $('pvzoom').setAttribute('aria-pressed', String(z));
   $('pvzoom').title = label;
@@ -908,7 +917,8 @@ function renderOverview() {
   const d = draft(), l = lesson(), at = (beat) => (beat * l.beat) / l.duration;
   $('chapters').replaceChildren(...d.sections.map((s, k) => {
     const on = section === k, b = h('button', { type: 'button', textContent: s.name, onclick: () => { if (!chapMoved) selectSection(on ? -1 : k); } });
-    b.title = `${on ? `Arrêter la boucle sur ce passage : ${s.name}` : `Lire ce passage en boucle : ${s.name}`}. Glissez pour le déplacer.`;
+    b.title = on ? t('Arrêter la boucle sur ce passage : {name}. Glissez pour le déplacer.', { name: s.name })
+      : t('Lire ce passage en boucle : {name}. Glissez pour le déplacer.', { name: s.name });
     b.setAttribute('aria-pressed', String(on));
     b.onpointerdown = (e) => chapDrag(e, k);
     Object.assign(b.style, place(at(s.startBeat), at(s.endBeat)));
@@ -992,7 +1002,7 @@ function renderPos() {
   let text = selText(roll.selection.length, roll.blocks.length);
   if (at) {
     const s = tuning.strings[at.string], g = view.snap ? view.grid : 1 / 16, b = barBeat(Math.floor(at.beat / g + 1e-9) * g, d.beatsPerBar);
-    text = `Corde ${at.string + 1} (${s.name} ${s.octave}), ${b}`;
+    text = t('Corde {n} ({note}), {beat}', { n: at.string + 1, note: noteLabel(s.midi), beat: b });
   }
   if (text !== shownPos) $('pos').textContent = shownPos = text;
 }
@@ -1008,11 +1018,11 @@ function loadTakeSound(uid) {
   takeOn = true;
   renderTake();
   if (!uid) return;
-  getTake(uid).then((t) => {
-    if (run !== takeRun || !t?.wav) return;
-    const audio = new Audio(URL.createObjectURL(t.wav));
+  getTake(uid).then((x) => {
+    if (run !== takeRun || !x?.wav) return;
+    const audio = new Audio(URL.createObjectURL(x.wav));
     audio.preservesPitch = true;
-    takeSound = { audio, startBeat: t.startBeat, bpm: t.bpm };
+    takeSound = { audio, startBeat: x.startBeat, bpm: x.bpm };
     renderTake();
   }, () => {});
 }
@@ -1052,7 +1062,7 @@ function setView(patch) {
 function renderView() {
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === view.tool));
   for (const b of document.querySelectorAll('[data-layer]')) b.setAttribute('aria-pressed', String(Number(b.dataset.layer) === view.layer));
-  const lb = $('layerbtn'), lt = `Palier ${view.layer} : changer de palier ou proposer les paliers`;
+  const lb = $('layerbtn'), lt = t('Palier {n} : changer de palier ou proposer les paliers', { n: view.layer });
   lb.textContent = String(view.layer);
   lb.title = lt;
   lb.setAttribute('aria-label', lt);
@@ -1108,15 +1118,15 @@ function selectFound(item) {
 // "En temps réel": a take at the bpm of the draft, after one bar of count-in; the take goes in as one command when it
 // stops. The studio never takes its own sounds for the valiha: see the wraps of audio.pluck and audio.click below.
 const MIC_OFF = micProblem(true); // Why this browser cannot hear the valiha, or ''.
-const CLEAN_WHY = 'Sélectionnez des notes ou enregistrez une prise en temps réel.';
+const CLEAN_WHY = t('Sélectionnez des notes ou enregistrez une prise en temps réel.');
 const CAPTURE_HINTS = {
-  wait: 'Le micro démarre. Autorisez-le si le navigateur le demande.',
-  step: 'Pas à pas : jouez une corde ou un accord. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.',
-  count: "Décompte d'une mesure, puis jouez au tempo. Espace ou Échap arrête la prise.",
-  take: 'Prise en cours : jouez au tempo. Espace ou Échap arrête la prise.',
-  stepMidi: 'Pas à pas : jouez une touche ou un accord au clavier MIDI. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.',
-  countMidi: "Décompte d'une mesure, puis jouez au tempo au clavier MIDI. Espace ou Échap arrête la prise.",
-  takeMidi: 'Prise en cours : jouez au tempo au clavier MIDI. Espace ou Échap arrête la prise.',
+  wait: t('Le micro démarre. Autorisez-le si le navigateur le demande.'),
+  step: t('Pas à pas : jouez une corde ou un accord. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.'),
+  count: t("Décompte d'une mesure, puis jouez au tempo. Espace ou Échap arrête la prise."),
+  take: t('Prise en cours : jouez au tempo. Espace ou Échap arrête la prise.'),
+  stepMidi: t('Pas à pas : jouez une touche ou un accord au clavier MIDI. Espace ajoute un silence, Retour arrière reprend la dernière saisie, Échap arrête.'),
+  countMidi: t("Décompte d'une mesure, puis jouez au tempo au clavier MIDI. Espace ou Échap arrête la prise."),
+  takeMidi: t('Prise en cours : jouez au tempo au clavier MIDI. Espace ou Échap arrête la prise.'),
 };
 let mode = 'off'; // 'off', 'step' or 'take'.
 let withMic = false; // The entry listens to the microphone: it is open (mic), or opening, while mode is not 'off'. Else the MIDI keyboard only.
@@ -1129,8 +1139,10 @@ const ready = () => mode !== 'off' && (!withMic || Boolean(mic)); // The entry t
 
 function renderCapture() {
   const b = $('capturebtn'), on = mode !== 'off', dot = b.querySelector('.dot'), off = MIC_OFF && midiState === 'unsupported';
-  const state = !ready() ? 'démarrage du micro' : `${mode === 'step' ? 'pas à pas' : 'en temps réel'}, ${withMic ? 'micro actif' : 'clavier MIDI'}`;
-  const label = off ? MIC_OFF : on ? `Saisie au valiha : ${state}` : 'Saisie au valiha';
+  const state = !ready() ? t('démarrage du micro')
+    : mode === 'step' ? (withMic ? t('pas à pas, micro actif') : t('pas à pas, clavier MIDI'))
+      : withMic ? t('en temps réel, micro actif') : t('en temps réel, clavier MIDI');
+  const label = off ? MIC_OFF : on ? t('Saisie au valiha : {state}', { state }) : t('Saisie au valiha');
   if (off) b.setAttribute('aria-disabled', 'true');
   b.setAttribute('aria-pressed', String(on));
   b.title = label;
@@ -1141,7 +1153,7 @@ function renderCapture() {
   if (hist) { renderPlay(); roll.invalidate(); }
 }
 // The hint of the status line: a short notice, else the entry by the valiha, else the arpeggio panel, else the roll.
-const ARP_HINT = "Aperçu de l'arpège à la tête de lecture. Cliquez sur la règle pour le placer ailleurs, puis « Ajouter ».";
+const ARP_HINT = t("Aperçu de l'arpège à la tête de lecture. Cliquez sur la règle pour le placer ailleurs, puis « Ajouter ».");
 function renderHint() {
   const cap = !ready() ? 'wait' : `${mode === 'step' ? 'step' : take?.counting ? 'count' : 'take'}${withMic ? '' : 'Midi'}`;
   const text = notice || (mode !== 'off' ? CAPTURE_HINTS[cap] : arpOpen ? ARP_HINT : rollHint);
@@ -1169,19 +1181,19 @@ function showCaptureMenu(btn) {
   if (disabled(btn)) return;
   if (take) return stopCapture(); // The button stops a take.
   const m = $('capturemenu'), keys = midiState === 'connected', midiSrc = useMidi();
-  const none = Boolean(MIC_OFF) && !keys, noneWhy = "Branchez un clavier MIDI : ce navigateur n'entend pas le micro.";
+  const none = Boolean(MIC_OFF) && !keys, noneWhy = t("Branchez un clavier MIDI : ce navigateur n'entend pas le micro.");
   m.replaceChildren(
-    radioItem(m, 'Pas à pas', mode === 'step', none, noneWhy, () => startCapture('step')),
-    radioItem(m, 'En temps réel', mode === 'take', none, noneWhy, () => startCapture('take')),
+    radioItem(m, t('Pas à pas'), mode === 'step', none, noneWhy, () => startCapture('step')),
+    radioItem(m, t('En temps réel'), mode === 'take', none, noneWhy, () => startCapture('take')),
     h('hr'),
-    h('p', { className: 'st-menu-label', textContent: 'Source' }),
-    radioItem(m, 'Micro', !midiSrc, Boolean(MIC_OFF), MIC_OFF, () => pickSource(true)),
-    radioItem(m, 'Clavier MIDI', midiSrc, !keys, MIDI_WHY[midiState], () => pickSource(false)),
-    menuItem(m, 'Brancher un clavier MIDI', '', keys || midiState === 'unsupported',
-      keys ? `Clavier MIDI branché : ${midiNames}.` : MIDI_WHY.unsupported, connectMidi),
+    h('p', { className: 'st-menu-label', textContent: t('Source') }),
+    radioItem(m, t('Micro'), !midiSrc, Boolean(MIC_OFF), MIC_OFF, () => pickSource(true)),
+    radioItem(m, t('Clavier MIDI'), midiSrc, !keys, MIDI_WHY[midiState], () => pickSource(false)),
+    menuItem(m, t('Brancher un clavier MIDI'), '', keys || midiState === 'unsupported',
+      keys ? t('Clavier MIDI branché : {names}.', { names: midiNames }) : MIDI_WHY.unsupported, connectMidi),
     octaveRow(),
     h('hr'),
-    menuItem(m, 'Arrêter la saisie', 'Échap', mode === 'off', 'La saisie est arrêtée.', stopCapture));
+    menuItem(m, t('Arrêter la saisie'), t('Échap'), mode === 'off', t('La saisie est arrêtée.'), stopCapture));
   openMenuAt(m, btn);
 }
 // "Octave du clavier" with - and +: the setting midiOctave of the learner app (-2 to 2). The menu stays open.
@@ -1202,9 +1214,9 @@ function octaveRow() {
     return b;
   };
   row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', 'Octave du clavier');
-  row.append(h('span', { textContent: 'Octave du clavier' }), step(-1, 'minus', 'Une octave plus bas', 'Octave la plus basse.'),
-    h('output', { textContent: v > 0 ? `+${v}` : String(v) }), step(1, 'plus', 'Une octave plus haut', 'Octave la plus haute.'));
+  row.setAttribute('aria-label', t('Octave du clavier'));
+  row.append(h('span', { textContent: t('Octave du clavier') }), step(-1, 'minus', t('Une octave plus bas'), t('Octave la plus basse.')),
+    h('output', { textContent: v > 0 ? `+${v}` : String(v) }), step(1, 'plus', t('Une octave plus haut'), t('Octave la plus haute.')));
   return row;
 }
 // The source of the entry. In progress, the entry starts again with it (in the click: the microphone starts in it).
@@ -1338,26 +1350,26 @@ function startTake() {
     next: playhead - d.beatsPerBar, clicks: [], notes: [], counting: true };
 }
 function runTake(ts) {
-  const t = take, timeOf = (b) => t.audio + (b - t.beat) * t.spb;
+  const tk = take, timeOf = (b) => tk.audio + (b - tk.beat) * tk.spb;
   // One bar of count-in before the start beat (accent on its first click), then each beat (accent on the bar).
-  for (let b = t.next; timeOf(b) <= audio.now + 0.15; b = t.next) {
-    const count = b < t.beat - 1e-9;
-    const osc = audio.click(count ? b === t.beat - t.bar : ((b % t.bar) + t.bar) % t.bar === 0, timeOf(b));
-    if (osc) t.clicks.push(osc);
-    t.next = count && b + 1 >= t.beat - 1e-9 ? Math.ceil(t.beat - 1e-9) : b + 1;
+  for (let b = tk.next; timeOf(b) <= audio.now + 0.15; b = tk.next) {
+    const count = b < tk.beat - 1e-9;
+    const osc = audio.click(count ? b === tk.beat - tk.bar : ((b % tk.bar) + tk.bar) % tk.bar === 0, timeOf(b));
+    if (osc) tk.clicks.push(osc);
+    tk.next = count && b + 1 >= tk.beat - 1e-9 ? Math.ceil(tk.beat - 1e-9) : b + 1;
   }
-  playhead = t.beat + Math.max(0, ts - t.perf) / 1000 / t.spb;
-  if (t.counting && ts >= t.perf) { t.counting = false; renderCapture(); }
+  playhead = tk.beat + Math.max(0, ts - tk.perf) / 1000 / tk.spb;
+  if (tk.counting && ts >= tk.perf) { tk.counting = false; renderCapture(); }
 }
 function finishTake() {
-  const t = take, n = t.notes.length;
+  const tk = take, n = tk.notes.length;
   take = null;
   held.clear();
-  for (const osc of t.clicks) osc.disconnect(); // Cancels the clicks planned ahead.
-  if (!n) return toast(withMic ? 'Aucune corde entendue pendant la prise.' : 'Aucune touche jouée pendant la prise.');
+  for (const osc of tk.clicks) osc.disconnect(); // Cancels the clicks planned ahead.
+  if (!n) return toast(withMic ? t('Aucune corde entendue pendant la prise.') : t('Aucune touche jouée pendant la prise.'));
   const id = nextId(draft());
-  if (!commit(addNotes(t.notes.map((n) => withLayer(n, view.layer)), `enregistrer ${n === 1 ? 'une note' : `${n} notes`}`))) return;
-  lastTake = t.notes.map((_, k) => id + k);
+  if (!commit(addNotes(tk.notes.map((x) => withLayer(x, view.layer)), tn(n, 'enregistrer {n} note', 'enregistrer {n} notes')))) return;
+  lastTake = tk.notes.map((_, k) => id + k);
   roll.select(lastTake);
 }
 
@@ -1381,10 +1393,10 @@ audio.click = function (accent = false, when = 0) {
 // the playhead; in a take each key is a note at its time, and its key-off gives its length (on the grid when snap is
 // on). Access: at load when the browser gave it before, else "Brancher un clavier MIDI" in the menu of the entry.
 const MIDI_WHY = {
-  unsupported: 'Ce navigateur ne prend pas en charge le Web MIDI. Utilisez Chrome ou Edge.',
-  idle: 'Aucun clavier MIDI branché. Choisissez « Brancher un clavier MIDI ».',
-  denied: 'Accès MIDI refusé. Autorisez-le dans les réglages du site, puis réessayez.',
-  none: 'Aucun clavier MIDI détecté. Branchez un clavier, puis réessayez.',
+  unsupported: t('Ce navigateur ne prend pas en charge le Web MIDI. Utilisez Chrome ou Edge.'),
+  idle: t('Aucun clavier MIDI branché. Choisissez « Brancher un clavier MIDI ».'),
+  denied: t('Accès MIDI refusé. Autorisez-le dans les réglages du site, puis réessayez.'),
+  none: t('Aucun clavier MIDI détecté. Branchez un clavier, puis réessayez.'),
 };
 let midi = null, midiState = 'idle', midiNames = '', midiAsked = false, micPick = false, outsideShown = false;
 let keyPending = []; // Step entry: the keys not yet grouped, { string, time (s) }.
@@ -1432,18 +1444,18 @@ function connectMidi() {
 // The state of Web MIDI (input.js): the indicator after "Saisie au valiha", a toast on a change.
 function onMidiState(state, names = '') {
   if (state === 'outside') {
-    if (!outsideShown) say("Touches sans corde : changez l'octave du clavier dans le menu « Saisie au valiha ».");
+    if (!outsideShown) say(t("Touches sans corde : changez l'octave du clavier dans le menu « Saisie au valiha »."));
     outsideShown = true;
     return;
   }
-  const was = midiState, on = state === 'connected', label = `Clavier MIDI : ${names}`;
+  const was = midiState, on = state === 'connected', label = t('Clavier MIDI : {names}', { names });
   midiState = state;
   midiNames = names;
   $('midiind').hidden = !on;
   $('midiind').title = on ? label : '';
-  $('midiind').setAttribute('aria-label', on ? label : 'Aucun clavier MIDI');
-  if (on && was !== 'connected') toast(`Clavier connecté : ${names}.`);
-  else if (state === 'none' && was === 'connected') toast('Clavier MIDI débranché.');
+  $('midiind').setAttribute('aria-label', on ? label : t('Aucun clavier MIDI'));
+  if (on && was !== 'connected') toast(t('Clavier connecté : {names}.', { names }));
+  else if (state === 'none' && was === 'connected') toast(t('Clavier MIDI débranché.'));
   else if ((state === 'none' && midiAsked) || state === 'denied') toast(MIDI_WHY[state]);
   if (!on && mode !== 'off' && !withMic) stopCapture(); // The entry had the keyboard only.
   else renderCapture();
@@ -1471,19 +1483,19 @@ function cleanUp() {
   if (ids.length && run(cleanNotes(ids, view.snap ? view.grid : 0, tuning))) ghost = { notes: before, until: performance.now() + 4000 };
 }
 // "Commenter": the range of the selection, else the passage that loops.
-const COMMENT_WHY = 'Sélectionnez des notes ou choisissez un passage.';
+const COMMENT_WHY = t('Sélectionnez des notes ou choisissez un passage.');
 function commentTarget() {
   const s = draft().sections[section];
   return selRange() ?? (s ? { start: s.startBeat, end: s.endBeat } : null);
 }
 // The buttons that follow the selection of the roll ("Nettoyer", "Commenter", the motif group): checked at each frame.
-const PICK_WHY = 'Sélectionnez des notes ou des blocs.';
-const REPEAT_WHY = 'Sélectionnez des notes ou des blocs, ou choisissez un passage.';
+const PICK_WHY = t('Sélectionnez des notes ou des blocs.');
+const REPEAT_WHY = t('Sélectionnez des notes ou des blocs, ou choisissez un passage.');
 let shownTools = '';
 function renderTools() {
   const cleanOff = !cleanIds().length, sel = roll.selection.length + roll.blocks.length > 0, comOff = !commentTarget();
-  const cleanTxt = cleanOff ? CLEAN_WHY : roll.selection.length ? 'Nettoyer la sélection' : 'Nettoyer la dernière prise';
-  const com = comOff ? COMMENT_WHY : sel ? 'Commenter la sélection' : 'Commenter le passage';
+  const cleanTxt = cleanOff ? CLEAN_WHY : roll.selection.length ? t('Nettoyer la sélection') : t('Nettoyer la dernière prise');
+  const com = comOff ? COMMENT_WHY : sel ? t('Commenter la sélection') : t('Commenter le passage');
   const rep = repeatTarget(), why = motifWhy(), noNotes = !cur().notes.length;
   const key = [cleanTxt, com, rep ? (rep.passage ? 'p' : 's') : '', sel, why, noNotes, arpOpen && `${roll.selection.join()}|${motifEdit}`].join('|');
   if (key === shownTools) return;
@@ -1491,12 +1503,11 @@ function renderTools() {
   setDisabled($('cleanbtn'), cleanOff, CLEAN_WHY, cleanTxt);
   setDisabled($('commentbtn'), comOff, COMMENT_WHY, com);
   // The name of a labelled button starts with its visible text, also when it is inactive.
-  const lead = (text, w) => `${text} : ${w[0].toLowerCase()}${w.slice(1)}`;
-  setDisabled($('repeatbtn'), !rep, lead('Répéter', REPEAT_WHY), rep?.passage ? 'Répéter le passage choisi : copies liées après lui' : 'Répéter la sélection : copies après elle');
-  setDisabled($('shiftup'), !sel, PICK_WHY, "Décaler vers l'aigu : une corde plus haut, dans la gamme (Alt+↑)");
-  setDisabled($('shiftdown'), !sel, PICK_WHY, 'Décaler vers le grave : une corde plus bas, dans la gamme (Alt+↓)');
-  setDisabled($('motifbtn'), Boolean(why), why && lead('Créer un motif', why), 'Créer un motif avec les notes choisies : écrit une fois, posé partout');
-  setDisabled($('mcreate'), Boolean(why), why, 'Créer un motif avec les notes choisies : écrit une fois, posé partout');
+  setDisabled($('repeatbtn'), !rep, lead(t('Répéter'), lower(REPEAT_WHY)), rep?.passage ? t('Répéter le passage choisi : copies liées après lui') : t('Répéter la sélection : copies après elle'));
+  setDisabled($('shiftup'), !sel, PICK_WHY, t("Décaler vers l'aigu : une corde plus haut, dans la gamme (Alt+↑)"));
+  setDisabled($('shiftdown'), !sel, PICK_WHY, t('Décaler vers le grave : une corde plus bas, dans la gamme (Alt+↓)'));
+  setDisabled($('motifbtn'), Boolean(why), why && lead(t('Créer un motif'), lower(why)), t('Créer un motif avec les notes choisies : écrit une fois, posé partout'));
+  setDisabled($('mcreate'), Boolean(why), why, t('Créer un motif avec les notes choisies : écrit une fois, posé partout'));
   setDisabled($('layerprop'), noNotes, LAYER_EMPTY, LAYER_PROP);
   if (arpOpen) renderArpChords();
 }
@@ -1514,17 +1525,17 @@ const here = () => snap(playhead, view.snap ? view.grid : 0); // Where "Poser" a
 
 // "Créer un motif": why it is inactive, or ''.
 function motifWhy() {
-  if (motifEdit !== null) return 'Terminez la modification du motif pour en créer un autre.';
-  if (!roll.selection.length) return 'Sélectionnez les notes du motif.';
-  return roll.selection.length > MOTIF_MAX ? `Un motif garde ${MOTIF_MAX} notes au plus.` : '';
+  if (motifEdit !== null) return t('Terminez la modification du motif pour en créer un autre.');
+  if (!roll.selection.length) return t('Sélectionnez les notes du motif.');
+  return roll.selection.length > MOTIF_MAX ? t('Un motif garde {n} notes au plus.', { n: MOTIF_MAX }) : '';
 }
 // The selected free notes become a motif and one block. Start: the first start, down to the grid step.
 function createMotif(anchor) {
   if (motifWhy()) return;
   const d = draft(), ids = roll.selection, r = notesRange(d, ids), g = view.grid, start = clean(Math.floor(clean(r.start / g)) * g);
   let n = motifsOf(d).length + 1;
-  while (motifsOf(d).some((m) => m.name === `Motif ${n}`)) n++;
-  askName(anchor, 'Nom du motif', `Motif ${n}`, (name) => roll.run(makeMotif(ids, name, start, repeatSpan(start, r.end, g))));
+  while (motifsOf(d).some((m) => m.name === t('Motif {n}', { n }))) n++;
+  askName(anchor, t('Nom du motif'), t('Motif {n}', { n }), (name) => roll.run(makeMotif(ids, name, start, repeatSpan(start, r.end, g))));
 }
 
 // Name popover (#namepop, the component of the comment editor): Enter saves, Escape cancels.
@@ -1540,7 +1551,7 @@ function askName(anchor, title, value, done, max = 40) {
   $('nametext').focus();
   $('nametext').select();
 }
-function renderName() { setDisabled($('namesave'), !$('nametext').value.trim(), 'Écrivez un nom.', 'Enregistrer'); }
+function renderName() { setDisabled($('namesave'), !$('nametext').value.trim(), t('Écrivez un nom.'), t('Enregistrer')); }
 function saveName() {
   const v = $('nametext').value.trim(), done = naming;
   if (!v || !done) return;
@@ -1552,7 +1563,7 @@ $('nametext').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pr
 $('namesave').onclick = saveName;
 $('namecancel').onclick = () => $('namepop').hidePopover();
 $('namepop').addEventListener('toggle', (e) => { if (e.newState !== 'open') naming = null; });
-const askRename = (m, anchor) => askName(anchor, 'Renommer le motif', m.name, (v) => commit(renameMotif(m.id, v)));
+const askRename = (m, anchor) => askName(anchor, t('Renommer le motif'), m.name, (v) => commit(renameMotif(m.id, v)));
 
 // "Répéter": the selection, else the free notes and the blocks that start in the passage that loops.
 function repeatTarget() {
@@ -1562,30 +1573,30 @@ function repeatTarget() {
   const s = motifEdit === null ? d.sections[section] : null;
   if (!s || !(s.endBeat > s.startBeat)) return null;
   const inside = (b) => b > s.startBeat - 1e-6 && b < s.endBeat - 1e-6;
-  const t = { ids: d.notes.filter((n) => inside(n.beat)).map((n) => n.id), bids: blocksOf(d).filter((b) => inside(b.beat)).map((b) => b.id), passage: s };
-  return t.ids.length || t.bids.length ? t : null;
+  const tg = { ids: d.notes.filter((n) => inside(n.beat)).map((n) => n.id), bids: blocksOf(d).filter((b) => inside(b.beat)).map((b) => b.id), passage: s };
+  return tg.ids.length || tg.bids.length ? tg : null;
 }
 // count: occurrences in all (2 = one copy), or 'fill': as many as fit up to the end of the passage of the selection.
 // Returns the command, or { why } when it cannot run.
 function repeatCmd(count) {
-  const t = repeatTarget(), d = cur();
-  if (!t) return { why: REPEAT_WHY };
-  if (t.passage) {
-    if (count === 'fill') return { why: 'Sélectionnez des notes ou des blocs dans un passage.' };
+  const tg = repeatTarget(), d = cur();
+  if (!tg) return { why: REPEAT_WHY };
+  if (tg.passage) {
+    if (count === 'fill') return { why: t('Sélectionnez des notes ou des blocs dans un passage.') };
     // Copies L beats apart (L: the passage length): the free notes, and a linked block for each block.
-    const L = t.passage.endBeat - t.passage.startBeat, c = chain(t.ids.length && repeatNotes(t.ids, count, L),
-      ...blocksOf(d).filter((b) => t.bids.includes(b.id)).flatMap((b) => Array.from({ length: count - 1 }, (_, k) => placeMotif(b.motif, b.beat + L * (k + 1), b.shift))));
-    return { label: `répéter le passage « ${t.passage.name.trim() || `Passage ${section + 1}`} »`, apply: c.apply };
+    const L = tg.passage.endBeat - tg.passage.startBeat, c = chain(tg.ids.length && repeatNotes(tg.ids, count, L),
+      ...blocksOf(d).filter((b) => tg.bids.includes(b.id)).flatMap((b) => Array.from({ length: count - 1 }, (_, k) => placeMotif(b.motif, b.beat + L * (k + 1), b.shift))));
+    return { label: t('répéter le passage « {name} »', { name: tg.passage.name.trim() || t('Passage {n}', { n: section + 1 }) }), apply: c.apply };
   }
-  const r = notesRange(d, t.ids), span = r && repeatSpan(r.start, r.end, view.grid), blocks = blocksOf(d).filter((b) => t.bids.includes(b.id));
-  if (count !== 'fill') return chain(r && repeatNotes(t.ids, count, span), blocks.length && repeatBlocks(t.bids, count));
+  const r = notesRange(d, tg.ids), span = r && repeatSpan(r.start, r.end, view.grid), blocks = blocksOf(d).filter((b) => tg.bids.includes(b.id));
+  if (count !== 'fill') return chain(r && repeatNotes(tg.ids, count, span), blocks.length && repeatBlocks(tg.bids, count));
   const first = Math.min(r?.start ?? Infinity, ...blocks.map((b) => b.beat));
   const s = d.sections.find((x) => first > x.startBeat - 1e-6 && first < x.endBeat - 1e-6) ?? d.sections[section];
-  if (!s) return { why: 'Sélectionnez des notes ou des blocs dans un passage.' };
+  if (!s) return { why: t('Sélectionnez des notes ou des blocs dans un passage.') };
   const fits = (from, len) => Math.floor(clean((s.endBeat - from) / len) + 1e-9);
-  const c = chain(r && fits(r.start, span) > 1 && repeatNotes(t.ids, fits(r.start, span), span),
+  const c = chain(r && fits(r.start, span) > 1 && repeatNotes(tg.ids, fits(r.start, span), span),
     ...blocks.map((b) => { const len = motifsOf(d).find((m) => m.id === b.motif)?.length; return len && fits(b.beat, len) > 1 && repeatBlocks([b.id], fits(b.beat, len)); }));
-  return c.apply(d) === d ? { why: "Le passage n'a pas la place pour une copie de plus." } : c;
+  return c.apply(d) === d ? { why: t("Le passage n'a pas la place pour une copie de plus.") } : c;
 }
 function showRepeatMenu(btn) {
   if (disabled(btn)) return;
@@ -1593,7 +1604,7 @@ function showRepeatMenu(btn) {
     const c = repeatCmd(count);
     return menuItem(m, label, '', Boolean(c.why), c.why, () => roll.run(c, true));
   };
-  m.replaceChildren(item('×2', 2), item('×4', 4), item('×8', 8), h('hr'), item("Jusqu'à la fin du passage", 'fill'));
+  m.replaceChildren(item('×2', 2), item('×4', 4), item('×8', 8), h('hr'), item(t("Jusqu'à la fin du passage"), 'fill'));
   openMenuAt(m, btn);
 }
 
@@ -1604,24 +1615,24 @@ function renderMotifs() {
   const shown = search && q ? all.filter((m) => norm(m.name).includes(q)) : all;
   $('motifsearchbox').hidden = !search;
   $('nomotifs').hidden = shown.length > 0;
-  $('nomotifs').textContent = !d ? 'Ouvrez ou créez une leçon pour voir ses motifs.'
-    : all.length ? 'Aucun motif ne correspond.' : 'Choisissez des notes, puis « Créer un motif ». Ou ajoutez un arpège.';
+  $('nomotifs').textContent = !d ? t('Ouvrez ou créez une leçon pour voir ses motifs.')
+    : all.length ? t('Aucun motif ne correspond.') : t('Choisissez des notes, puis « Créer un motif ». Ou ajoutez un arpège.');
   if (!d) return $('motiflist').replaceChildren();
   const bad = new Map(checks.errors.filter((e) => e.field.startsWith('motif-')).map((e) => [e.field, e.text]));
   $('motiflist').replaceChildren(...shown.map((m) => {
-    const n = blocksOf(d).filter((b) => b.motif === m.id).length, why = bad.get(`motif-${m.id}`), name = m.name.trim() || 'Sans nom';
-    const count = h('small', { textContent: n ? plural(n, 'bloc') : 'Aucun bloc' });
+    const n = blocksOf(d).filter((b) => b.motif === m.id).length, why = bad.get(`motif-${m.id}`), name = m.name.trim() || t('Sans nom');
+    const count = h('small', { textContent: n ? tn(n, '{n} bloc', '{n} blocs') : t('Aucun bloc') });
     if (why) count.prepend(icon('alert'));
     // Name, count and the icon buttons; under them the picture and the two main actions as text.
     const li = h('li', { className: 'st-motif', draggable: true },
-      h('div', { className: 'st-mhead', title: why ?? `${name}\nGlissez-le sur la grille pour poser un bloc.` }, h('b', { textContent: name }), count,
+      h('div', { className: 'st-mhead', title: why ?? `${name}\n${t('Glissez-le sur la grille pour poser un bloc.')}` }, h('b', { textContent: name }), count,
         h('span', { className: 'st-mbtns' },
-          ibtn('bookmark', 'Enregistrer comme modèle pour toutes vos leçons', () => saveTemplate(m)),
-          ibtn('rename', 'Renommer', (e) => askRename(m, e.currentTarget)),
-          ibtn('trash', 'Supprimer le motif et ses blocs', () => deleteMotif(m)))),
+          ibtn('bookmark', t('Enregistrer comme modèle pour toutes vos leçons'), () => saveTemplate(m)),
+          ibtn('rename', t('Renommer'), (e) => askRename(m, e.currentTarget)),
+          ibtn('trash', t('Supprimer le motif et ses blocs'), () => deleteMotif(m)))),
       h('div', { className: 'st-mrow' }, motifThumb(m),
-        smallBtn('Poser', 'Poser un bloc à la tête de lecture', () => placeAt(placeMotif(m.id, here()), itemKey('motif', m.id, d.uid))),
-        smallBtn('Modifier', 'Modifier le motif : tous ses blocs suivent', () => editFromList(m))));
+        smallBtn(t('Poser'), t('Poser un bloc à la tête de lecture'), () => placeAt(placeMotif(m.id, here()), itemKey('motif', m.id, d.uid))),
+        smallBtn(t('Modifier'), t('Modifier le motif : tous ses blocs suivent'), () => editFromList(m))));
     li.classList.toggle('now', blocksOf(d).some((b) => b.id === motifEdit && b.motif === m.id));
     li.dataset.motif = m.id;
     li.ondragstart = (e) => { dragMotif = m.id; e.dataTransfer.setData('text/plain', m.name); e.dataTransfer.effectAllowed = 'copy'; };
@@ -1652,8 +1663,8 @@ function editFromList(m) {
 function deleteMotif(m) {
   const gone = blocksOf(draft()).filter((b) => b.motif === m.id);
   if (!commit(removeMotif(m.id))) return;
-  toast(gone.length ? `Motif supprimé avec ${gone.length === 1 ? 'son bloc' : `ses ${gone.length} blocs`}.` : 'Motif supprimé.', () => commit({
-    label: `rétablir le motif « ${m.name} »`,
+  toast(gone.length ? tn(gone.length, 'Motif supprimé avec son bloc.', 'Motif supprimé avec ses {n} blocs.') : t('Motif supprimé.'), () => commit({
+    label: t('rétablir le motif « {name} »', { name: m.name }),
     apply: (d) => {
       if (motifsOf(d).some((x) => x.id === m.id)) return d;
       let id = blocksOf(d).reduce((a, b) => Math.max(a, b.id), 0);
@@ -1666,26 +1677,26 @@ function saveTemplate(m) {
   const id = store.templates.at(-1).id;
   saveNow();
   renderItems();
-  toast('Modèle enregistré.', () => { store = removeTemplate(store, id); saveNow(); renderItems(); });
+  toast(t('Modèle enregistré.'), () => { store = removeTemplate(store, id); saveNow(); renderItems(); });
 }
-function deleteTemplate(t) {
-  const i = store.templates.indexOf(t);
-  store = removeTemplate(store, t.id);
+function deleteTemplate(tpl) {
+  const i = store.templates.indexOf(tpl);
+  store = removeTemplate(store, tpl.id);
   saveNow();
   renderItems();
-  toast('Modèle supprimé.', () => {
-    store.templates.splice(Math.min(i, store.templates.length), 0, t);
+  toast(t('Modèle supprimé.'), () => {
+    store.templates.splice(Math.min(i, store.templates.length), 0, tpl);
     saveNow();
     renderItems();
   });
 }
-function renameTpl(t, anchor) {
-  askName(anchor, 'Renommer le modèle', t.name, (name) => {
+function renameTpl(tpl, anchor) {
+  askName(anchor, t('Renommer le modèle'), tpl.name, (name) => {
     const old = store.templates;
-    store = renameTemplate(store, t.id, name);
+    store = renameTemplate(store, tpl.id, name);
     saveNow();
     renderItems();
-    toast('Modèle renommé.', () => { store = { ...store, templates: old }; saveNow(); renderItems(); });
+    toast(t('Modèle renommé.'), () => { store = { ...store, templates: old }; saveNow(); renderItems(); });
   });
 }
 
@@ -1711,7 +1722,7 @@ function renderBanner() {
   $('motifbanner').hidden = !m;
   if (!m) return;
   const n = blocksOf(d).filter((x) => x.motif === m.id).length;
-  $('motifbannertxt').textContent = `Motif « ${m.name} » : vos changements s'appliquent à ${n === 1 ? 'son bloc' : `ses ${n} blocs`}.`;
+  $('motifbannertxt').textContent = tn(n, "Motif « {name} » : vos changements s'appliquent à son bloc.", "Motif « {name} » : vos changements s'appliquent à ses {n} blocs.", { name: m.name });
 }
 $('motifdone').onclick = () => { endMotif(); $('roll').focus(); };
 
@@ -1728,13 +1739,13 @@ function renderBar() {
   if (b) {
     const d = draft(), n = roll.blocks.length, sel = blocksOf(d).filter((x) => roll.blocks.includes(x.id)), ms = [...new Set(sel.map((x) => x.motif))];
     const m = ms.length === 1 && motifsOf(d).find((x) => x.id === ms[0]), all = m ? blocksOf(d).filter((x) => x.motif === m.id).length : 0;
-    $('bb-name').textContent = m ? m.name : plural(n, 'bloc');
-    $('bb-count').textContent = m ? (all === 1 ? '1 bloc' : `${all} blocs liés`) : plural(ms.length, 'motif');
-    setDisabled($('bb-edit'), n !== 1, 'Choisissez un seul bloc pour modifier son motif.', 'Modifier le motif : tous ses blocs suivent (double-clic)');
-    setDisabled($('bb-detach'), false, '', n === 1 ? 'Détacher : le bloc devient des notes libres' : `Détacher : les ${n} blocs deviennent des notes libres`);
+    $('bb-name').textContent = m ? m.name : tn(n, '{n} bloc', '{n} blocs');
+    $('bb-count').textContent = m ? tn(all, '{n} bloc', '{n} blocs liés') : tn(ms.length, '{n} motif', '{n} motifs');
+    setDisabled($('bb-edit'), n !== 1, t('Choisissez un seul bloc pour modifier son motif.'), t('Modifier le motif : tous ses blocs suivent (double-clic)'));
+    setDisabled($('bb-detach'), false, '', tn(n, 'Détacher : le bloc devient des notes libres', 'Détacher : les {n} blocs deviennent des notes libres'));
     placeBar($('blockbar'), b);
   } else if (r) {
-    setDisabled($('nb-motif'), Boolean(why), why, 'Créer un motif avec ces notes : écrit une fois, posé partout');
+    setDisabled($('nb-motif'), Boolean(why), why, t('Créer un motif avec ces notes : écrit une fois, posé partout'));
     $('nb-arp').hidden = !chords;
     for (const x of $('notebar').querySelectorAll('[data-setlayer]')) x.setAttribute('aria-pressed', String(Number(x.dataset.setlayer) === k));
     placeBar($('notebar'), r);
@@ -1779,7 +1790,7 @@ $('bb-up').onclick = () => roll.actions.shift(1);
 $('bb-down').onclick = () => roll.actions.shift(-1);
 $('bb-detach').onclick = () => {
   const ids = roll.blocks, c = chain(...ids.map((id) => detachBlock(id, tuning)));
-  if (roll.run({ label: ids.length === 1 ? 'détacher le bloc' : `détacher ${ids.length} blocs`, apply: c.apply })) $('roll').focus();
+  if (roll.run({ label: tn(ids.length, 'détacher le bloc', 'détacher {n} blocs'), apply: c.apply })) $('roll').focus();
 };
 $('bb-del').onclick = () => { roll.actions.remove(); $('roll').focus(); };
 
@@ -1809,11 +1820,11 @@ function phantom() {
 /* ---------- Quick access and explorer ---------- */
 // The items: the lessons (drafts), the motifs of the open lesson and the templates. Each has a key (studio-model.js,
 // itemKey), for the favourites and the recent items of the store. See docs/studio.md, "Quick access and explorer".
-const KINDS = { lesson: 'Leçon', motif: 'Motif', template: 'Modèle' };
+const KINDS = { lesson: t('Leçon'), motif: t('Motif'), template: t('Modèle') };
 const KIND_ICONS = { lesson: 'form', motif: 'motif', template: 'bookmark' };
 function item(kind, obj) {
   const key = kind === 'lesson' ? itemKey(kind, obj.uid) : itemKey(kind, obj.id, draft()?.uid);
-  return { key, kind, obj, name: (kind === 'lesson' ? obj.title : obj.name).trim() || (kind === 'lesson' ? 'Sans titre' : 'Sans nom') };
+  return { key, kind, obj, name: (kind === 'lesson' ? obj.title : obj.name).trim() || (kind === 'lesson' ? t('Sans titre') : t('Sans nom')) };
 }
 // The item of a key, or null. A motif shows with its open lesson only.
 function itemOf(key) {
@@ -1828,38 +1839,39 @@ function picture(it) {
   const notes = notesOf(it.obj);
   return thumb(it.obj, notes, Math.max(4, ...notes.map((n) => n.beat + n.length)));
 }
-const bars = (beats, perBar) => plural(Math.max(1, Math.ceil(beats / perBar - 1e-9)), 'mesure');
+const bars = (beats, perBar) => tn(Math.max(1, Math.ceil(beats / perBar - 1e-9)), '{n} mesure', '{n} mesures');
+const notesN = (n) => tn(n, '{n} note', '{n} notes');
 // Two short lines of facts, so that a card never cuts them: [length in bars and notes, the date of a lesson or the
 // blocks of a motif]. mixed: the kind starts the second line (search, favourites).
 function factLines(it, mixed = false) {
   const o = it.obj, perBar = draft()?.beatsPerBar ?? 4, kind = mixed ? [KINDS[it.kind]] : [];
   if (it.kind === 'lesson') {
-    const n = notesOf(o).length, date = new Date(o.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    return [n ? `${bars(songEnd(o), o.beatsPerBar)}, ${plural(n, 'note')}` : 'Aucune note', [...kind, date].join(', ')];
+    const n = notesOf(o).length, date = new Date(o.updated).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+    return [n ? `${bars(songEnd(o), o.beatsPerBar)}, ${notesN(n)}` : t('Aucune note'), [...kind, date].join(', ')];
   }
-  const size = `${bars(o.length, perBar)}, ${plural(o.notes.length, 'note')}`;
+  const size = `${bars(o.length, perBar)}, ${notesN(o.notes.length)}`;
   if (it.kind === 'template') return [size, kind.join('')];
   const n = blocksOf(draft()).filter((b) => b.motif === o.id).length;
-  return [size, [...kind, n ? `liés : ${plural(n, 'bloc')}` : 'aucun bloc'].join(', ')];
+  return [size, [...kind, n ? tn(n, 'liés : {n} bloc', 'liés : {n} blocs') : t('aucun bloc')].join(', ')];
 }
 const facts = (it) => factLines(it).filter(Boolean).join(', ');
 // The main action of an item: "Ouvrir" a lesson, "Poser" a motif or a template at the playhead. The explorer closes.
 function mainAction(it) {
   if (it.kind === 'lesson') {
-    return { icon: 'edit', text: 'Ouvrir', label: 'Ouvrir la leçon', off: isOpen(it), why: 'Cette leçon est déjà ouverte.',
+    return { icon: 'edit', text: t('Ouvrir'), label: t('Ouvrir la leçon'), off: isOpen(it), why: t('Cette leçon est déjà ouverte.'),
       run: () => { toggleExplorer(false); openDraft(it.obj.uid); } };
   }
-  const off = !hist || !wide.matches, why = it.kind === 'motif' ? '' : 'Ouvrez une leçon pour poser le modèle.';
+  const off = !hist || !wide.matches, why = it.kind === 'motif' ? '' : t('Ouvrez une leçon pour poser le modèle.');
   return it.kind === 'motif'
-    ? { icon: 'stamp', text: 'Poser', label: 'Poser un bloc à la tête de lecture', off, why,
+    ? { icon: 'stamp', text: t('Poser'), label: t('Poser un bloc à la tête de lecture'), off, why,
       run: () => { toggleExplorer(false); placeAt(placeMotif(it.obj.id, here()), it.key); } }
-    : { icon: 'stamp', text: 'Poser', label: 'Poser le modèle à la tête de lecture : il devient un motif de cette leçon', off, why,
+    : { icon: 'stamp', text: t('Poser'), label: t('Poser le modèle à la tête de lecture : il devient un motif de cette leçon'), off, why,
       run: () => { toggleExplorer(false); placeAt(motifFromTemplate(it.obj, here()), it.key); } };
 }
 const runMain = (it) => { const a = mainAction(it); if (!a.off) a.run(); };
 // The star of an item. The focus stays on the star of the same item after the lists are made again.
 function star(it) {
-  const on = isFav(it), b = ibtn('star', on ? 'Retirer des favoris' : 'Ajouter aux favoris', () => {
+  const on = isFav(it), b = ibtn('star', on ? t('Retirer des favoris') : t('Ajouter aux favoris'), () => {
     const where = b.closest('[id]')?.id;
     store = toggleFav(store, it.key);
     saveStore(store);
@@ -1883,7 +1895,7 @@ function renderQuick() {
   $('favlist').replaceChildren(...favs.slice(0, FAV_MAX).map(quickRow));
   $('nofavs').hidden = favs.length > 0;
   $('favall').hidden = favs.length <= FAV_MAX;
-  $('favall').textContent = `Tout voir (${favs.length})`;
+  $('favall').textContent = t('Tout voir ({n})', { n: favs.length });
   $('recentlist').replaceChildren(...recents.map(quickRow));
   $('norecents').hidden = recents.length > 0;
 }
@@ -1891,12 +1903,12 @@ function renderQuick() {
 function quickRow(it) {
   const a = mainAction(it), btn = h('button', { type: 'button', className: 'btn st-sbtn', textContent: a.text, onclick: () => { if (!a.off) a.run(); } });
   setDisabled(btn, a.off, a.why, a.label);
-  const kind = `${KINDS[it.kind]}${isOpen(it) ? ' ouverte' : ''}`, mark = icon(KIND_ICONS[it.kind]);
+  const kind = isOpen(it) ? t('Leçon ouverte') : KINDS[it.kind], mark = icon(KIND_ICONS[it.kind]);
   mark.classList.add('st-kind');
   mark.setAttribute('aria-hidden', 'true');
-  const li = h('li', { className: `st-qrow${isOpen(it) ? ' now' : ''}`, title: `${kind} : ${it.name}\n${facts(it)}` },
+  const li = h('li', { className: `st-qrow${isOpen(it) ? ' now' : ''}`, title: `${lead(kind, it.name)}\n${facts(it)}` },
     picture(it), h('b', { textContent: it.name }), mark, btn, star(it));
-  li.setAttribute('aria-label', `${kind} : ${it.name}`);
+  li.setAttribute('aria-label', lead(kind, it.name));
   if (isOpen(it)) li.setAttribute('aria-current', 'true');
   return li;
 }
@@ -1923,12 +1935,12 @@ function toggleExplorer(on = !xOpen, chip) {
 function explorerItems() {
   const d = draft(), q = norm($('xsearch').value.trim()), chip = wide.matches ? view.chip : 'lessons';
   const lessons = store.drafts.map((x) => item('lesson', x)), motifs = motifsOf(d).map((m) => item('motif', m));
-  const templates = (store.templates ?? []).map((t) => item('template', t));
+  const templates = (store.templates ?? []).map((x) => item('template', x));
   // The search looks in all the chips (the lessons only below 900 px).
   const list = q ? (wide.matches ? [...lessons, ...motifs, ...templates] : lessons).filter((it) => norm(it.name).includes(q))
     : { lessons, motifs, templates, favs: favItems() }[chip];
   const rank = (it) => { const i = (store.recents ?? []).indexOf(it.key); return i < 0 ? RECENT_MAX : i; };
-  const sorted = list.map((it, i) => ({ it, i })).sort(view.sort === 'name' ? (a, b) => a.it.name.localeCompare(b.it.name, 'fr')
+  const sorted = list.map((it, i) => ({ it, i })).sort(view.sort === 'name' ? (a, b) => a.it.name.localeCompare(b.it.name, lang)
     : (a, b) => rank(a.it) - rank(b.it) || (b.it.obj.updated ?? '').localeCompare(a.it.obj.updated ?? '') || b.i - a.i);
   return { list: sorted.map((x) => x.it), q, chip, mixed: Boolean(q) || chip === 'favs' };
 }
@@ -1947,11 +1959,11 @@ function renderExplorer() {
   $('xgrid').replaceChildren(...list.map((it, k) => card(it, it.key === xSel || (!xSel && k === 0), mixed)));
   if (focus) $('xgrid').querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   $('xnone').hidden = list.length > 0;
-  $('xnone').textContent = q ? 'Aucun résultat.' : {
-    lessons: 'Aucune leçon sur cet appareil.',
-    motifs: draft() ? "Cette leçon n'a aucun motif. Choisissez des notes, puis « Créer un motif »." : 'Ouvrez une leçon pour voir ses motifs.',
-    templates: 'Aucun modèle. Enregistrez un motif comme modèle pour le réutiliser dans toutes vos leçons.',
-    favs: "Aucun favori. Cliquez sur l'étoile d'une carte.",
+  $('xnone').textContent = q ? t('Aucun résultat.') : {
+    lessons: t('Aucune leçon sur cet appareil.'),
+    motifs: draft() ? t("Cette leçon n'a aucun motif. Choisissez des notes, puis « Créer un motif ».") : t('Ouvrez une leçon pour voir ses motifs.'),
+    templates: t('Aucun modèle. Enregistrez un motif comme modèle pour le réutiliser dans toutes vos leçons.'),
+    favs: t("Aucun favori. Cliquez sur l'étoile d'une carte."),
   }[chip];
   renderCreate(chip);
   renderDetail(xSel && itemOf(xSel));
@@ -1969,7 +1981,7 @@ function card(it, tab, mixed) {
   b.setAttribute('aria-pressed', String(it.key === xSel));
   if (isOpen(it)) b.setAttribute('aria-current', 'true');
   const li = h('li', { className: `st-xcard${isOpen(it) ? ' now' : ''}` }, b, star(it));
-  if (isOpen(it)) li.append(h('span', { className: 'st-tag', textContent: 'Ouverte' }));
+  if (isOpen(it)) li.append(h('span', { className: 'st-tag', textContent: t('Ouverte') }));
   return li;
 }
 function pick(key) {
@@ -1993,17 +2005,17 @@ $('xgrid').addEventListener('keydown', (e) => {
 function renderCreate(chip) {
   const b = $('xcreate'), set = (text, off, why, help) => {
     $('xcreatetxt').textContent = text;
-    setDisabled(b, off, `${text} : ${why}`, `${text} : ${help}`);
+    setDisabled(b, off, lead(text, why), lead(text, help));
     b.setAttribute('aria-label', b.title);
   };
   if (chip === 'motifs') {
-    const why = hist ? motifWhy() : 'Ouvrez une leçon pour créer un motif.';
-    set('Créer un motif', Boolean(why), why && `${why[0].toLowerCase()}${why.slice(1)}`, 'avec les notes choisies, écrit une fois, posé partout');
+    const why = hist ? motifWhy() : t('Ouvrez une leçon pour créer un motif.');
+    set(t('Créer un motif'), Boolean(why), lower(why), t('avec les notes choisies, écrit une fois, posé partout'));
   } else if (chip === 'templates') {
-    set('Nouveau modèle', !motifsOf(draft()).length, hist ? "la leçon n'a aucun motif, créez d'abord un motif." : 'ouvrez une leçon pour enregistrer un de ses motifs.',
-      'choisissez un motif de la leçon, puis « Enregistrer comme modèle »');
+    set(t('Nouveau modèle'), !motifsOf(draft()).length, hist ? t("la leçon n'a aucun motif, créez d'abord un motif.") : t('ouvrez une leçon pour enregistrer un de ses motifs.'),
+      t('choisissez un motif de la leçon, puis « Enregistrer comme modèle »'));
   } else {
-    set('Nouvelle leçon', false, '', 'vide, depuis le parcours ou un fichier MIDI');
+    set(t('Nouvelle leçon'), false, '', t('vide, depuis le parcours ou un fichier MIDI'));
   }
 }
 $('xcreate').onclick = (e) => {
@@ -2019,7 +2031,7 @@ $('xcreate').onclick = (e) => {
 };
 // The detail pane: the chosen card and all its actions, as buttons with a text.
 function renderDetail(it) {
-  if (!it) return $('xdetail').replaceChildren(h('p', { textContent: 'Choisissez une carte pour voir ses actions. Double-clic ou Entrée : ouvrir ou poser.' }));
+  if (!it) return $('xdetail').replaceChildren(h('p', { textContent: t('Choisissez une carte pour voir ses actions. Double-clic ou Entrée : ouvrir ou poser.') }));
   // fn gets the button: the name popover opens under it.
   const o = it.obj, a = mainAction(it), act = (id, text, label, fn) => {
     const b = textBtn(id, text, false, '', label, () => fn(b));
@@ -2029,30 +2041,30 @@ function renderDetail(it) {
   const acts = [textBtn(a.icon, a.text, a.off, a.why, a.label, a.run)];
   if (it.kind === 'lesson') {
     acts.push(
-      act('copy', 'Dupliquer', "Dupliquer la leçon : la copie s'ouvre", () => pick(itemKey('lesson', duplicateDraft(o.uid)))),
-      act('rename', 'Renommer', 'Renommer la leçon', (b) => askName(b, 'Renommer la leçon', o.title, (v) => renameDraft(o.uid, v), 120)),
-      act('download', 'Exporter', 'Exporter la leçon : lesson.json et song.mid', () => { if (!isOpen(it)) openDraft(o.uid); openExport(); }),
-      act('trash', 'Supprimer', 'Supprimer la leçon de cet appareil', () => askDelete(o.uid)));
+      act('copy', t('Dupliquer'), t("Dupliquer la leçon : la copie s'ouvre"), () => pick(itemKey('lesson', duplicateDraft(o.uid)))),
+      act('rename', t('Renommer'), t('Renommer la leçon'), (b) => askName(b, t('Renommer la leçon'), o.title, (v) => renameDraft(o.uid, v), 120)),
+      act('download', t('Exporter'), t('Exporter la leçon : lesson.json et song.mid'), () => { if (!isOpen(it)) openDraft(o.uid); openExport(); }),
+      act('trash', t('Supprimer'), t('Supprimer la leçon de cet appareil'), () => askDelete(o.uid)));
   } else if (it.kind === 'motif') {
     acts.push(
-      act('edit', 'Modifier', 'Modifier le motif : tous ses blocs suivent', () => { toggleExplorer(false); editFromList(o); }),
-      act('rename', 'Renommer', 'Renommer le motif', (b) => askRename(o, b)),
-      act('bookmark', 'Enregistrer comme modèle', 'Enregistrer comme modèle pour toutes vos leçons', () => saveTemplate(o)),
-      act('trash', 'Supprimer', 'Supprimer le motif et ses blocs', () => deleteMotif(o)));
+      act('edit', t('Modifier'), t('Modifier le motif : tous ses blocs suivent'), () => { toggleExplorer(false); editFromList(o); }),
+      act('rename', t('Renommer'), t('Renommer le motif'), (b) => askRename(o, b)),
+      act('bookmark', t('Enregistrer comme modèle'), t('Enregistrer comme modèle pour toutes vos leçons'), () => saveTemplate(o)),
+      act('trash', t('Supprimer'), t('Supprimer le motif et ses blocs'), () => deleteMotif(o)));
   } else {
     acts.push(
-      act('rename', 'Renommer', 'Renommer le modèle', (b) => renameTpl(o, b)),
-      act('trash', 'Supprimer', 'Supprimer le modèle', () => deleteTemplate(o)));
+      act('rename', t('Renommer'), t('Renommer le modèle'), (b) => renameTpl(o, b)),
+      act('trash', t('Supprimer'), t('Supprimer le modèle'), () => deleteTemplate(o)));
   }
-  const on = isFav(it);
-  acts.push(act('star', on ? 'Retirer des favoris' : 'Ajouter aux favoris', on ? 'Retirer des favoris' : 'Ajouter aux favoris', () => {
+  const on = isFav(it), favTxt = on ? t('Retirer des favoris') : t('Ajouter aux favoris');
+  acts.push(act('star', favTxt, favTxt, () => {
     store = toggleFav(store, it.key);
     saveStore(store);
     renderItems();
     $('xdetail').querySelector('[data-act="star"]')?.focus();
   }));
   $('xdetail').replaceChildren(picture(it), h('h3', { textContent: it.name, title: it.name }),
-    h('p', { textContent: isOpen(it) ? 'Leçon ouverte' : KINDS[it.kind] }), h('p', { textContent: facts(it), title: facts(it) }), h('div', { className: 'st-xacts' }, ...acts));
+    h('p', { textContent: isOpen(it) ? t('Leçon ouverte') : KINDS[it.kind] }), h('p', { textContent: facts(it), title: facts(it) }), h('div', { className: 'st-xacts' }, ...acts));
 }
 for (const b of $('xchips').children) b.onclick = () => { setView({ chip: b.dataset.chip }); xSel = null; renderExplorer(); };
 arrows($('xchips'), (b) => b.click());
@@ -2101,15 +2113,15 @@ function renderArp() {
     }
   }
   $('arproot').value = String(arpRoot);
-  setDisabled($('arpadd'), false, '', motifEdit === null ? "Ajouter l'arpège à la tête de lecture, comme un motif" : "Ajouter l'arpège au motif, à la tête de lecture");
+  setDisabled($('arpadd'), false, '', motifEdit === null ? t("Ajouter l'arpège à la tête de lecture, comme un motif") : t("Ajouter l'arpège au motif, à la tête de lecture"));
   renderArpChords();
   roll.invalidate();
 }
 // "Arpéger les accords choisis": active when the chosen free notes have a chord (2 notes or more that start together).
 function renderArpChords() {
-  const why = !roll.selection.length ? 'Sélectionnez des accords plaqués : des notes qui commencent ensemble.'
-    : !hasChords() ? "La sélection n'a pas d'accord plaqué : il faut au moins deux notes qui commencent ensemble." : '';
-  setDisabled($('arpchords'), Boolean(why), why, 'Arpéger les accords choisis : chaque accord devient la figure, au rythme choisi');
+  const why = !roll.selection.length ? t('Sélectionnez des accords plaqués : des notes qui commencent ensemble.')
+    : !hasChords() ? t("La sélection n'a pas d'accord plaqué : il faut au moins deux notes qui commencent ensemble.") : '';
+  setDisabled($('arpchords'), Boolean(why), why, t('Arpéger les accords choisis : chaque accord devient la figure, au rythme choisi'));
 }
 for (const g of $('arppop').querySelectorAll('[data-key]')) {
   const pick = (b) => {
@@ -2124,8 +2136,7 @@ $('arproot').onchange = (e) => { arpRoot = Number(e.target.value); renderArp(); 
 // The strings of "Accord sur", in pitch order. Made again when the key changes (fa or fa♯).
 function renderRoots() {
   $('arproot').replaceChildren(...pitchOrder(tuning).order.map((i) => {
-    const st = tuning.strings[i];
-    return h('option', { value: i, textContent: `${st.name} ${st.octave}, corde ${i + 1}` });
+    return h('option', { value: i, textContent: t('{note}, corde {n}', { note: noteLabel(tuning.strings[i].midi), n: i + 1 }) });
   }));
   $('arproot').value = String(arpRoot);
 }
@@ -2152,7 +2163,7 @@ function arpMotif(beat) {
 $('arpadd').onclick = () => {
   const beat = here();
   const done = motifEdit === null ? roll.run(arpMotif(beat))
-    : roll.run(addNotes(arpNotes().map((n) => withLayer({ string: n.string, beat: n.beat + beat, length: n.length }, view.layer)), 'ajouter un arpège'));
+    : roll.run(addNotes(arpNotes().map((n) => withLayer({ string: n.string, beat: n.beat + beat, length: n.length }, view.layer)), t('ajouter un arpège')));
   if (!done) return;
   closeArp();
   $('roll').focus();
@@ -2171,8 +2182,8 @@ $('motifbtn').onclick = (e) => { if (!disabled(e.currentTarget)) createMotif(e.c
 
 /* ---------- Layers ---------- */
 // See docs/studio.md, "Layers". The commands go through run: in motif edit mode they change the motif.
-const LAYER_EMPTY = 'Aucune note libre. Ajoutez des notes ou modifiez un motif.';
-const LAYER_PROP = 'Proposer les paliers (sélection, sinon tout)';
+const LAYER_EMPTY = t('Aucune note libre. Ajoutez des notes ou modifiez un motif.');
+const LAYER_PROP = t('Proposer les paliers (sélection, sinon tout)');
 // The layer k for the chosen notes ("Palier" of the note bar, Shift+1 to Shift+3).
 function putLayer(k) {
   if (run(setLayer(roll.selection, k))) toast(`${hist.undoLabel[0].toUpperCase()}${hist.undoLabel.slice(1)}.`, undo);
@@ -2186,23 +2197,23 @@ function layerKey(k) {
 // of the motif).
 function suggestLayers() {
   const ids = roll.selection;
-  if (!run(applyLayers(ids, tuning))) return toast('Rien à changer : les paliers proposés sont déjà en place.');
+  if (!run(applyLayers(ids, tuning))) return toast(t('Rien à changer : les paliers proposés sont déjà en place.'));
   const set = new Set(ids), notes = cur().notes.filter((n) => !ids.length || set.has(n.id));
   const count = (k) => notes.filter((n) => n.layer === k).length;
-  toast(`Paliers proposés : ${count(2)} au palier 2, ${count(3)} au palier 3.`, undo);
+  toast(t('Paliers proposés : {two} au palier 2, {three} au palier 3.', { two: count(2), three: count(3) }), undo);
 }
 $('layerprop').onclick = (e) => { if (!disabled(e.currentTarget)) suggestLayers(); };
 for (const b of $('notebar').querySelectorAll('[data-setlayer]')) b.onclick = () => putLayer(Number(b.dataset.setlayer));
 // Narrow toolbar: one button with the active layer; its menu has the three layers and "Proposer les paliers".
 $('layerbtn').onclick = (e) => {
-  const m = $('layermenu'), names = ['notes de base, version Simple', 'notes ajoutées, version Enrichie', 'notes ajoutées, version Complète'];
+  const m = $('layermenu'), names = [t('Palier 1 : notes de base, version Simple'), t('Palier 2 : notes ajoutées, version Enrichie'), t('Palier 3 : notes ajoutées, version Complète')];
   m.replaceChildren(...names.map((name, i) => {
-    const on = view.layer === i + 1, b = menuItem(m, `Palier ${i + 1} : ${name}`, '', false, '', () => setView({ layer: i + 1 }));
+    const on = view.layer === i + 1, b = menuItem(m, name, '', false, '', () => setView({ layer: i + 1 }));
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(on));
     b.lastChild.replaceWith(on ? icon('check') : '');
     return b;
-  }), h('hr'), menuItem(m, 'Proposer les paliers', '', !cur()?.notes.length, LAYER_EMPTY, suggestLayers));
+  }), h('hr'), menuItem(m, t('Proposer les paliers'), '', !cur()?.notes.length, LAYER_EMPTY, suggestLayers));
   openMenuAt(m, e.currentTarget);
 };
 
@@ -2238,50 +2249,50 @@ function menuItem(menu, label, key, off, why, fn) {
   return b;
 }
 const strumItems = (m) => {
-  const off = roll.selection.length < 2, why = 'Sélectionnez au moins deux notes.';
+  const off = roll.selection.length < 2, why = t('Sélectionnez au moins deux notes.');
   return [
-    menuItem(m, "Gratter vers l'aigu", 'S', off, why, () => roll.actions.strum('up')),
-    menuItem(m, 'Gratter vers le grave', 'Maj+S', off, why, () => roll.actions.strum('down')),
+    menuItem(m, t("Gratter vers l'aigu"), 'S', off, why, () => roll.actions.strum('up')),
+    menuItem(m, t('Gratter vers le grave'), t('Maj+S'), off, why, () => roll.actions.strum('down')),
   ];
 };
 // at.section: the section under a right click in the section band, else -1 (then the section that loops, if any).
 function showRollMenu(x, y, at = { section: -1 }) {
-  const m = $('ctxmenu'), notes = !roll.selection.length, none = notes && !roll.blocks.length, A = roll.actions, pick = 'Sélectionnez des notes.';
+  const m = $('ctxmenu'), notes = !roll.selection.length, none = notes && !roll.blocks.length, A = roll.actions, pick = t('Sélectionnez des notes.');
   const d = draft(), k = at.section >= 0 ? at.section : section, s = d.sections[k], r = selRange(), why = motifWhy();
   m.replaceChildren(
-    menuItem(m, 'Couper', 'Ctrl+X', none, PICK_WHY, A.cut),
-    menuItem(m, 'Copier', 'Ctrl+C', none, PICK_WHY, A.copy),
-    menuItem(m, 'Coller', 'Ctrl+V', !roll.hasClip, 'Copiez des notes avant de coller.', A.paste),
-    menuItem(m, 'Dupliquer', 'Ctrl+D', none, PICK_WHY, A.duplicate),
-    menuItem(m, 'Supprimer', 'Suppr', none, PICK_WHY, A.remove),
+    menuItem(m, t('Couper'), 'Ctrl+X', none, PICK_WHY, A.cut),
+    menuItem(m, t('Copier'), 'Ctrl+C', none, PICK_WHY, A.copy),
+    menuItem(m, t('Coller'), 'Ctrl+V', !roll.hasClip, t('Copiez des notes avant de coller.'), A.paste),
+    menuItem(m, t('Dupliquer'), 'Ctrl+D', none, PICK_WHY, A.duplicate),
+    menuItem(m, t('Supprimer'), t('Suppr'), none, PICK_WHY, A.remove),
     h('hr'),
-    menuItem(m, 'Aligner sur la grille', 'Q', notes, pick, A.quantize),
-    menuItem(m, 'Nettoyer', 'N', !cleanIds().length, CLEAN_WHY, cleanUp),
+    menuItem(m, t('Aligner sur la grille'), 'Q', notes, pick, A.quantize),
+    menuItem(m, t('Nettoyer'), 'N', !cleanIds().length, CLEAN_WHY, cleanUp),
     ...strumItems(m),
-    menuItem(m, 'Créer un motif', '', Boolean(why), why, () => createMotif($('motifbtn'))),
-    menuItem(m, 'Modifier le motif', '', roll.blocks.length !== 1, 'Faites un clic droit sur un bloc.', () => editMotif(roll.blocks[0])),
+    menuItem(m, t('Créer un motif'), '', Boolean(why), why, () => createMotif($('motifbtn'))),
+    menuItem(m, t('Modifier le motif'), '', roll.blocks.length !== 1, t('Faites un clic droit sur un bloc.'), () => editMotif(roll.blocks[0])),
     h('hr'),
-    menuItem(m, 'Commenter le passage', '', !s, 'Faites un clic droit sur un passage de la bande pour le commenter.', () => commentRange(s.startBeat, s.endBeat)),
-    menuItem(m, 'Commenter la sélection', '', none, PICK_WHY, () => commentRange(r.start, r.end)),
-    menuItem(m, 'Reprendre le passage', '', !s || !(s.endBeat > s.startBeat) || motifEdit !== null,
-      motifEdit !== null ? 'Terminez la modification du motif.' : 'Faites un clic droit sur un passage de la bande pour le reprendre.', () => reprise(k)),
+    menuItem(m, t('Commenter le passage'), '', !s, t('Faites un clic droit sur un passage de la bande pour le commenter.'), () => commentRange(s.startBeat, s.endBeat)),
+    menuItem(m, t('Commenter la sélection'), '', none, PICK_WHY, () => commentRange(r.start, r.end)),
+    menuItem(m, t('Reprendre le passage'), '', !s || !(s.endBeat > s.startBeat) || motifEdit !== null,
+      motifEdit !== null ? t('Terminez la modification du motif.') : t('Faites un clic droit sur un passage de la bande pour le reprendre.'), () => reprise(k)),
     h('hr'),
-    menuItem(m, 'Annuler', 'Ctrl+Z', !hist.canUndo, 'Rien à annuler', undo),
-    menuItem(m, 'Rétablir', 'Ctrl+Y', !hist.canRedo, 'Rien à rétablir', redo),
+    menuItem(m, t('Annuler|défaire'), 'Ctrl+Z', !hist.canUndo, t('Rien à annuler'), undo),
+    menuItem(m, t('Rétablir'), 'Ctrl+Y', !hist.canRedo, t('Rien à rétablir'), redo),
   );
   openMenu(m, x, y);
 }
 // Strum commands and the spread between two strings (also used by the strum tool).
 function showStrumMenu(btn) {
   const m = $('strummenu');
-  const group = h('div', { role: 'group' }, h('p', { className: 'st-menu-label', textContent: 'Écart entre deux cordes' }), ...STRUM_MS.map((ms) => {
+  const group = h('div', { role: 'group' }, h('p', { className: 'st-menu-label', textContent: t('Écart entre deux cordes') }), ...STRUM_MS.map((ms) => {
     const on = view.strumMs === ms, b = menuItem(m, `${ms} ms`, '', false, '', () => setView({ strumMs: ms }));
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(on));
     b.lastChild.replaceWith(on ? icon('check') : '');
     return b;
   }));
-  group.setAttribute('aria-label', 'Écart entre deux cordes');
+  group.setAttribute('aria-label', t('Écart entre deux cordes'));
   group.firstChild.setAttribute('aria-hidden', 'true');
   m.replaceChildren(...strumItems(m), h('hr'), group);
   openMenuAt(m, btn);
@@ -2312,18 +2323,18 @@ async function loadMidiFile(file) {
   let data = null;
   try { data = readMidi(new Uint8Array(await file.arrayBuffer())); } catch { /* not a MIDI file */ }
   if (!data || !data.notes.length) {
-    setErr($('midierror'), data ? 'Ce fichier ne contient aucune note.' : "Ce fichier n'est pas un fichier MIDI valide.");
+    setErr($('midierror'), data ? t('Ce fichier ne contient aucune note.') : t("Ce fichier n'est pas un fichier MIDI valide."));
     return;
   }
   setErr($('midierror'), '');
-  imp = { title: file.name.replace(/\.[^.]+$/, ''), data, tracks: new Set(data.tracks.filter((t) => !t.drum).map((t) => t.index)),
+  imp = { title: file.name.replace(/\.[^.]+$/, ''), data, tracks: new Set(data.tracks.filter((x) => !x.drum).map((x) => x.index)),
     key: 'valiha-16', keySet: false, shift: 0, shiftSet: false, grid: Number($('midigrid').value), fixes: {} };
-  $('miditracks').replaceChildren(...data.tracks.map((t) => {
-    const box = h('input', { type: 'checkbox', checked: imp.tracks.has(t.index), onchange: (e) => {
-      if (e.target.checked) imp.tracks.add(t.index); else imp.tracks.delete(t.index);
+  $('miditracks').replaceChildren(...data.tracks.map((x) => {
+    const box = h('input', { type: 'checkbox', checked: imp.tracks.has(x.index), onchange: (e) => {
+      if (e.target.checked) imp.tracks.add(x.index); else imp.tracks.delete(x.index);
       renderImport();
     } });
-    return h('label', {}, box, `${t.name} (${plural(t.count, 'note')})`);
+    return h('label', {}, box, `${x.name} (${notesN(x.count)})`);
   }));
   $('midiopts').hidden = false;
   renderImport();
@@ -2337,7 +2348,7 @@ function renderImport() {
   if (!imp.shiftSet) imp.shift = bestShift(midis, impTuning());
   $('midishift').value = imp.shift;
   const fit = fitCount(midis, impTuning(), imp.shift);
-  $('midifit').textContent = `${fit} ${fit > 1 ? 'notes' : 'note'} sur ${notes.length} ${fit > 1 ? 'trouvent' : 'trouve'} une corde.`;
+  $('midifit').textContent = tn(fit, '{n} note sur {all} trouve une corde.', '{n} notes sur {all} trouvent une corde.', { all: notes.length });
   imp.notes = notes;
   imp.result = mapNotes(notes, impTuning(), imp.shift, imp.grid, imp.fixes);
   const missing = imp.result.unplayable;
@@ -2346,21 +2357,21 @@ function renderImport() {
     const select = h('select', { onchange: (e) => {
       imp.fixes[u.midi] = e.target.value === 'drop' ? 'drop' : Number(e.target.value);
       renderImportResult();
-    } }, h('option', { value: 'drop', textContent: 'Supprimer' }), h('option', { value: u.nearest, textContent: `Remplacer par ${near.name} ${near.octave}` }));
+    } }, h('option', { value: 'drop', textContent: t('Supprimer') }), h('option', { value: u.nearest, textContent: t('Remplacer par {note}', { note: noteLabel(near.midi) }) }));
     select.value = String(imp.fixes[u.midi] ?? 'drop');
-    select.setAttribute('aria-label', `Notes ${u.name}`);
-    return [h('span', { textContent: `${u.name} : ${plural(u.count, 'note')}` }), select];
-  })) : h('p', { className: 'st-note', textContent: 'Toutes les notes trouvent une corde.' }));
+    select.setAttribute('aria-label', t('Notes {note}', { note: u.name }));
+    return [h('span', { textContent: lead(u.name, notesN(u.count)) }), select];
+  })) : h('p', { className: 'st-note', textContent: t('Toutes les notes trouvent une corde.') }));
   renderImportResult();
 }
 
 function renderImportResult() {
   imp.result = mapNotes(imp.notes, impTuning(), imp.shift, imp.grid, imp.fixes);
   const warn = [];
-  if (imp.data.tempoCount > 1) warn.push(`Le fichier change de tempo. La leçon garde un tempo fixe : ${imp.data.bpm} bpm.`);
-  if (imp.result.merged) warn.push(`${plural(imp.result.merged, 'note')} en double sur la même corde ${imp.result.merged > 1 ? 'ont été fusionnées' : 'a été fusionnée'}.`);
-  $('midiwarn').replaceChildren(...warn.map((t) => h('li', {}, icon('alert'), h('span', { textContent: t }))));
-  setDisabled($('midigo'), !imp.result.notes.length, 'Choisissez au moins une piste avec des notes à importer.', `Importer ${plural(imp.result.notes.length, 'note')}`);
+  if (imp.data.tempoCount > 1) warn.push(t('Le fichier change de tempo. La leçon garde un tempo fixe : {bpm} bpm.', { bpm: imp.data.bpm }));
+  if (imp.result.merged) warn.push(tn(imp.result.merged, '{n} note en double sur la même corde a été fusionnée.', '{n} notes en double sur la même corde ont été fusionnées.'));
+  $('midiwarn').replaceChildren(...warn.map((x) => h('li', {}, icon('alert'), h('span', { textContent: x }))));
+  setDisabled($('midigo'), !imp.result.notes.length, t('Choisissez au moins une piste avec des notes à importer.'), tn(imp.result.notes.length, 'Importer {n} note', 'Importer {n} notes'));
 }
 
 $('midishift').append(...Array.from({ length: 49 }, (_, k) => {
@@ -2378,7 +2389,7 @@ $('dlg-midi').addEventListener('close', () => {
   if (go) {
     const notes = imp.result.notes.map((n, k) => ({ id: k + 1, ...n }));
     addDraft({ ...newDraft(stamp()), author: latest()?.author ?? '', title: imp.title, id: slugify(imp.title), tuning: imp.key,
-      bpm: imp.data.bpm, beatsPerBar: imp.data.beatsPerBar, notes }, `Fichier importé : ${plural(notes.length, 'note')}.`);
+      bpm: imp.data.bpm, beatsPerBar: imp.data.beatsPerBar, notes }, tn(notes.length, 'Fichier importé : {n} note.', 'Fichier importé : {n} notes.'));
   }
   imp = null;
   $('midifile').value = '';
@@ -2389,13 +2400,13 @@ $('dlg-midi').addEventListener('close', () => {
 /* ---------- Lesson folder import ---------- */
 async function importFolder(files) {
   const json = files.find((f) => /\.json$/i.test(f.name)), mid = files.find((f) => /\.midi?$/i.test(f.name));
-  if (!json || !mid) return toast('Choisissez les deux fichiers du dossier : lesson.json et song.mid.');
+  if (!json || !mid) return toast(t('Choisissez les deux fichiers du dossier : lesson.json et song.mid.'));
   try {
     const meta = JSON.parse(await json.text());
     const { draft: d, dropped } = lessonToDraft(meta, new Uint8Array(await mid.arrayBuffer()), tuningOf(meta.tuning), globalThis.Midi, stamp());
-    addDraft(d, dropped ? `Leçon importée. ${plural(dropped, 'note')} sans corde ${dropped > 1 ? 'ont été retirées' : 'a été retirée'}.` : 'Leçon importée.');
+    addDraft(d, dropped ? tn(dropped, 'Leçon importée. {n} note sans corde a été retirée.', 'Leçon importée. {n} notes sans corde ont été retirées.') : t('Leçon importée.'));
   } catch {
-    toast('Ces fichiers ne forment pas une leçon valide. Vérifiez lesson.json et song.mid.');
+    toast(t('Ces fichiers ne forment pas une leçon valide. Vérifiez lesson.json et song.mid.'));
   }
 }
 $('folderfiles').onchange = (e) => { importFolder([...e.target.files]); e.target.value = ''; };
@@ -2413,7 +2424,7 @@ async function openPathDialog() {
       .then((r) => r.json()).catch(() => ({ id, title: id }))));
     renderPath();
   } catch {
-    setErr($('patherror'), 'Impossible de charger les leçons. Vérifiez la connexion.', 'Impossible de charger les leçons du parcours. Vérifiez la connexion, puis réessayez.');
+    setErr($('patherror'), t('Impossible de charger les leçons. Vérifiez la connexion.'), t('Impossible de charger les leçons du parcours. Vérifiez la connexion, puis réessayez.'));
   }
 }
 function renderPath() {
@@ -2430,9 +2441,9 @@ async function fromPath(meta) {
     if (!res.ok) throw new Error(res.status);
     const { draft: d } = lessonToDraft(meta, new Uint8Array(await res.arrayBuffer()), tuningOf(meta.tuning), globalThis.Midi, stamp());
     $('dlg-path').close();
-    addDraft(d, `Copie de « ${meta.title} » créée.`);
+    addDraft(d, t('Copie de « {title} » créée.', { title: meta.title }));
   } catch {
-    setErr($('patherror'), 'Impossible de charger cette leçon. Vérifiez la connexion.', 'Impossible de charger cette leçon. Vérifiez la connexion, puis réessayez.');
+    setErr($('patherror'), t('Impossible de charger cette leçon. Vérifiez la connexion.'), t('Impossible de charger cette leçon. Vérifiez la connexion, puis réessayez.'));
   }
 }
 
@@ -2483,17 +2494,18 @@ function openExport() {
   if (!d) return;
   checks = validate(d, tuning);
   const bad = checks.errors.length > 0, items = bad ? checks.errors : checks.warnings, canGo = wide.matches;
-  $('exporttitle').textContent = bad ? "La leçon n'est pas prête" : 'Exporter la leçon';
-  $('exportnote').textContent = bad
-    ? 'Corrigez ces points pour exporter la leçon.'
-    : `Le dossier ${d.id} contient lesson.json et song.mid.${items.length ? ` ${plural(items.length, 'point')} à vérifier, sans bloquer l'export :` : ''}`;
+  $('exporttitle').textContent = bad ? t("La leçon n'est pas prête") : t('Exporter la leçon');
+  $('exportnote').textContent = bad ? t('Corrigez ces points pour exporter la leçon.')
+    : items.length ? tn(items.length, "Le dossier {id} contient lesson.json et song.mid. {n} point à vérifier, sans bloquer l'export :",
+      "Le dossier {id} contient lesson.json et song.mid. {n} points à vérifier, sans bloquer l'export :", { id: d.id })
+      : t('Le dossier {id} contient lesson.json et song.mid.', { id: d.id });
   $('exportlist').replaceChildren(...items.map((it) => {
     const body = [icon('alert'), h('span', { textContent: it.text })];
     return h('li', { className: bad ? 'bad' : '' }, canGo ? h('button', { type: 'button', onclick: () => goTo(it) }, ...body) : h('span', {}, ...body));
   }));
   $('exportbtns').hidden = bad;
   const n = full().notes.length;
-  setDisabled($('x-share'), !n, 'Ajoutez au moins une note pour partager la leçon.', 'Copier le lien de partage');
+  setDisabled($('x-share'), !n, t('Ajoutez au moins une note pour partager la leçon.'), t('Copier le lien de partage'));
   // Made now: navigator.share needs the click, and the link takes a moment.
   shareLink = n ? Promise.resolve().then(() => { const f = previewFiles(d); return shareUrl(f.meta, f.midi, new URL('index.html', location.href)); }) : null;
   shareLink?.catch(() => {});
@@ -2504,15 +2516,15 @@ let shareLink = null; // Promise of the share link of the draft (disks.js), made
 $('x-share').onclick = async (e) => {
   if (disabled(e.currentTarget)) return;
   let url;
-  try { url = await shareLink; } catch { return toast("Le lien de partage n'a pas pu être créé."); }
+  try { url = await shareLink; } catch { return toast(t("Le lien de partage n'a pas pu être créé.")); }
   if (navigator.share) {
-    try { await navigator.share({ title: draft().title.trim() || 'Sans titre', url }); return $('dlg-export').close(); } catch (err) { if (err.name === 'AbortError') return; }
+    try { await navigator.share({ title: draft().title.trim() || t('Sans titre'), url }); return $('dlg-export').close(); } catch (err) { if (err.name === 'AbortError') return; }
   }
   try {
     await navigator.clipboard.writeText(url);
-    exported('Lien copié.');
+    exported(t('Lien copié.'));
   } catch {
-    toast("Le lien n'a pas pu être copié. Autorisez le presse-papiers, puis réessayez.");
+    toast(t("Le lien n'a pas pu être copié. Autorisez le presse-papiers, puis réessayez."));
   }
 };
 const exportFiles = (d) => ({ json: new TextEncoder().encode(lessonJson(d)), mid: draftToMidi(d, tuning) });
@@ -2521,17 +2533,17 @@ $('exportbtn').onclick = (e) => { if (!disabled(e.currentTarget)) openExport(); 
 $('x-zip').onclick = () => {
   const d = draft(), f = exportFiles(d);
   download(`${d.id}.zip`, zipStore([{ name: `${d.id}/lesson.json`, data: f.json }, { name: `${d.id}/song.mid`, data: f.mid }]), 'application/zip');
-  exported(`Leçon exportée : ${d.id}`);
+  exported(t('Leçon exportée : {id}', { id: d.id }));
 };
-$('x-json').onclick = () => { download('lesson.json', exportFiles(draft()).json, 'application/json'); exported('Fichier exporté : lesson.json'); };
-$('x-mid').onclick = () => { download('song.mid', exportFiles(draft()).mid, 'audio/midi'); exported('Fichier exporté : song.mid'); };
+$('x-json').onclick = () => { download('lesson.json', exportFiles(draft()).json, 'application/json'); exported(t('Fichier exporté : {name}', { name: 'lesson.json' })); };
+$('x-mid').onclick = () => { download('song.mid', exportFiles(draft()).mid, 'audio/midi'); exported(t('Fichier exporté : {name}', { name: 'song.mid' })); };
 
 // lesson.json object and song.mid bytes of the preview and of the share link: id "apercu" and title "Sans titre"
 // when empty, sections with start before end only.
 function previewFiles(d) {
   const meta = lessonMeta(d);
   meta.id ||= 'apercu';
-  meta.title ||= 'Sans titre';
+  meta.title ||= t('Sans titre');
   meta.sections = meta.sections.filter((s) => s.startBeat < s.endBeat);
   return { meta, midi: draftToMidi(d, tuning) };
 }
@@ -2542,9 +2554,9 @@ $('trybtn').onclick = (e) => {
   try {
     localStorage.setItem(PREVIEW_KEY, JSON.stringify({ meta, midi: toBase64(midi) }));
   } catch {
-    return toast("L'aperçu n'a pas pu être préparé : l'espace de stockage est plein ou bloqué.");
+    return toast(t("L'aperçu n'a pas pu être préparé : l'espace de stockage est plein ou bloqué."));
   }
-  if (!window.open('index.html?preview', '_blank')) toast("Autorisez l'ouverture d'un nouvel onglet pour essayer la leçon.");
+  if (!window.open('index.html?preview', '_blank')) toast(t("Autorisez l'ouverture d'un nouvel onglet pour essayer la leçon."));
 };
 
 /* ---------- Drop zone ---------- */
@@ -2607,11 +2619,11 @@ async function start() {
   try {
     for (const k of KEYS) tunings[k.tuning] = await loadTuning(BASE, k.tuning);
   } catch {
-    $('doctitle').textContent = "Impossible de charger l'accord. Vérifiez la connexion, puis rechargez la page.";
+    $('doctitle').textContent = t("Impossible de charger l'accord. Vérifiez la connexion, puis rechargez la page.");
     return;
   }
   tuning = structuredClone(tunings['valiha-16']); // Its strings change in place with the key of the open draft (useTuning).
-  arpRoot = tuning.strings.findIndex((st) => st.name === 'do' && st.octave === 4);
+  arpRoot = tuning.strings.findIndex((st) => st.midi === 60);
   if (arpRoot < 0) arpRoot = pitchOrder(tuning).order[0];
   renderRoots();
   roll = createRoll($('roll'), {
@@ -2636,7 +2648,7 @@ async function start() {
     loopRange,
     warnIds: () => warnIds,
     pluck: (i) => pluckString(i),
-    hint: (t) => { rollHint = t; renderHint(); },
+    hint: (x) => { rollHint = x; renderHint(); },
     menu: showRollMenu,
     undo, redo,
     play: togglePlay,
