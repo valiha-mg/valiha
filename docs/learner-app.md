@@ -308,7 +308,7 @@ All data stays in `localStorage` on the device. Every read and write is in
 |---|---|---|
 | `valiha.progress.v1` | `progress.js` | Progress object (below) |
 | `valiha.settings.v1` | `settings.js` | Settings object (below). Also read by an inline script in the `<head>` of `index.html` and `studio.html`, so that the theme and hand colours apply before the first paint |
-| `valiha.tour.v1` | `tour.js` | `'done'` when the guided tour was shown |
+| `valiha.tour.v2` | `tour.js` | `'done'` when the guided tour was shown. Was `valiha.tour.v1`: the content of the tour changed (touch screen stop), so each learner sees it once more |
 | `valiha.preview.v1` | studio | `{ meta, midi }` of the studio preview (below) |
 | `valiha.studio.v1` | studio | Drafts of the studio (`docs/studio.md`). The learner app reads it for "Mes disques". It writes it only to add a draft ("Keep what I just played"), through `loadStore` and `saveStore` of `studio-model.js`; `open` and `view` do not change |
 | `valiha.disks.v1` | `disks.js` | Received discs of "Mes disques": `{ list: [{ id, meta, midi, added }] }` (section "Mes disques") |
@@ -688,7 +688,10 @@ annulaire (A), 5 auriculaire (Au).
 
 ### `app/src/tour.js`
 
-- `TOUR_KEY = 'valiha.tour.v1'` (value `'done'`).
+- `TOUR_KEY = 'valiha.tour.v2'` (value `'done'`). `v1` is not read: the
+  tour changed, so each learner sees it once more.
+- `setTourDemo(fn)`: `app.js` calls it once. The tour calls `fn` (the
+  hand demo, `ring.demo()`) on the touch screen stop "Jouer au toucher".
 - `tourSeen(storage)`: `true` when `'done'` is saved or the tour already
   ended in this page. With blocked storage it is `false` at each load.
 - `startTour({ phone = false } = {}, storage)`: returns
@@ -701,8 +704,12 @@ annulaire (A), 5 auriculaire (Au).
   feuille du pupitre"), the control on the left of the bottom bar
   ("Arrivée des notes"), wait mode ("Mode attente"), play ("Jouer"), the
   cabinet with the path ("Votre parcours", on a phone the "Parcours"
-  button). A hidden target is skipped (the cabinet in focus mode on a
-  computer). Step 2 follows the arrival of the
+  button). On a touch screen (`(pointer: coarse)`) the first stop is
+  "Jouer au toucher": "Touchez un point pour jouer sa corde. Touchez la
+  zone claire entre deux points, ou glissez vers l'extérieur entre eux,
+  pour jouer les deux cordes. Plusieurs doigts font un accord, un glissé
+  le long du cercle gratte." The ring shows the hand demo (`ring.demo()`).
+  A hidden target is skipped (the cabinet in focus mode on a computer). Step 2 follows the arrival of the
   notes (root `data-arrival`): in the radial modes it shows the ring, "Les
   notes arrivent sur le cercle", "Chaque note avance vers sa corde. Un
   cercle se referme sur la corde : jouez quand il la touche. Le centre du
@@ -1017,13 +1024,28 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 - `keyMap(tuning)`, `printedKeys(codes)`, `isTextField(el)`: computer keys
   (Screen, below). `keyMap` gives a key to the 8 lowest strings of each
   hand at most; the other strings have no key.
-- `bindPointer(svg, onString)`: touch and mouse on the ring. `pointerdown`
-  plays the string at once. A pressed pointer that slides plays each new
-  string it enters (a strum): one press for each entry, no repeat while it
-  stays on the string, a string that it leaves and enters again plays
-  again. The string under the pointer comes from
-  `document.elementFromPoint`, because the pointer capture keeps the
-  target. Each pointer has its own state (a `Map` by `pointerId`), so
+- `zoneAt(tuning, x, y, pairs)`: pure. The zone at point (x, y) in viewBox
+  units: a string index, a pair `[i, j]` or `null`. r is the distance to
+  the centre (300, 300); out of 178 to 300 it is `null`. i is the nearest
+  string by angle, j its neighbour on the circle on the other side of the
+  point (the last and the first strings are neighbours too). f = angle to i
+  / angle from i to j. f <= 0.3: string i, on the whole radius range. Else,
+  with `pairs` and r >= 228: `[i, j]`. Else `null` (the gap between two
+  strings).
+- `entered(prev, zone)`: pure. The strings to play when a pressed pointer
+  moves from zone `prev` into a new zone: a string always; a pair only when
+  `prev` is `null`. So a slide along the outside of the ring (a strum)
+  plays the strings it crosses and the pair zones stay silent.
+- `bindPointer(svg, tuning, onString, { pairs })`: touch and mouse on the
+  ring. `tuning` is a getter. The client point goes to viewBox units with
+  `svg.getScreenCTM().inverse()`, then `zoneAt` gives the zone.
+  `pairs` is `true` on a touch screen (`(pointer: coarse)`) out of the
+  tuner screen. `pointerdown` plays the zone at once: a string, or the two
+  strings of a pair together (a chord). A pressed pointer that slides plays
+  `entered(prev, zone)` at each zone change: a slide from inside the ring
+  to the outside plays the string it passes over, or both strings when it
+  passes between them. No repeat while the pointer stays in a zone, a
+  zone that it leaves and enters again plays again. Each pointer has its own state (a `Map` by `pointerId`), so
   several fingers play a chord. `pointerup`, `pointercancel` and
   `lostpointercapture` end the gesture. The ring has `touch-action: none`
   (no scroll, no pinch zoom that cancels a second finger) and no context
@@ -1063,6 +1085,11 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   `'courante'`). The guide calls `fingersFor` on the targets of both hands.
   `mark(i)`: string `i` is the current string of the tuner screen (class
   `cur`, a still ring; `-1` for none).
+  `demo()`: the hand demo of the guided tour on a touch screen. A drawn
+  hand (an SVG path, Web Animations, no library) loops: a tap on a string
+  point, a tap on a pair zone, a slide from the centre outwards between two
+  strings. The strings it plays light, with no sound. With
+  `prefers-reduced-motion` the hand stands still on a pair zone.
   `grade: 'perfect'` gives a larger glow in the bamboo colour.
   `light` and `wrong` also flash the finger of the string on its hand
   picture, and `guide` shows the fingers to play on the hand pictures
@@ -1116,7 +1143,10 @@ l'intérieur".
   writes the centre of the ring and the size of one unit on `.tube`
   (`--cx`, `--cy`, `--u`) for the count-in and the indicators at the
   centre (`.ringcount`, `.ringhud`).
-- Geometry in viewBox units: string points at radius 216 (radius 8). Lane
+- Geometry in viewBox units: string points at radius 216 (radius 8, 12
+  on a touch screen; the ring of `mark` and the pulse 9, 13 on a touch
+  screen). Pair zones (touch screen only, not in the tuner screen): radius
+  228 to 288. Lane
   `out`: from 224 (the edge of the point) to 340. Lane `in`: from 94 (the
   edge of the centre disc) to 208. A lane is a line of about 0.8 px in
   `--lane`, with a radial fade to the far end.
@@ -1171,8 +1201,9 @@ left, the right hand on the right. They replace the old text legend.
   scale(1.05)`, 120 units high, caption at y 594 (text 14 units, label 100
   by 20 units, so that it is 10 px or more at 1024 x 768). All its points are 285
   units or more from the centre (finger markers end at 263, palm arcs at
-  271, touch circles at 240), so a picture never covers the ring, the
-  strings or the markers, at any size. A tall membrane bump (up to 291 for
+  271), so a picture never covers the ring, the strings or the markers,
+  at any size. The pair zones of a touch screen end at 288: a picture
+  can cover their outer edge. A tall membrane bump (up to 291 for
   a short time) can pass under a fingertip. The pictures scale with the
   ring: about 114 px high at 1440 x 900, 93 px at 1280 x 720, 71 px at
   390 x 844, 62 px at 360 x 740. No layout change of the ring or the lanes.
@@ -1498,10 +1529,16 @@ From the mockup D.
 ### Ring and lanes
 
 - Ring view: the 8 to 24 strings of the valiha at the angles of the
-  tuning. The touch circles never overlap (56 units apart at 24 strings).
+  tuning. The touch targets come from `zoneAt` (`input.js`): a string zone
+  on 30 % of the angle on each side of a string, radius 178 to 300. On a
+  touch screen, the string points are bigger and light semi-transparent
+  pair zones are outside the ring, one between each two neighbour strings
+  (the last and the first too): radius 228 to 288, the middle 40 % of the
+  angle between the two strings. A press in a pair zone plays the two
+  strings together. No pair zone with a mouse, nor in the tuner screen.
   The names are 14 units high up to 22 strings, 13 above. Labels inside the
   tube, solfège name plus octave subscript. Each string is a button with an
-  invisible hit circle of radius 24 for touch and a label such as "Corde 5,
+  invisible circle of radius 24 (the area of the mouse cursor only) and a label such as "Corde 5,
   fa 4, main gauche". The centre of the ring is empty. Each hand shows one
   finger marker on each of its next strings, 3 at most, with no letter:
   the strings of the hand in the group, or else its next note and the notes

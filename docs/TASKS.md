@@ -268,3 +268,17 @@ Open:
    is taller than the screen and scrolls (about 60 px in French, 40 px in
    English). Was there before the i18n.
 
+## Feedback of Donovan, 2026-12-10
+
+Done:
+
+1. Touch screen: bigger string points (radius 12, pulse ring 13).
+2. Touch screen: light pair zones outside the ring, between each two
+   neighbour strings (radius 228 to 288). A tap plays the two strings
+   together. A slide from inside to outside plays the string it passes
+   over, or both strings between two points. A strum along the outside
+   leaves the pair zones silent. Not in the tuner screen, not with a mouse.
+3. Geometric hit test: `zoneAt` and `entered` in `input.js` (pure, tested
+   in `test/input.test.js`), `bindPointer(svg, tuning, onString, { pairs })`.
+4. Guided tour `valiha.tour.v2`: on a touch screen the first stop is "Jouer
+   au toucher", with a hand demo on the ring (`ring.demo()`).
