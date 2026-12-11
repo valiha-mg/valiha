@@ -56,15 +56,17 @@ export function entered(prev, zone) {
 
 // pointerdown plays at once: no click delay on touch screens. A pressed pointer that slides plays the strings of each
 // zone it enters (entered). Each pointer has its own state, so several fingers play together.
-// tuning(): the current tuning. pairs(): true when the pair zones play (touch screen, not on the tuner screen).
-export function bindPointer(svg, tuning, onString, { pairs = () => false } = {}) {
+// tuning(): the current tuning. pairs(): true when the pair zones play (touch screen or setting "Valiha chromatique",
+// not on the tuner screen). onPair(i, j): a pair zone; with no onPair, its two strings play.
+export function bindPointer(svg, tuning, onString, { pairs = () => false, onPair = null } = {}) {
   const zones = new Map(); // pointerId -> the zone under the pointer (zoneAt)
   // The capture keeps the event target, so the zone comes from the position in the viewBox.
   const zoneOf = (e) => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
     return zoneAt(tuning(), p.x, p.y, pairs());
   };
-  const play = (list) => { for (const i of list) onString(i); }; // A pair: two strings in the same tick, as a chord.
+  // A pair: two strings in the same tick, as a chord.
+  const play = (list) => { if (list.length === 2 && onPair) onPair(...list); else for (const i of list) onString(i); };
   svg.addEventListener('pointerdown', (e) => {
     const zone = zoneOf(e);
     zones.set(e.pointerId, zone);

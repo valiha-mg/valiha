@@ -2,7 +2,7 @@
 import { fingersFor, FINGER_NAMES } from './fingers.js';
 import { guideFingers, playedFinger, drawHands } from './hands.js';
 import { noteColor } from './membrane.js';
-import { noteLabel } from './tuning.js';
+import { noteLabel, noteName, semitoneBetween } from './tuning.js';
 import { t } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -56,14 +56,24 @@ export function createRing(svg, tuning, sheet) {
   // The centre disc: in the arrival modes "out" and "in" the app shows the next strings there (.ringhud).
   el(svg, 'circle', { cx: CX, cy: CY, r: 94, fill: 'var(--surface)', stroke: 'var(--tube-deep)', 'stroke-width': 1.5 });
 
-  // Touch screens: a pair zone in each gap between two neighbour strings, outside the wall. A touch there plays both
-  // strings (zoneAt in input.js, same limits). Under the hands and the strings.
+  // A pair zone in each gap between two neighbour strings, outside the wall. A touch there plays both strings, or with
+  // the setting "Valiha chromatique" the note between them (zoneAt in input.js, same limits). Under the hands and the
+  // strings. CSS shows the zones on touch screens and with "Valiha chromatique" (root data-chromatic), and then the
+  // name of the note between the strings (.pairnote, nothing when the valiha has all the notes between them).
+  // Names of the strings and of the pair notes: 14 up to 22 strings, smaller above, so that neighbour names stay apart.
+  const fs = Math.min(14, Math.round(300 / strings.length));
   const around = [...strings].sort((a, b) => norm(a.angle) - norm(b.angle));
   const gapAfter = (k) => (norm(around[(k + 1) % around.length].angle) - norm(around[k].angle) + 360) % 360 || 360;
-  if (touch && around.length > 1) around.forEach((s, k) => {
+  if (around.length > 1) around.forEach((s, k) => {
     const gap = gapAfter(k), a0 = s.angle + 0.3 * gap, a1 = s.angle + 0.7 * gap, big = a1 - a0 > 180 ? 1 : 0;
     const [x0, y0] = pt(228, a0), [x1, y1] = pt(288, a0), [x2, y2] = pt(288, a1), [x3, y3] = pt(228, a1);
     el(svg, 'path', { class: 'pair', 'aria-hidden': 'true', d: `M${x0},${y0} L${x1},${y1} A288,288 0 ${big} 1 ${x2},${y2} L${x3},${y3} A228,228 0 ${big} 0 ${x0},${y0} Z` });
+    const p = semitoneBetween(tuning, s, around[(k + 1) % around.length]);
+    if (p === null) return;
+    const [x, y] = pt(258, s.angle + 0.5 * gap), n = noteName(Math.round(p));
+    const text = el(svg, 'text', { class: 'pairnote', 'aria-hidden': 'true', x, y: y + 5, 'text-anchor': 'middle', 'font-size': fs, 'font-family': 'var(--font-text)' });
+    text.textContent = n.name;
+    el(text, 'tspan', { 'font-size': Math.round(fs * 0.65), dy: 3 }).textContent = n.octave;
   });
 
   // Hands: an arc for the palm, and up to 3 finger markers on the strings. A marker has no letter: its title names
@@ -84,8 +94,6 @@ export function createRing(svg, tuning, sheet) {
 
   // Strings. Bigger points on touch screens. The invisible circle of radius 24 only gives the pointer cursor: the hit
   // test is zoneAt in input.js.
-  // Names: 14 up to 22 strings, smaller above, so that neighbour names stay apart.
-  const fs = Math.min(14, Math.round(300 / strings.length));
   const labels = []; // labels[i]: the note name of string i inside the ring, which pulses when the string sounds.
   const strEls = strings.map((s) => {
     const g = el(svg, 'g', {

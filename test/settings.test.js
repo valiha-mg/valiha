@@ -15,7 +15,7 @@ test('key and defaults', () => {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-    membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto',
+    membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false,
   });
 });
 
@@ -80,11 +80,11 @@ test('save then load gives the same settings; save never throws', () => {
   assert.doesNotThrow(() => saveSettings(s, broken));
 });
 
-test('applySettings sets or removes data-theme, data-hands, data-arrival and data-focus', () => {
+test('applySettings sets or removes data-theme, data-hands, data-arrival, data-focus and data-chromatic', () => {
   const attrs = {};
   const root = { dataset: attrs, removeAttribute: (name) => { delete attrs[name.slice(5)]; } };
-  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: true }, root);
-  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: '' });
+  applySettings({ ...DEFAULTS, theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: true, chromatic: true }, root);
+  assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: '', chromatic: '' });
   applySettings({ ...DEFAULTS, focus: 'full' }, root);
   assert.equal(attrs.focus, 'full');
   applySettings(DEFAULTS, root);

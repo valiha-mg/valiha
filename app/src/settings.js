@@ -12,7 +12,7 @@ export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
-  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto',
+  membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false,
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -42,6 +42,7 @@ const RULES = {
   sound: oneOf(...SOUNDS.map((x) => x.id)),
   chordTolerance: oneOf(...TOLERANCES),
   lang: oneOf('auto', 'fr', 'en'), // 'auto': the browser language (i18n.js).
+  chromatic: bool, // Between two neighbour strings: the note that the valiha has not, not the two strings.
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
@@ -78,6 +79,8 @@ export function applySettings(s, root = document.documentElement) {
   else root.dataset.arrival = s.arrival;
   if (s.focus) root.dataset.focus = s.focus === 'full' ? 'full' : '';
   else root.removeAttribute('data-focus');
+  if (s.chromatic) root.dataset.chromatic = '';
+  else root.removeAttribute('data-chromatic');
 }
 
 /* ---------- Dialog ---------- */
@@ -116,6 +119,7 @@ const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
     <fieldset><legend>${t('Couleurs des mains')}</legend><div class="set-choices">${radios('hands', [['default', t('Vert et rouge'), dots('default')], ['bleu-orange', t('Bleu et orange'), dots('bleu-orange')]])}</div></fieldset>
     <fieldset aria-describedby="set-fingering-help"><legend>${t('Doigté')}</legend><div class="set-choices">${radios('fingering', [['courante', t('Méthode courante')], ['trois', t('Trois doigts')]])}</div>
       <p class="set-help" id="set-fingering-help">${t('Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.')}</p></fieldset>
+    <div class="set-field"><label class="set-check" title="${t('Entre deux cordes voisines : la note qui manque, au lieu des deux cordes.')}"><input type="checkbox" name="chromatic">${t('Valiha chromatique')}</label></div>
   </section>
   <section class="set-group" data-tune hidden><h3 class="label">${t('Accordage')}</h3>
     <div class="set-field"><p class="set-state"></p>

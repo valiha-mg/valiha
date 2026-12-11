@@ -371,6 +371,14 @@ what I just played"). The studio reads it and deletes it with its draft.
 - `transposeOf(inst)` returns the transposition of an instrument in whole
   semitones: `Math.round` of the mean of `pitch - defaultStrings(n,
   keyOf(inst))[i].pitch`.
+- `semitoneBetween(tuning, a, b)`: the note that the pair zone between the
+  neighbour strings `a` and `b` (string objects) plays with "Valiha
+  chromatique". The whole notes strictly between their `midi` that no
+  string of the valiha has; the nearest to the middle, the lower one on a
+  tie. Its pitch keeps the cents of the lower string (`pitch - midi`).
+  `null` when there is none. Examples on `valiha-16`: do 4 and mi 4 give
+  do♯ 4 (ré 4 is a string), mi 4 and sol 4 give fa♯ 4, si 5 and do 6 give
+  `null`.
 - `changedStrings(tuning)` returns the number of strings with a pitch
   (`pitch`, else `midi`) or a hand that is not the one of
   `defaultStrings(n, keyOf(tuning))`. It takes an instrument or a tuning.
@@ -601,6 +609,7 @@ cabinet" and section "Repertoire").
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
+| `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing; the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
@@ -1052,12 +1061,15 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   moves from zone `prev` into a new zone: a string always; a pair only when
   `prev` is `null`. So a slide along the outside of the ring (a strum)
   plays the strings it crosses and the pair zones stay silent.
-- `bindPointer(svg, tuning, onString, { pairs })`: touch and mouse on the
+- `bindPointer(svg, tuning, onString, { pairs, onPair })`: touch and mouse on the
   ring. `tuning` is a getter. The client point goes to viewBox units with
   `svg.getScreenCTM().inverse()`, then `zoneAt` gives the zone.
-  `pairs` is `true` on a touch screen (`(pointer: coarse)`) out of the
-  tuner screen. `pointerdown` plays the zone at once: a string, or the two
-  strings of a pair together (a chord). A pressed pointer that slides plays
+  `pairs` is `true` on a touch screen (`(pointer: coarse)`) or with the
+  setting `chromatic`, out of the tuner screen. `pointerdown` plays the
+  zone at once: a string, or the two strings of a pair together (a chord).
+  With `onPair(i, j)` a pair calls it in place of the two strings: the app
+  plays the two strings, or with `chromatic` the note of
+  `semitoneBetween` (sound only: no string lights, no score). A pressed pointer that slides plays
   `entered(prev, zone)` at each zone change: a slide from inside the ring
   to the outside plays the string it passes over, or both strings when it
   passes between them. No repeat while the pointer stays in a zone, a
@@ -1581,6 +1593,13 @@ From the mockup D.
   (the last and the first too): radius 228 to 288, the middle 40 % of the
   angle between the two strings. A press in a pair zone plays the two
   strings together. No pair zone with a mouse, nor in the tuner screen.
+  Setting "Valiha chromatique" (root `data-chromatic`): the pair zones
+  show and play also with a mouse, each with the name of its note
+  (`.pairnote`, radius 258, the size of the string names, octave
+  subscript; no name when the valiha has all the notes between the two
+  strings). A press plays that note, or nothing. On `valiha-16` the zones
+  give do♯, ré♯, fa♯, sol♯ and la♯ of each octave, and la 3 and la♯ 3
+  next to string 1.
   The names are 14 units high up to 22 strings, 13 above. Labels inside the
   tube, solfège name plus octave subscript. Each string is a button with an
   invisible circle of radius 24 (the area of the mouse cursor only) and a label such as "Corde 5,

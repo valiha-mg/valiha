@@ -23,7 +23,7 @@ import { createMembrane, lift, noteColor } from './membrane.js';
 import { createLanes, createOverview, FALL } from './lanes.js';
 import { createRadial } from './radial.js';
 import { createAudio } from './audio.js';
-import { buildInstrument, KEYS, keyOf as tuningKey, transposeOf } from './tuning.js';
+import { buildInstrument, KEYS, keyOf as tuningKey, transposeOf, semitoneBetween } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument, shiftWhy } from './retune.js';
 import { loadInstruments, saveInstruments, makeInstrument, copyName, isPreset } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
@@ -770,6 +770,14 @@ function press(i, velocity = 100, at = null, real = performance.now()) {
   ring.light(i, r?.grade);
   lanes.light(i);
   if (r?.grade) onHit(r); // grade null: a note of a chord that waits for its other notes.
+}
+
+// A pair zone of the ring: its two strings. With "Valiha chromatique": the note between them that the valiha has not
+// (semitoneBetween), or nothing. That note is no string: it sounds, with no light and no score.
+function pressPair(i, j) {
+  if (!settings.chromatic) { press(i); press(j); return; }
+  const p = semitoneBetween(tuning, tuning.strings[i], tuning.strings[j]);
+  if (p !== null && !tuneOn()) audio.pluck(p);
 }
 
 /* ---------- Transport ---------- */
@@ -1857,7 +1865,7 @@ async function start() {
   }
   clearTimeout(slow);
   applyInstrument(false);
-  bindPointer($('ring'), () => tuning, press, { pairs: () => coarse.matches && !tuneOn() });
+  bindPointer($('ring'), () => tuning, press, { pairs: () => (coarse.matches || settings.chromatic) && !tuneOn(), onPair: pressPair });
   setTourDemo(() => ring.demo());
   bindKeys(codes, press, () => (tapping ? tap() : togglePlay())); // Space is a tap during a session of taps.
 

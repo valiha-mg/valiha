@@ -335,8 +335,20 @@ Done:
    the strings by one octave per click (do 4 to do 6 in two clicks). The
    pitch range of a string is now 24 to 108 (do 1 to do 8).
 
+5. Delete a valiha: "Supprimer « <name> »…" in the header menu of the
+   valihas too, with the dialog of the app to confirm (also from "Gérer").
+6. String 24 of the standard strings is ré 7 (98), not fa 3: the strings
+   always go up.
+7. Fingering from the position on the ring, on every valiha: thumbs in the
+   top half, the other fingers from the equator down.
+8. Setting "Valiha chromatique" (tab Valiha, off by default): a pair zone
+   plays the missing note between its two strings, or nothing.
+
 Open:
 
 1. Help "Jouer les cordes" on a phone (390 x 844 and smaller): the dialog
-   scrolls (content 991 px for 810 px). It was so before 2026-12-11. The
-   memory rule says no scroll in a dialog: use shorter texts or more tabs.
+   scrolls (content 991 px for 810 px before 2026-12-11, 1010 px after the
+   sentence on "Valiha chromatique"). The memory rule says no scroll in a
+   dialog: use shorter texts or more tabs.
+2. Settings on a phone of 360 x 740: the body of the dialog scrolls by
+   29 px on all tabs (480 px for 451 px). It was so before 2026-12-11.

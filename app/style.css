@@ -393,8 +393,14 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .handcap text { fill: var(--cap); font: 700 14px var(--font-mono); }
 /* Touch screens: the pair zones between two neighbour strings (ring.js). Not on the tuner screen, not in the
    studio (its ring does not play). The hand of the guided tour demo (ring.js demo()). */
-#ring .pair { fill: var(--tube-deep); opacity: .14; pointer-events: none; }
-.app[data-mode="tune"] #ring .pair, .studio #ring .pair { display: none; }
+#ring :is(.pair, .pairnote) { display: none; pointer-events: none; }
+#ring .pair { fill: var(--tube-deep); opacity: .14; }
+#ring .pairnote { fill: var(--muted); font-weight: 600; }
+@media (pointer: coarse) { #ring .pair { display: inline; } }
+/* Setting "Valiha chromatique" (root data-chromatic): the zones also with a mouse, and the name of the note between the
+   two strings. */
+:root[data-chromatic] #ring :is(.pair, .pairnote) { display: inline; }
+:root .app[data-mode="tune"] #ring :is(.pair, .pairnote), :root .studio #ring :is(.pair, .pairnote) { display: none; }
 #ring .demo { pointer-events: none; }
 .str { cursor: pointer; }
 .str .ring { fill: none; stroke: var(--bamboo); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }

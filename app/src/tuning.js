@@ -38,6 +38,17 @@ export function buildTuning(json) {
   };
 }
 
+// Setting "Valiha chromatique": the note that the pair zone between the neighbour strings a and b plays. It is the note
+// between their notes that no string of the valiha has, the nearest one to the middle (the lower one when two are as
+// near). Its pitch keeps the cents of the lower string. null when the valiha has all the notes between them.
+// On valiha-16 the pairs give do♯, ré♯, fa♯, sol♯ and la♯ in each octave.
+export function semitoneBetween(tuning, a, b) {
+  const [lo, hi] = a.midi < b.midi ? [a, b] : [b, a], have = new Set(tuning.strings.map((s) => s.midi)), mid = (lo.midi + hi.midi) / 2;
+  let best = null;
+  for (let m = lo.midi + 1; m < hi.midi; m++) if (!have.has(m) && (best === null || Math.abs(m - mid) < Math.abs(best - mid))) best = m;
+  return best === null ? null : best + (lo.pitch ?? lo.midi) - lo.midi;
+}
+
 export function stringForMidi(tuning, midi) {
   return tuning.strings.findIndex((s) => s.midi === midi);
 }

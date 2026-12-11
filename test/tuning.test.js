@@ -76,3 +76,25 @@ test('changedStrings counts against the standard strings of the key', () => {
   assert.equal(changedStrings(buildInstrument({ id: 'valiha-16-sol', name: 'x', strings: defaultStrings(16) })), 2);
   assert.equal(changedStrings(buildInstrument({ id: 'a', name: 'x', strings: defaultStrings(16, 'sol') })), 0);
 });
+
+test('semitoneBetween: the missing note nearest the middle of two neighbour strings, or null', async () => {
+  const { semitoneBetween, buildInstrument, defaultStrings, noteLabel } = await import('../app/src/tuning.js');
+  const t = buildInstrument({ id: 'valiha-16', name: 'x', strings: defaultStrings(16) });
+  const at = (m) => t.strings.find((s) => s.midi === m);
+  const between = (a, b) => semitoneBetween(t, at(a), at(b));
+  assert.equal(between(60, 64), 61); // do 4, mi 4: ré 4 is a string, do♯ and ré♯ are as near, the lower one.
+  assert.equal(between(64, 60), 61); // Same pair in the other order.
+  assert.equal(between(64, 67), 66); // mi 4, sol 4: fa 4 is a string, fa♯ 4.
+  assert.equal(between(62, 65), 63); // ré 4, fa 4: ré♯ 4.
+  assert.equal(between(69, 72), 70); // la 4, do 5: la♯ 4.
+  assert.equal(between(67, 71), 68); // sol 4, si 4: sol♯ 4.
+  assert.equal(semitoneBetween(t, { midi: 64, pitch: 64 }, { midi: 65, pitch: 65 }), null); // mi, fa: no note between.
+  // The ring pairs of valiha-16 give each sharp of the range.
+  const around = [...t.strings].sort((a, b) => ((a.angle + 360) % 360) - ((b.angle + 360) % 360));
+  const got = new Set(around.map((s, k) => semitoneBetween(t, s, around[(k + 1) % around.length])).filter((p) => p !== null));
+  for (let m = 61; m < 84; m++) if ([1, 3, 6, 8, 10].includes(m % 12)) assert.ok(got.has(m), noteLabel(m, 'fr'));
+  // The cents of the lower string.
+  const tuned = buildInstrument({ id: 'x', name: 'x', strings: defaultStrings(16).map((s) => ({ ...s, pitch: s.pitch - 0.2 })) });
+  const lo = tuned.strings.find((s) => s.midi === 60), hi = tuned.strings.find((s) => s.midi === 64);
+  assert.ok(Math.abs(semitoneBetween(tuned, lo, hi) - 60.8) < 1e-9);
+});
