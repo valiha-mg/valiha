@@ -18,14 +18,16 @@ function detect() {
 }
 
 export const lang = detect();
-const dict = lang === 'en' ? EN : {};
+const table = (l) => (l === 'en' ? EN : {});
+const dict = table(lang);
 const norm = (s) => s.trim().replace(/\s+/g, ' ');
 
 // {name} in the text takes vars.name.
 export const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s);
 // A key can end with |context when one French text has two English texts: t('Annuler|défaire') gives
-// 'Annuler' in French and the English text of the whole key.
-export const t = (key, vars) => fill(dict[key] ?? key.split('|')[0], vars);
+// 'Annuler' in French and the English text of the whole key. l: a language other than the interface language (the
+// video of a take).
+export const t = (key, vars, l = lang) => fill(table(l)[key] ?? key.split('|')[0], vars);
 // Plural: the text one or other for the count n (French: 0 and 1 take one; English: only 1). {n} is the count.
 const plural = new Intl.PluralRules(lang);
 export const tn = (n, one, other, vars) => t(plural.select(n) === 'one' ? one : other, { n, ...vars });

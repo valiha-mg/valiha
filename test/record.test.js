@@ -61,3 +61,8 @@ test('notes of the trimmed part: no note', () => {
   assert.deepEqual(takeNotes([], 0, 1000), { notes: [], startBeat: 1 });
   assert.deepEqual(takeNotes([{ string: 1, ms: 1500, velocity: 100 }], 0, 1000), { notes: [], startBeat: 1 });
 });
+
+test('takeNotes: the notes that the app played in listen mode are kept with the strings of the player', () => {
+  const r = takeNotes([{ string: 1, ms: 1000, velocity: 100, by: 'app' }, { string: 2, ms: 2000, velocity: 90, by: 'player' }], 0, 5000);
+  assert.deepEqual(r.notes.map((n) => n.string), [1, 2]);
+});

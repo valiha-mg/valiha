@@ -93,8 +93,10 @@ export function depth(p, out) {
 
 
 // reduce: true when the system asks for reduced motion (no fade of the hit notes, no fade of the lanes, no effects).
-export function createRadial(canvas, svg, tuning, C, reduce) {
-  const F = fit(canvas, svg), S = tuning.strings;
+// size: px. With it the canvas gets this fixed size and no place on the screen (the video of a take, recvideo.js).
+export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
+  if (size) canvas.width = canvas.height = size;
+  const F = size ? { ctx: canvas.getContext('2d'), size } : fit(canvas, svg), S = tuning.strings;
   const dim = { left: 1, right: 1 }; // Alpha of the lanes of each hand, eased to its target.
   const hitAt = new WeakMap(); // note -> frame time of its first frame as a hit, for its fade and its effect
   const missAt = new WeakMap(); // note -> frame time of its first frame as a miss, for its effect
@@ -108,7 +110,8 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
     // t: song time. notes: sorted by time, ghost notes included (note.ghost: pale orb, no trail, no approach circle,
     // no effect). gradeOf(noteId): 'perfect' | 'good' | 'miss' | null, never called for a ghost note.
     // now: seconds of the frame clock. opts: { mode: 'out' | 'in', waiting: Set(noteId), beat: song seconds of one beat, effects: false to stop the
-    // fade of the hit notes, the flame and the hit and miss effects }.
+    // fade of the hit notes, the flame and the hit and miss effects, gradeAt(noteId): the frame clock time of the grade,
+    // else the first frame that shows it }.
     draw(t, notes, gradeOf, now, opts) {
       const { size } = F;
       const ctx = F.ctx;
@@ -179,7 +182,7 @@ export function createRadial(canvas, svg, tuning, C, reduce) {
         if (dt < -LATE || n.ghost) continue; // Past the string point: effects run for at most 1 s after the grade.
         const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.midi)}`];
         if (!grade) { hitAt.delete(n); missAt.delete(n); } // A new run clears the grades.
-        else { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, now); }
+        else { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, opts.gradeAt?.(n.id) ?? now); }
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a), [px, py] = at(DOT, s);
         ctx.strokeStyle = col;
         if (!grade) {

@@ -96,7 +96,8 @@ not built (task 3b).
   for the ring view.
 - Interface in French and English (`i18n.js`). The French text of the
   source is the key; `t('Accorder')` gives the English text of the `en-*.js`
-  files. The language is the setting "Langue" of the learner app, else the
+  files. A third argument gives another language (`t(key, vars, 'en')`, the
+  video of a take). The language is the setting "Langue" of the learner app, else the
   first browser language in French or English, else English. The studio
   follows the same setting. A change of language reloads the page. Static
   text of the pages: `translatePage()` at load (text nodes, `aria-label`,

@@ -489,19 +489,20 @@ try {
   </footer>
 </dialog>
 
-<!-- Dialog of a take (app.js, openTake): listen, trim, share, download, keep or delete. No scroll. Two tabs in the
-     same cell: "Son" (the WAV) and "Vidéo" (recvideo.js), named "Image" when the browser cannot record a video. -->
+<!-- Dialog of a take (app.js, openTake): listen, trim, share, download, keep or delete. No scroll. Four tabs in the
+     same cell: "Son" (the WAV), "Vidéo" (recvideo.js, named "Image" when the browser cannot record a video), "Contenu"
+     and "Textes" (the options of the video). -->
 <dialog class="settings instdlg recdlg" id="recdlg" aria-labelledby="recdlgtitle">
   <header><h2 id="recdlgtitle"></h2>
     <button class="ibtn" id="recx" type="button" aria-label="Fermer" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
     <div class="set-tabs" id="rectabs" role="tablist" aria-labelledby="recdlgtitle">
       <button type="button" role="tab" id="rectab-audio" aria-controls="recaudio" aria-selected="true" tabindex="0">Son</button>
       <button type="button" role="tab" id="rectab-video" aria-controls="recvideo" aria-selected="false" tabindex="-1">Vidéo</button>
+      <button type="button" role="tab" id="rectab-content" aria-controls="reccontent" aria-selected="false" tabindex="-1">Contenu</button>
+      <button type="button" role="tab" id="rectab-texts" aria-controls="rectexts" aria-selected="false" tabindex="-1">Textes</button>
     </div></header>
   <div class="set-body">
     <div class="set-panel" role="tabpanel" id="recaudio" aria-labelledby="rectab-audio">
-      <div class="set-field"><label for="rectitle">Titre</label>
-        <input id="rectitle" type="text" maxlength="80" autocomplete="off" spellcheck="false"></div>
       <p class="reclesson" id="reclesson" hidden></p>
       <div class="recwave">
         <canvas id="recwave" aria-hidden="true"></canvas>
@@ -525,6 +526,41 @@ try {
         <button class="btn" id="recstop" type="button" hidden>Arrêter</button>
       </div>
       <p class="recnote" id="recnote">Gardez la page ouverte pendant la création.</p>
+    </div>
+    <!-- The options of the video (app.js, recOptions): the name of each control is rv- and the key of the option. -->
+    <div class="set-panel" role="tabpanel" id="reccontent" aria-labelledby="rectab-content" hidden>
+      <div class="set-group recchecks">
+        <label class="set-check"><input type="checkbox" name="rv-names">Noms des notes sur les cordes</label>
+        <label class="set-check"><input type="checkbox" name="rv-centre">Note jouée au centre</label>
+        <label class="set-check"><input type="checkbox" name="rv-membrane">Membrane</label>
+        <label class="set-check"><input type="checkbox" name="rv-lights">Lumières (traînées, éclairs, explosions)</label>
+        <label class="set-check"><input type="checkbox" name="rv-hands">Mains et doigts</label>
+      </div>
+      <fieldset><legend>Arrivée des notes</legend><div class="set-choices">
+        <label><input type="radio" name="rv-arrival" value="out">Extérieur</label>
+        <label><input type="radio" name="rv-arrival" value="in">Intérieur</label>
+        <label><input type="radio" name="rv-arrival" value="none">Aucune</label></div></fieldset>
+      <div class="set-pair">
+        <fieldset><legend>Thème</legend><div class="set-choices">
+          <label><input type="radio" name="rv-theme" value="light">Clair</label>
+          <label><input type="radio" name="rv-theme" value="dark">Sombre</label></div></fieldset>
+        <fieldset><legend>Format</legend><div class="set-choices">
+          <label><input type="radio" name="rv-format" value="square">Carré</label>
+          <label><input type="radio" name="rv-format" value="vertical">Vertical</label></div></fieldset>
+      </div>
+      <fieldset><legend>Langue</legend><div class="set-choices">
+        <label lang="fr"><input type="radio" name="rv-lang" value="fr">Français (do, ré, mi)</label>
+        <label lang="en"><input type="radio" name="rv-lang" value="en">English (C, D, E)</label></div></fieldset>
+    </div>
+    <div class="set-panel" role="tabpanel" id="rectexts" aria-labelledby="rectab-texts" hidden>
+      <div class="set-field"><label for="rectitle">Titre</label>
+        <input id="rectitle" type="text" maxlength="80" autocomplete="off" spellcheck="false"></div>
+      <div class="set-field"><label for="recsub">Sous-titre</label>
+        <input id="recsub" name="rv-subtitle" type="text" maxlength="80" autocomplete="off" spellcheck="false"></div>
+      <div class="set-field"><label for="recby">Joué par</label>
+        <input id="recby" name="rv-by" type="text" maxlength="60" autocomplete="off" spellcheck="false"></div>
+      <label class="set-check"><input type="checkbox" name="rv-duration">Durée</label>
+      <p class="recsign"><span>Signature</span><svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg><b>valiha.mg</b></p>
     </div>
   </div>
   <footer>

@@ -47,8 +47,9 @@ export function goertzel(x, f, sampleRate) {
 const pt = (r, a) => `${(CX + r * Math.sin(a * Math.PI / 180)).toFixed(1)},${(CY - r * Math.cos(a * Math.PI / 180)).toFixed(1)}`;
 
 // svg: the ring (ring.js), made again by createRing, so make the membrane again after it.
-// The layer goes under the hands and the strings.
-export function createMembrane(svg, tuning) {
+// The layer goes under the hands and the strings. clock: a function that gives the time in seconds. With it the layer
+// draws only on draw() (the video of a take, recvideo.js); else on its own frames, with performance.now().
+export function createMembrane(svg, tuning, clock = null) {
   const n = tuning.strings.length, w = reach(n);
   const g = document.createElementNS(NS, 'g');
   g.setAttribute('class', 'membrane');
@@ -62,7 +63,7 @@ export function createMembrane(svg, tuning) {
   const bumps = new Map(), paths = new Map();
   const buf = new Float32Array(SIZE);
   let raf = 0, last = 0;
-  const now = () => performance.now() / 1000;
+  const now = clock ?? (() => performance.now() / 1000);
 
   const levelOf = (b, t) => (b.follow ? b.level : Math.exp(-(t - b.t0) / TAU));
   const heightOf = (b, t) => b.from + (b.s * levelOf(b, t) - b.from) * attack(t - b.t0);
@@ -98,9 +99,9 @@ export function createMembrane(svg, tuning) {
       }
       paths.get(i).setAttribute('d', `M${out.join('L')}L${back.join('L')}Z`);
     }
-    raf = bumps.size ? requestAnimationFrame(frame) : 0;
+    raf = bumps.size && !clock ? requestAnimationFrame(frame) : 0;
   }
-  frame(performance.now()); // The base line at rest.
+  frame(now() * 1000); // The base line at rest.
 
   return {
     // String i sounds, strength 0 to 1. follow: the microphone heard it, so its height follows samples().
@@ -115,7 +116,7 @@ export function createMembrane(svg, tuning) {
         paths.set(i, p);
       }
       bumps.set(i, { s: lift(strength), t0: t, from: old ? heightOf(old, t) : 0, follow, level: 1, target: 1, ref: 0, at: t });
-      if (!raf) { last = t; raf = requestAnimationFrame(frame); }
+      if (!raf && !clock) { last = t; raf = requestAnimationFrame(frame); }
     },
     // One block of the microphone, after its gain. The height of a heard string is its amplitude now
     // (harmonics 1 and 2) over its top amplitude since the pluck.
@@ -132,5 +133,7 @@ export function createMembrane(svg, tuning) {
         b.at = now();
       }
     },
+    // One frame at the time of the clock (only with a clock).
+    draw: () => frame(now() * 1000),
   };
 }

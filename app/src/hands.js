@@ -1,7 +1,7 @@
 // Hand pictures in the bottom corners of the ring: the left hand on the left, the right hand on the right.
 // The fingers to play take the hand colour. The finger that plays flashes in the colour of its note.
 import { fingersFor } from './fingers.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -70,10 +70,10 @@ function el(parent, tag, attrs) {
 // Place of the left hand in the ring (viewBox 600 x 600): the bottom left corner, out of the radius of the
 // finger markers and of the palm arcs (271): its nearest point is 285 from the centre. The right hand is its mirror.
 const PLACE = 'translate(-6,440) scale(1.05)';
-const CAPTION = { left: t('Main gauche'), right: t('Main droite') };
 
-// Draws both hands at the end of svg (on top of the ring). Returns { show(hand, fingers), play(hand, finger, colour) }.
-export function drawHands(svg) {
+// Draws both hands at the end of svg (on top of the ring). l: the language of the captions (the video of a take can
+// have its own). Returns { show(hand, fingers), play(hand, finger, colour) }.
+export function drawHands(svg, l = lang) {
   const fingers = { left: new Map(), right: new Map() };
   const timers = new Map();
   for (const h of ['left', 'right']) {
@@ -90,7 +90,7 @@ export function drawHands(svg) {
     // Caption: a typed paper label (style.css, .handcap).
     const x = h === 'left' ? 48 : 552, cap = el(g, 'g', { class: 'handcap' });
     el(cap, 'rect', { x: x - 50, y: 579, width: 100, height: 20, rx: 1.5 });
-    el(cap, 'text', { x, y: 593.8, 'text-anchor': 'middle' }).textContent = CAPTION[h];
+    el(cap, 'text', { x, y: 593.8, 'text-anchor': 'middle' }).textContent = t(h === 'left' ? 'Main gauche' : 'Main droite', null, l);
   }
   return {
     // The fingers to play of hand h: list of fingers 1 to 5.

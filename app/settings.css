@@ -157,6 +157,11 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .recmake progress { flex: 1; min-width: 0; accent-color: var(--bamboo); }
 .recnote { margin: 0; color: var(--muted); font-size: 13px; }
 .recvid[data-image] :is(.recmake, .recnote) { display: none; }
+/* Tabs "Contenu" and "Textes": the options of the video. The fixed signature: a muted label, the emblem, the address. */
+.recdlg .recchecks { gap: 8px; }
+.recsign { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+.recsign > span { margin-right: 4px; color: var(--muted); font-weight: 600; }
+.recsign .mark { width: 18px; height: 18px; flex: none; color: var(--fg); }
 .recdlg > footer .ibtn { margin-right: auto; }
 
 /* Tuner screen "Accorder". It takes the place of the content of the sheet when .app has data-mode="tune"

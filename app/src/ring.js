@@ -3,7 +3,7 @@ import { fingersFor, FINGER_NAMES } from './fingers.js';
 import { guideFingers, playedFinger, drawHands } from './hands.js';
 import { noteColor } from './membrane.js';
 import { noteLabel, noteName, semitoneBetween } from './tuning.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const CX = 300, CY = 300;
@@ -29,8 +29,8 @@ function el(parent, tag, attrs) {
 }
 
 // sheet: { name: [element], hand: [element] }, the HTML elements that name the next string, its hand and its finger
-// (on the sheet, at the centre of the ring).
-export function createRing(svg, tuning, sheet) {
+// (on the sheet, at the centre of the ring). l: the language of the note names on the ring (the video of a take).
+export function createRing(svg, tuning, sheet, l = lang) {
   svg.replaceChildren();
   const strings = tuning.strings;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -70,7 +70,7 @@ export function createRing(svg, tuning, sheet) {
     el(svg, 'path', { class: 'pair', 'aria-hidden': 'true', d: `M${x0},${y0} L${x1},${y1} A288,288 0 ${big} 1 ${x2},${y2} L${x3},${y3} A228,228 0 ${big} 0 ${x0},${y0} Z` });
     const p = semitoneBetween(tuning, s, around[(k + 1) % around.length]);
     if (p === null) return;
-    const [x, y] = pt(258, s.angle + 0.5 * gap), n = noteName(Math.round(p));
+    const [x, y] = pt(258, s.angle + 0.5 * gap), n = noteName(Math.round(p), l);
     const text = el(svg, 'text', { class: 'pairnote', 'aria-hidden': 'true', x, y: y + 5, 'text-anchor': 'middle', 'font-size': fs, 'font-family': 'var(--font-text)' });
     text.textContent = n.name;
     el(text, 'tspan', { 'font-size': Math.round(fs * 0.65), dy: 3 }).textContent = n.octave;
@@ -107,15 +107,16 @@ export function createRing(svg, tuning, sheet) {
     el(g, 'circle', { class: 'ring', cx: x, cy: y, r: touch ? 13 : 9 });
     el(g, 'circle', { class: 'dot', cx: x, cy: y, r: touch ? 12 : 8, fill: col, stroke: 'var(--surface)', 'stroke-width': 2 });
     const label = el(g, 'text', { x: lx, y: ly + 5, 'text-anchor': 'middle', 'font-size': fs, fill: col, 'font-family': 'var(--font-text)', 'font-weight': 600 });
-    label.textContent = s.name;
+    const nm = noteName(Math.round(s.pitch ?? s.midi), l);
+    label.textContent = nm.name;
     label.style.transformBox = 'fill-box';
     label.style.transformOrigin = 'center';
     labels[s.index] = label;
-    el(label, 'tspan', { 'font-size': Math.round(fs * 0.65), dy: 3, fill: 'var(--muted)' }).textContent = s.octave;
+    el(label, 'tspan', { 'font-size': Math.round(fs * 0.65), dy: 3, fill: 'var(--muted)' }).textContent = nm.octave;
     el(g, 'circle', { cx: x, cy: y, r: 24, fill: 'transparent' });
     return g;
   });
-  const pics = drawHands(svg);
+  const pics = drawHands(svg, l);
 
   // fingers: string index -> finger of the current guide. method: the last fingering method of the guide.
   let fingers = new Map(), method = 'courante';
@@ -137,9 +138,10 @@ export function createRing(svg, tuning, sheet) {
   // the next strings of each hand (one marker on each of the first 3, the first marker filled).
   // strum: true when the group is a strum (the starts differ), false for a chord or one note.
   // method: the fingering method (fingers.js), else the last one. Each hand gets its fingers from its targets.
+  // Returns false when nothing changed.
   function guide(group, targets, strum = false, m = method) {
     const key = `${group}|${targets.left}|${targets.right}|${strum}|${m}`;
-    if (key === lastKey) return;
+    if (key === lastKey) return false;
     lastKey = key;
     method = m;
     const play = guideFingers(targets, tuning, method);

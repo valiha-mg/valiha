@@ -16,7 +16,19 @@ test('key and defaults', () => {
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
     membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false, recCount: false,
+    video: {},
   });
+});
+
+test('video: only the valid choices of the learner, the others follow the screen', () => {
+  const v = loadSettings(saved({ video: {
+    names: false, centre: true, membrane: 'yes', lights: false, hands: true, arrival: 'none', theme: 'dark', format: 'vertical',
+    lang: 'en', by: 'Rado', duration: false, title: 'Ma prise', subtitle: 'x', extra: 1,
+  } })).video;
+  assert.deepEqual(v, { names: false, centre: true, lights: false, hands: true, arrival: 'none', theme: 'dark', format: 'vertical', lang: 'en', by: 'Rado', duration: false });
+  assert.deepEqual(loadSettings(saved({ video: { arrival: 'fall', theme: 'system', format: 'round', lang: 'de', by: 3 } })).video, {});
+  assert.equal(loadSettings(saved({ video: { by: 'x'.repeat(100) } })).video.by.length, 60);
+  for (const bad of [null, 'video', [1], 2]) assert.deepEqual(loadSettings(saved({ video: bad })).video, {});
 });
 
 test('lang: auto, fr or en, else auto', () => {

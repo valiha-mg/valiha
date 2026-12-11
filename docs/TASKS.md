@@ -363,3 +363,15 @@ Done:
     with the take (MP4 or WebM, made in real time, to share on WhatsApp).
     With no video format the tab is "Image", a PNG card shared with the WAV.
     Toasts now show over an open modal dialog.
+16. The video of a take is the screen itself: the real ring, membrane and
+    radial lanes replay a journal of the take, with their CSS animations.
+    Listen mode shows each note as a perfect hit played by touch, and its
+    notes are in the take ("Garder" keeps them). The render takes options
+    (content, arrival, theme, square or vertical, title, subtitle, "Joué
+    par", duration); their interface comes in the next task.
+17. Dialog of the take in 4 tabs: "Son", "Vidéo", "Contenu" (what the video
+    shows, arrival, theme, square or vertical, language of the note names)
+    and "Textes" (title, subtitle, "Joué par", length, signature). The
+    choices stay on the device. Bigger ring in the video, no empty band, a
+    lesson heard in listen mode names the take, the pair notes show only as
+    on the screen, and each frame makes again only what changed.

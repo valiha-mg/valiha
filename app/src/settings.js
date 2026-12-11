@@ -13,13 +13,22 @@ export const DEFAULTS = {
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
   membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false,
-  recCount: false,
+  recCount: false, video: {},
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
 const oneOf = (...list) => (v) => (list.includes(v) ? v : undefined);
 const bool = (v) => (typeof v === 'boolean' ? v : undefined);
 const num = (lo, hi, whole = false) => (v) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, whole ? Math.round(v) : v)) : undefined);
+// The choices of the learner for the video of a take (tabs "Contenu" and "Textes", recvideo.js videoOptions): only
+// the keys that the learner set, each one valid. An option with no choice follows the screen.
+const VIDEO = {
+  names: bool, centre: bool, membrane: bool, lights: bool, hands: bool, arrival: oneOf('out', 'in', 'none'),
+  theme: oneOf('light', 'dark'), format: oneOf('square', 'vertical'), lang: oneOf('fr', 'en'),
+  by: (v) => (typeof v === 'string' ? v.slice(0, 60) : undefined), duration: bool,
+};
+const video = (v) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(VIDEO).map((k) => [k, VIDEO[k](v[k])]).filter(([, x]) => x !== undefined)) : undefined);
 const RULES = {
   theme: oneOf('system', 'light', 'dark'),
   labels: oneOf('solfege', 'keys', 'hand', 'none'),
@@ -45,6 +54,7 @@ const RULES = {
   lang: oneOf('auto', 'fr', 'en'), // 'auto': the browser language (i18n.js).
   chromatic: bool, // Between two neighbour strings: the note that the valiha has not, not the two strings.
   recCount: bool, // "Enregistrer": 3, 2, 1 before the take starts.
+  video,
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 

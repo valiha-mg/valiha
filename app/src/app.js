@@ -32,7 +32,7 @@ import { createHearing, WEAK } from './hear.js';
 import { tapBpm, createTapDetector } from './tap.js';
 import { createKeep, keepNotes, freeDraft, refString, keepTitle, RATE, MIN_NOTES } from './keep.js';
 import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes } from './record.js';
-import { videoFormat, drawPoster, makePoster, makeVideo } from './recvideo.js';
+import { videoFormat, videoOptions, videoWords, sliceJournal, drawPoster, makePoster, makeVideo } from './recvideo.js';
 import { getTake, putTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
 
@@ -83,10 +83,12 @@ let tuning = null, ring, lanes, radial, overview, keys;
 // membrane: the layer around the ring that a sounding string pushes out (membrane.js). None with reduced motion.
 // bump: string i sounds, strength 0 to 1, follow for a string heard on the microphone. Nothing with effects off.
 // The setting membraneGain multiplies the strength. The note name inside the ring pulses with the same height.
+// A take journals each bump, also with effects off or reduced motion: the video can show the membrane.
 let membrane = null;
 const bump = (i, strength, follow = false) => {
-  if (!settings.effects) return;
   const s = Math.min(1, strength * settings.membraneGain);
+  recView('bump', [i, s, follow]);
+  if (!settings.effects) return;
   membrane?.pluck(i, s, follow);
   if (!reduce) ring.pulse(i, lift(s));
 };
@@ -229,7 +231,7 @@ $('tunebtn').onclick = () => (tuneOn() ? closeTuner() : openTuning());
 function applyInstrument(announce) {
   tuning = Object.assign(tuning ?? {}, buildInstrument(currentInst()));
   hearing = null; // The microphone hears the new strings from the next block.
-  ring = createRing($('ring'), tuning, { name: [$('nextname'), $('hudname')], hand: [$('nexthand'), $('hudhand')] });
+  ring = journaled(createRing($('ring'), tuning, { name: [$('nextname'), $('hudname')], hand: [$('nexthand'), $('hudhand')] }));
   membrane = reduce ? null : createMembrane($('ring'), tuning);
   lanes = createLanes($('lanes'), tuning, C, reduce);
   radial = createRadial($('radial'), $('ring'), tuning, R, reduce);
@@ -1080,7 +1082,10 @@ function advance(dt) {
   if (listen) {
     for (; listenNext < notes.length && notes[listenNext].time <= nt; listenNext++) {
       const n = notes[listenNext];
-      if (n.time >= range.start && n.time < range.end) audio.pluck(tuning.strings[n.string].pitch);
+      if (n.time < range.start || n.time >= range.end) continue;
+      audio.pluck(tuning.strings[n.string].pitch);
+      // In a take the note sounds now (sound of the app), or when the speakers give it (microphone).
+      if (rec?.state === 'on') recNote(n.string, 100, performance.now() + audio.latency * 1000, 'app');
     }
   } else if (wait && !runClosed) {
     // Wait mode: the song stops at the next group until all its notes are hit.
@@ -1098,12 +1103,17 @@ function advance(dt) {
     bump(n.string, TAP / 2);
   }
   if (listen) {
-    // The light follows the sound: it waits for the output latency of the audio device.
+    // The light follows the sound: it waits for the output latency of the audio device. Each note shows as a perfect
+    // hit played by touch (light, finger, membrane, the effect of the lanes), with no judgement and no score.
     const seen = songAt - (audio.latency * bpm) / lesson.bpm;
     for (; listenLit < notes.length && notes[listenLit].time <= seen; listenLit++) {
       const n = notes[listenLit];
       heardIds.add(n.id);
-      if (n.time >= range.start && n.time < range.end) { ring.light(n.string); lanes.light(n.string); bump(n.string, TAP); }
+      if (n.time < range.start || n.time >= range.end) continue;
+      ring.light(n.string, 'perfect');
+      lanes.light(n.string);
+      if (settings.arrival === 'fall') lanes.spark(n.string, 'perfect', n.id);
+      bump(n.string, TAP);
     }
   }
   // Metronome on each beat, accent on the first beat of the bar.
@@ -1173,12 +1183,16 @@ function frame(ts) {
       if (!listen) practiced += dt;
       advance(dt);
     }
-    if (rec?.state === 'on' && playing && !listen) rec.lesson = { id: lesson.id, title: lesson.title };
+    if (rec?.state === 'on' && playing) {
+      rec.lesson = { id: lesson.id, title: lesson.title };
+      if (listen) rec.listened = true; else rec.scored = true;
+    }
     frameAt = { perf: ts, song: songAt };
     // Listen mode draws at the time the learner hears.
     const at = listen ? Math.max(0, songAt - (audio.latency * bpm) / lesson.bpm) : songAt;
     updateGuide(at);
     const waiting = new Set(heldGroup().map((n) => n.id));
+    if (rec?.state === 'on') recFrame(at, waiting);
     // One view of the notes at a time: the lanes on the sheet, or the radial lanes on the ring.
     if (settings.arrival === 'fall') {
       lanes.draw(at, drawn, shownGrade, now, {
@@ -2028,8 +2042,11 @@ for (const b of keepBtns) b.onclick = keepPlay;
 // the start: the microphone when it is on (its blocks after the gain, onSamples), else the sound of the app
 // (audio.capture: the valiha, not the metronome). At the stop, the dialog of the take opens (openTake).
 // rec: { state: 'count' | 'on', source: 'mic' | 'app', rate, first: stream index of the first sample (null before the
-// first block), blocks: [Int16Array], length: samples, events: [{ string, ms, velocity }] (strings of the valiha of the
-// learner), date, lesson: { id, title } of a lesson that played during the take, timer, stop }.
+// first block), perf0: the performance.now() time of the first sample, blocks: [Int16Array], length: samples, events:
+// [{ string, ms, velocity, by: 'player' | 'app' }] (strings of the valiha of the learner; 'app': a note of listen mode),
+// view: the journal of the screen (recView), frames: [performance.now(), song time, ...] of each frame, notes, waitKey,
+// grades: the last journal values (recFrame), date, lesson: { id, title } of a lesson that played during the take
+// (also in listen mode), scored and listened: it played out of and in listen mode, timer, stop }.
 const REC_LABEL = t('Enregistrer (Maj+R)'), REC_STOP = t("Arrêter l'enregistrement (Maj+R)");
 const MIN_TAKE = 0.5; // s. A shorter take opens nothing.
 let rec = null, recLater = null; // recLater: a take that stopped while the page was hidden; it opens when it comes back.
@@ -2054,7 +2071,8 @@ function startRec() {
       toast(t("Son de la valiha activé pour l'enregistrement."));
     }
   }
-  rec = { state: 'count', source, rate: 0, first: null, blocks: [], length: 0, events: [], lesson: null, timer: 0, stop: null };
+  rec = { state: 'count', source, rate: 0, first: null, perf0: null, blocks: [], length: 0, events: [], view: [], frames: [], notes: null,
+    waitKey: null, grades: new Map(), lesson: null, timer: 0, stop: null };
   showRec();
   if (settings.recCount) countRec(3); else beginRec();
 }
@@ -2071,6 +2089,7 @@ async function beginRec() {
   const r = rec;
   r.state = 'on';
   r.date = new Date();
+  if (lastGuide) recView('guide', lastGuide); // The guide on the screen at the start.
   $('recclock').textContent = clockText(0);
   showRec();
   if (r.source === 'mic') return; // onSamples gives the blocks.
@@ -2087,7 +2106,10 @@ async function beginRec() {
 function recBlock(r, block, first, rate) {
   if (rec !== r) return;
   r.rate ||= rate;
-  r.first ??= first;
+  if (r.first === null) {
+    r.first = first;
+    r.perf0 = r.source === 'mic' ? micPerf(first, rate, clock) : performance.now() - (audio.now - first / rate) * 1000;
+  }
   r.blocks.push(Int16Array.from(block, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767)));
   r.length += block.length;
   const c = $('recclock'), text = clockText(r.length / r.rate);
@@ -2102,12 +2124,52 @@ function recBlock(r, block, first, rate) {
 // (micPerf), and the first sample takes the same clock: the difference is exact to the sample. Sound of the app: the
 // pluck starts at the audio time `now`, the time of the samples of audio.capture; performance.now() would add the
 // unknown offset between the two clocks.
-function recNote(i, velocity, real) {
+function recNote(i, velocity, real, by = 'player') {
   const r = rec;
   if (r.first === null) return; // No sample yet: the string is before the take.
   const ms = r.source === 'mic' ? real - micPerf(r.first, r.rate, clock) : (audio.now - r.first / r.rate) * 1000;
   // ponytail: a string heard in the last 0.25 s of a take (HEAR_DELAY) comes after the stop and is lost.
-  if (ms >= 0) r.events.push({ string: i, ms, velocity });
+  if (ms >= 0) r.events.push({ string: i, ms, velocity, by });
+}
+// The journal of the screen during a take, for the video (recvideo.js): [performance.now(), kind, args]. kind: a call
+// of the ring ('light', 'wrong', 'guide', 'finger', 'mark'), 'bump' (the membrane and the pulse of the note name),
+// 'notes' ([the notes drawn, the beat]), 'waiting' ([note ids]), 'grade' ([note id, grade]). The time is the time of the
+// sound: viewAt (the attack of a string heard on the microphone), else now minus recLag.
+let viewAt = null, lastGuide = null;
+// Listen mode shows each note when the speakers give it; the sound of the app is in the take when it plays.
+const recLag = () => (listen && rec.source === 'app' ? audio.latency * 1000 : 0);
+function recView(kind, args) {
+  if (rec?.state === 'on') rec.view.push([viewAt ?? performance.now() - recLag(), kind, args]);
+}
+// The ring of the screen, whose calls go to the journal of a take. guide returns false when nothing changed.
+function journaled(o) {
+  for (const k of ['light', 'wrong', 'guide', 'finger', 'mark']) {
+    const f = o[k];
+    o[k] = (...a) => {
+      const r = f(...a);
+      if (r === false) return r;
+      if (k === 'guide') lastGuide = a;
+      recView(k, a);
+      return r;
+    };
+  }
+  return o;
+}
+// Each frame of a take: the song time drawn, and the notes, the held notes and the grades when they change (grades of
+// the notes that the radial lanes can draw: 1.5 s before the song time to FALL after it). A grade of before the take
+// gets an old time: the video shows no effect for it.
+function recFrame(at, waiting) {
+  const r = rec, now = performance.now() - recLag(), graded = r.frames.length ? now : now - 1e4;
+  r.frames.push(now, at);
+  if (r.notes !== drawn) { r.notes = drawn; r.view.push([now, 'notes', [drawn, lesson.beat]]); }
+  const key = [...waiting].join();
+  if (key !== r.waitKey) { r.waitKey = key; r.view.push([now, 'waiting', [...waiting]]); }
+  for (const n of drawn) {
+    if (n.time > at + FALL) break;
+    if (n.ghost || n.time < at - 2) continue;
+    const g = shownGrade(n.id);
+    if ((r.grades.get(n.id) ?? null) !== g) { r.grades.set(n.id, g); r.view.push([graded, 'grade', [n.id, g]]); }
+  }
 }
 // later: the page is hidden, the dialog opens when it comes back. A count-in stops with no take.
 function stopRec(later = false) {
@@ -2122,11 +2184,17 @@ function stopRec(later = false) {
   if (!r.rate || r.length < MIN_TAKE * r.rate) { toast(t('Prise trop courte.')); return; }
   const samples = new Int16Array(r.length);
   r.blocks.reduce((at, b) => { samples.set(b, at); return at + b.length; }, 0);
-  const s = r.lesson && lesson?.id === r.lesson.id ? scorer.stats() : null;
-  // With no note judged the line would say the title again (the field Titre has it): no line.
-  const line = s?.judged ? t('{title} : précision {acc}', { title: r.lesson.title, acc: pct(s.accuracy) }) : '';
+  // The lesson of the take: its accuracy when notes were judged, else "écoute de la leçon" after listen mode. With
+  // neither the line would say the title again (the field Titre has it): no line.
+  const s = r.scored && lesson?.id === r.lesson.id ? scorer.stats() : null, acc = s?.judged ? s.accuracy : null;
+  const listened = Boolean(r.listened) && acc === null;
+  const line = acc !== null ? t('{title} : précision {acc}', { title: r.lesson.title, acc: pct(acc) })
+    : listened ? t('{title} : écoute de la leçon', { title: r.lesson.title }) : '';
+  // The journal in ms of the take. ponytail: one offset for the whole take; the audio clock may drift some ms in 10 min.
+  for (const e of r.view) e[0] -= r.perf0;
+  for (let j = 0; j < r.frames.length; j += 2) r.frames[j] -= r.perf0;
   const tk = { samples, rate: r.rate, events: r.events, date: r.date, line: line || '', title: r.lesson?.title ?? keepTitle(r.date),
-    ...trimBounds(samples, r.rate) };
+    view: { entries: r.view, frames: r.frames }, options: videoOptions(settings, { dark: dark.matches, acc, listened }), ...trimBounds(samples, r.rate) };
   if (later) recLater = tk; else openTake(tk);
 }
 on('rec', toggleRec);
@@ -2161,16 +2229,19 @@ if (!VIDEO) {
   $('rectab-video').textContent = t('Image');
   $('recvideo').toggleAttribute('data-image', true);
 }
+// recTab: 'audio' | 'video' | 'content' | 'texts'. Partager and Télécharger give the WAV on "Son", else the video.
 const pickRecTab = bindTabs($('rectabs'), (tab) => {
-  recTab = tab === $('rectab-video') ? 'video' : 'audio';
+  recTab = tab.id.slice('rectab-'.length);
   for (const x of tab.parentElement.children) $(x.getAttribute('aria-controls')).hidden = x !== tab;
   if (take) renderVideo();
 });
-// The scene of the video: the events in the trim, in ms from its start, on the strings of the valiha of the learner.
+// The scene of the video (recvideo.js): the events and the journal in the trim, in ms from its start, on the strings of
+// the valiha of the learner, the samples of the trim, and the options of the take with the title of the field.
 function takeScene(tk) {
   const [from, to] = takeMs(tk);
   const events = tk.events.filter((e) => e.ms >= from && e.ms < to && e.string < tuning.strings.length).map((e) => ({ ...e, ms: e.ms - from }));
-  return { events, tuning, title: takeName(), durationS: (tk.to - tk.from) / tk.rate };
+  return { events, view: sliceJournal(tk.view, from, to), samples: tk.samples.subarray(tk.from, tk.to), rate: tk.rate, tuning,
+    durationS: (tk.to - tk.from) / tk.rate, options: { ...tk.options, title: takeName() } };
 }
 function dropVideo() {
   making?.abort();
@@ -2192,15 +2263,22 @@ function renderVideo() {
   $('recmake').textContent = v ? t('Recréer') : t('Créer la vidéo');
   for (const id of ['recprog', 'recprogtext', 'recstop']) $(id).hidden = !making;
   renderRecActions();
-  if (recTab === 'video' && !v && !making && !tk.card) drawCard(tk);
+  if (recTab !== 'audio' && !v && !making && !tk.card) drawCard(tk); // Also on "Contenu" and "Textes": the card for Partager.
 }
-// The preview of the video, or the share card with no video format. Only the last call keeps its card.
+// The preview of the video, or the share card with no video format. Only the last call shows its card, 0.15 s after
+// the last change (a title typed in the field), and not over a video being made.
 async function drawCard(tk) {
-  const n = (drawCard.n = (drawCard.n ?? 0) + 1), o = { canvas: $('recposter'), ...takeScene(tk) };
-  if (VIDEO) { await drawPoster(o); return; }
-  const blob = await makePoster(o).catch(() => null);
-  if (!blob || n !== drawCard.n || take !== tk) return;
-  tk.card = new File([blob], fileName(o.title, tk.date, 'png'), { type: 'image/png' });
+  const n = (drawCard.n = (drawCard.n ?? 0) + 1);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  if (n !== drawCard.n || take !== tk) return;
+  const o = { canvas: document.createElement('canvas'), ...takeScene(tk) };
+  const blob = await (VIDEO ? drawPoster(o) : makePoster(o)).then((b) => b ?? true, () => null);
+  if (!blob || n !== drawCard.n || take !== tk || making) return;
+  const c = $('recposter');
+  [c.width, c.height] = [o.canvas.width, o.canvas.height];
+  c.getContext('2d').drawImage(o.canvas, 0, 0);
+  if (VIDEO) return;
+  tk.card = new File([blob], fileName(o.options.title, tk.date, 'png'), { type: 'image/png' });
   renderRecActions();
 }
 // Partager and Télécharger: the WAV (tab "Son"), the video, or the card (shared with the WAV when the browser can).
@@ -2220,6 +2298,7 @@ function openTake(tk) {
   const dur = tk.samples.length / tk.rate;
   $('recdlgtitle').textContent = takeTitle(tk.date);
   $('rectitle').value = tk.title;
+  showRecOptions(tk.options);
   $('reclesson').hidden = !tk.line;
   $('reclesson').textContent = $('reclesson').title = tk.line;
   for (const [id, at] of [['recfrom', tk.from], ['recto', tk.to]]) {
@@ -2303,6 +2382,32 @@ for (const id of ['recfrom', 'recto']) {
 }
 on('recplay', toggleTakeAudio);
 $('rectitle').addEventListener('input', () => { dropVideo(); renderVideo(); });
+// The options of the video, tabs "Contenu" and "Textes": each control named rv-<key> shows take.options[key]. The
+// field "Sous-titre" shows the default subtitle (videoWords) until the learner writes in it.
+const recOpts = [...$('recdlg').querySelectorAll('[name^="rv-"]')];
+function showRecOptions(o) {
+  for (const c of recOpts) {
+    const k = c.name.slice(3);
+    if (c.type === 'checkbox') c.checked = o[k];
+    else if (c.type === 'radio') c.checked = c.value === o[k];
+    else c.value = k === 'subtitle' ? videoWords(o).subtitle : o[k];
+  }
+}
+// A change: the take uses it, the device keeps it (not the subtitle: one take only), the video goes, the preview
+// comes again. A new language changes a default subtitle with it.
+$('recdlg').addEventListener('input', (e) => {
+  const c = e.target, k = c.name?.startsWith('rv-') ? c.name.slice(3) : '';
+  if (!k || !take) return;
+  const v = c.type === 'checkbox' ? c.checked : c.value;
+  take.options[k] = v;
+  if (k !== 'subtitle') {
+    settings = { ...settings, video: { ...settings.video, [k]: v } };
+    saveSettings(settings, store);
+  }
+  if (k === 'lang' && take.options.subtitle === null) $('recsub').value = videoWords(take.options).subtitle;
+  dropVideo();
+  renderVideo();
+});
 // The video in real time, drawn on the preview. "Arrêter", a new trim or title, or the close stops it (making.abort).
 on('recmake', async () => {
   const tk = take, ac = new AbortController();
@@ -2318,7 +2423,7 @@ on('recmake', async () => {
   try {
     const blob = await makeVideo({ canvas: $('recposter'), wav: new Blob([takeWav(tk)], { type: 'audio/wav' }), ...scene, onProgress: progress, signal: ac.signal });
     if (making !== ac) return;
-    tk.video = { url: URL.createObjectURL(blob), file: new File([blob], fileName(scene.title, tk.date, VIDEO.ext), { type: VIDEO.mime.split(';')[0] }) };
+    tk.video = { url: URL.createObjectURL(blob), file: new File([blob], fileName(scene.options.title, tk.date, VIDEO.ext), { type: VIDEO.mime.split(';')[0] }) };
   } catch (e) {
     if (e.name !== 'AbortError') toast(t("La vidéo n'a pas pu être créée. Partagez le son."), 5000);
   } finally {
@@ -2329,7 +2434,7 @@ on('recmake', async () => {
 on('recstop', () => making?.abort());
 // The system share sheet with the file of the tab. It runs in the click: no await before navigator.share.
 on('recshare', async () => {
-  const card = recTab === 'video' && !VIDEO, wav = card ? wavFile(take) : null;
+  const card = recTab !== 'audio' && !VIDEO, wav = card ? wavFile(take) : null;
   const files = card ? (canShare([wav, take.card]) ? [wav, take.card] : [take.card]) : [recFile()];
   try {
     await navigator.share({ files, title: takeName() || takeTitle(take.date) });
@@ -2426,12 +2531,17 @@ function heard(string, strength, index, weak = false) {
   if (micCalib) { if (!weak) micCalib(at); return; } // Calibration: no score, no light.
   // Listen mode, "Écouter la prise" or "Écouter" in the dialog of a take: the app plays, the microphone pauses.
   if (tuneOn() || (listen && playing) || diskAudio || takeAudio) return;
-  bump(string, strength, true);
-  if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
-  if (kept && !playing) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
-  // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
-  const rate = playing ? bpm / lesson.bpm : 0;
-  press(string, 40 + 87 * strength, wait || !lesson ? songAt : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs), at);
+  viewAt = at; // A take journals the view of this string at its attack, not when the app knew it.
+  try {
+    bump(string, strength, true);
+    if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
+    if (kept && !playing) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
+    // Wait mode: the score takes the held group at any time. Else the time of the attack on the song clock.
+    const rate = playing ? bpm / lesson.bpm : 0;
+    press(string, 40 + 87 * strength, wait || !lesson ? songAt : attackSongTime(index, mic.sampleRate, clock, frameAt, rate, settings.micLatencyMs), at);
+  } finally {
+    viewAt = null;
+  }
 }
 
 // Every sound of the app goes through pluck or click: the microphone must not take it for the valiha.

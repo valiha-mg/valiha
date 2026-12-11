@@ -615,6 +615,7 @@ cabinet" and section "Repertoire").
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
+| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `hands`, `duration` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
 | `recCount` | boolean | "Décompte avant l'enregistrement" (2026-12-11), tab "Son et jeu", group "Jeu", next to "Accélérer à chaque boucle réussie" (two check boxes on one row, so that the tab keeps its height), default false. On: 3, 2, 1 before a take (section "Record what I play") |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
@@ -1115,13 +1116,15 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 
 - Both take a tuning of 8 to 24 strings. The app makes them again when the
   valiha changes. `lanes.js` keeps one size watcher per canvas.
-- `createRing(svg, tuning, sheet)` returns `{ guide(group, targets, strum, method),
+- `createRing(svg, tuning, sheet, lang = lang of i18n.js)` (`lang`: the
+  language of the note names on the ring, for the video of a take) returns `{ guide(group, targets, strum, method),
   light(i, grade), wrong(i), mark(i) }`. `sheet: { name: [element], hand:
   [element] }` are the HTML elements of the next string: on the sheet
   (`#nextname`, `#nexthand`) and at the centre of the ring (`#hudname`,
   `#hudhand`). `guide` writes the same content in each. A name is a `span`
   per string with `--c`, the colour of its note: a dot, the name, the
-  octave. `strum: true` when the group is a strum.
+  octave. `strum: true` when the group is a strum. `guide` returns false
+  when the group, the targets, the strum and the method did not change.
   `method`: the fingering method (`settings.fingering`, default
   `'courante'`). The guide calls `fingersFor` on the targets of both hands.
   `mark(i)`: string `i` is the current string of the tuner screen (class
@@ -1173,11 +1176,15 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 The radial lanes of the arrival modes "De l'extérieur" and "De
 l'intérieur".
 
-- `createRadial(canvas, svg, tuning, C, reduce)` returns `{ draw(t, notes,
-  gradeOf, now, opts) }`. `canvas` is `#radial`, `svg` is the ring.
+- `createRadial(canvas, svg, tuning, C, reduce, size = 0)` returns `{ draw(t, notes,
+  gradeOf, now, opts) }`. `canvas` is `#radial`, `svg` is the ring. With
+  `size` (px) the canvas gets this fixed size and no size watcher (the video
+  of a take).
   `C`: the tokens of the ring (`lane`, `fg`, `note-do` to `note-fa`), read
   on `.tube`, so light or dark with the theme. `reduce`: reduced motion.
-- `opts`: `{ mode: 'out' | 'in', waiting: Set(noteId), beat, effects }`.
+- `opts`: `{ mode: 'out' | 'in', waiting: Set(noteId), beat, effects, gradeAt }`.
+  `gradeAt(noteId)`: the time (`now` clock) of the grade of a note, for the
+  start of its effect; without it, the first frame that shows the grade.
 - One size watcher per canvas. The canvas is centred on the ring, 700
   viewBox units wide (the lanes go out to 340), at the scale of the svg
   (`preserveAspectRatio` meet), with no pointer events. The watcher also
@@ -1285,7 +1292,7 @@ while the sound dies.
   under 5 % after 1.5 s, close to the sound of the app.
 - `goertzel(samples, f, sampleRate)` (pure): amplitude of the frequency
   `f`, Goertzel at the exact frequency, rectangular window.
-- `createMembrane(svg, tuning)`: puts a `g.membrane` (`aria-hidden`, no
+- `createMembrane(svg, tuning, clock = null)`: puts a `g.membrane` (`aria-hidden`, no
   pointer events) in the ring, before the first `g.rot` (under the hands
   and the strings). `createRing` clears the svg, so the app makes the
   membrane again after each `createRing`. Rest radius 222, a bump of
@@ -1295,7 +1302,9 @@ while the sound dies.
   a chord blend. A sounding bump vibrates at 6 to 9 Hz while it is loud:
   its height ripples (12 %, with a small wave along the lobe) and its tip
   sways sideways (up to 0.15 string spacing). The `requestAnimationFrame` loop runs only
-  while a bump is up. Returns:
+  while a bump is up. With `clock` (a function that gives seconds) there is
+  no loop: `draw()` draws one frame at the time of the clock (the video of a
+  take). Returns:
   - `pluck(i, strength, follow = false)`: string `i` sounds, strength 0
     to 1. A new pluck of a sounding string starts from its current height.
     `follow: false` (tap): the bump falls by itself (`tapLevel`).
@@ -1747,7 +1756,10 @@ From the mockup D.
   the selected range, wait mode (on by default, inactive while listening),
   "Écouter la leçon" (one click: the app plays the lesson with its sound,
   no scoring, the ring, the lanes, the fingers and the membrane follow at
-  the time the learner hears; a second click stops it), "Métronome", "Son de la
+  the time the learner hears; each note shows as a perfect hit played by
+  touch: the big flash of the string, the finger, the membrane, the hit
+  effect of the lanes, with no judgement and no series; a second click
+  stops it), "Métronome", "Son de la
   valiha", tempo. With no lesson loaded, the buttons are inactive with the
   tooltip "Aucune leçon chargée".
 - Tempo: "Ralentir" and "Accélérer" by 4 bpm, from 50 % to 150 % of the base
@@ -2226,13 +2238,37 @@ One button of the floor, a clock, then the dialog of the take.
   - the sound goes in `Int16Array` blocks (half the memory of `Float32`),
     joined at the stop.
   - each string of `press()` (touch, keys, MIDI, microphone; not the count-in)
-    is `{ string, ms, velocity }`: the string of the valiha of the learner, ms
-    from the first sample. Microphone: `real` of a string heard is the time of
+    is `{ string, ms, velocity, by: 'player' }`: the string of the valiha of
+    the learner, ms from the first sample. Each note that listen mode plays is
+    `{ string, ms, velocity: 100, by: 'app' }`, at the time of its sound in
+    the take: the time of the pluck with the sound of the app, the pluck plus
+    `audio.latency` with the microphone (the speakers give it). "Garder"
+    keeps both kinds: both are in the sound of the take. Microphone: `real` of a string heard is the time of
     its attack sample, on the same clock as the first sample (exact to the
     sample). Sound of the app: the audio time `now` of the pluck minus the
     audio time of the first sample (the clock of the captured samples).
-  - a lesson that plays (`playing && !listen`) gives the take its title; at
-    the stop, its accuracy when notes were judged (`scorer.stats()`).
+  - a lesson that plays (also in listen mode) gives the take its title.
+    `scored`: it played out of listen mode; at the stop, its accuracy when
+    notes were judged (`scorer.stats()`). `listened`: it played in listen
+    mode.
+  - the journal of the screen (`recView`), for the video:
+    `[time, kind, args]`. Kinds: the calls of the ring (`light`, `wrong`,
+    `guide`, `finger`, `mark`; a wrapper on the ring object, `journaled`;
+    `guide` returns false when nothing changed, then no entry), `bump`
+    (`[i, strength, follow]`, the membrane and the pulse of the note name,
+    also with effects off or reduced motion), `notes` (`[drawn, beat]`, a
+    reference to the notes of the lesson, when they change), `waiting` (the
+    held note ids, when they change), `grade` (`[note id, grade]`, when the
+    grade of a note that the radial lanes can draw changes; a grade of
+    before the take gets a time 10 s earlier). Each frame adds its song time
+    drawn (`frames`: time, song time). At the start the guide on the screen
+    is the first entry. The time is the time of the sound in the take: the
+    attack of a string heard on the microphone (`viewAt`), else now; in
+    listen mode with the sound of the app, now minus `audio.latency` (the
+    screen shows a note when the speakers give it, the take has it at the
+    pluck). Times are `performance.now()` during the take; at the stop they
+    become ms from the first sample (`perf0`: the `performance.now()` time
+    of the first sample).
 - Stop: the button, Shift+R, 10 minutes (`MAX_S`, toast "Enregistrement
   arrêté : 10 minutes au plus."), the microphone that turns on or off (a new
   source; not the step from "wait" to "on"), the tuner screen, a hidden page.
@@ -2240,16 +2276,21 @@ One button of the floor, a clock, then the dialog of the take.
   under 0.5 s opens nothing: toast "Prise trop courte.". A lesson that plays
   pauses when the dialog opens.
 - Dialog of the take (`#recdlg`, the component of `#diskdlg` and `#instdlg`,
-  480 px wide at most, no scroll at 360 x 740). Two tabs in the header
-  (`#rectabs`, `.set-tabs`, `bindTabs`): "Son" (`#recaudio`, points 2 to 5)
-  and "Vidéo" (`#recvideo`, point 8). The panels take the same cell: the
-  dialog keeps its size from one tab to the other. The dialog opens on "Son".
+  480 px wide at most, no scroll at 360 x 740 and 390 x 844). Four tabs in
+  the header (`#rectabs`, `.set-tabs`, `bindTabs`): "Son" (`#recaudio`,
+  points 3 to 5), "Vidéo" (`#recvideo`, point 8), "Contenu" (`#reccontent`,
+  point 9) and "Textes" (`#rectexts`, point 2 and point 10). The panels take
+  the same cell: the dialog keeps its size from one tab to the other (the
+  tallest is "Contenu"). The dialog opens on "Son".
   1. Title "Prise du 11 déc. à 21 h 30" (`takeTitle`, the format of
      `keepTitle`), and the cross "Fermer".
-  2. Field "Titre": the title of the lesson that played, else "Jeu libre du
-     11 déc. à 21 h 30". It names the file and the kept draft.
-  3. The lesson that played: "<title> : précision 92 %". No line when no
-     note was judged: the field "Titre" already has the title.
+  2. Field "Titre" (tab "Textes"): the title of the lesson that played, in
+     listen mode too, else "Jeu libre du 11 déc. à 21 h 30". It names the
+     files, the kept draft and the video.
+  3. The lesson that played: "<title> : précision 92 %" when notes were
+     judged, else "<title> : écoute de la leçon" after listen mode. No line
+     otherwise: the field "Titre" already has the title. The `source` of the
+     kept draft is the same line.
   4. The waveform (canvas: peaks in `--fg`, a veil of `--surface-2` out of
      the trim, the playhead in `--bamboo`, colours read at each draw, again
      on a change of the system theme). Two trim handles over it: two
@@ -2261,7 +2302,7 @@ One button of the floor, a clock, then the dialog of the take.
      heard while it plays. The length of the trimmed part ("0:42").
   6. Actions (icon and verb). "Partager" and "Télécharger" act on the file of
      the active tab (`renderRecActions`): the WAV on "Son", the video or the
-     card on "Vidéo" (point 8).
+     card on "Vidéo", "Contenu" and "Textes" (point 8).
      - "Partager": `navigator.share({ files: [WAV], title })` when
        `navigator.canShare({ files })` is true; else inactive with the
        tooltip "Ce navigateur ne sait pas partager un fichier. Utilisez
@@ -2285,32 +2326,89 @@ One button of the floor, a clock, then the dialog of the take.
        except after "Garder".
   7. The WAV is the trimmed part, mono 16 bits, at the sample rate of the
      source (`encodeWav` takes the `Int16Array` as it is).
-  8. Tab "Vidéo" (`recvideo.js`): a square video (1080 x 1080) of the ring
-     that moves with the take, to share on a messaging app.
+  8. Tab "Vidéo" (`recvideo.js`): a video of the screen during the take, to
+     share on a messaging app.
      - Format: `videoFormat()`, the first of `video/mp4;codecs=avc1.42E01E,
        mp4a.40.2`, `video/mp4`, `video/webm;codecs=vp9,opus`,
        `video/webm;codecs=vp8,opus`, `video/webm` that `MediaRecorder`
        accepts, with `HTMLCanvasElement.captureStream`. File:
        `fileName(title, date, 'mp4' | 'webm')`.
-     - Scene (`drawFrame`): the tube, the hollow and the centre disc of
-       `ring.js`, the membrane (`bell`, `tapLevel`, `lift` of `membrane.js`:
-       each string played pushes a bump in the colour of its note), the
-       string points in the colour of their note, the name of the last note
-       at the centre (it grows with its level, `frameAt`). At the bottom: the
-       title on one line (ellipsis), the length "0:42" and the emblem with
-       "valiha". Colours: the tokens of the current theme (`readColors`).
-     - Panel: the square preview (`#recposter`, scaled by CSS into the height
-       that "Son" leaves), "Créer la vidéo", then during the making a
+     - Scene: the real ring of the screen, with the same drawings: `ring.js`
+       (tube, rosette, strings and their names, pair zones, hand markers,
+       hand pictures, guide of the fingers, flash of the strings),
+       `membrane.js` and the radial lanes of `radial.js` (trails, approach
+       circles, hit effects). Hidden copies of them replay the journal of the
+       trim (`sliceJournal`) at the time of the sound. A bump of a string
+       heard on the microphone follows the samples of the take. Then the note
+       played at the centre (it grows with its level, `frameAt`), and the
+       text.
+     - Render of a frame: the copies live in a hidden iframe (out of the
+       window, not `display: none`) with the style sheets of the page and
+       `data-theme` of the chosen theme, `data-hands` and `data-chromatic` of
+       the page. Each CSS animation and transition of the iframe (flash, pulse
+       of the next string, finger, rotation of the hand markers, pulse of the
+       note name) is paused and set to the time of the frame. The svg goes to
+       an image with the computed style of each element in a `style`
+       attribute (an svg in an image sees no style sheet). Its text is drawn
+       on the canvas with the fonts of the page (an svg in an image has no web
+       font). Only the texts that CSS shows are drawn: the notes of the pair
+       zones only on a touch screen or with "Valiha chromatique", as on the
+       screen, in `--muted`. The part that never changes (tube, rosette,
+       centre disc, pair zones) is drawn once. The svg text and the texts of
+       each top node of the rest are kept, and made again only for a node that
+       changed since the frame before (a `MutationObserver` on the svg, or an
+       animation in it, running or just ended); with no change the image of
+       the frame before serves again. Over it: the svg of the frame (membrane, hands,
+       strings), the names, the canvas of the radial lanes (`createRadial`
+       with a fixed `size`), the note at the centre, the text. The radial
+       effects start at the time of the grade (`gradeAt`), and the membrane
+       runs on the clock of the take (`createMembrane(svg, tuning, clock)`,
+       `draw()`).
+     - Options of the render (`videoOptions(settings, { dark, acc,
+       listened })`, at the stop of the take): the choices of the learner
+       (setting `video`), else as the screen: `names` (true), `centre`
+       (true), `membrane` and `lights` (setting `effects`; `lights` false
+       hides the flash of the strings and the radial effects), `hands`
+       (`handGuide` or `handPictures`), `arrival` (`fall` and `out` give
+       `'out'`, `in` gives `'in'`, `'none'`: no radial lanes), `theme` (the
+       theme of the screen; `system` follows the system), `format`
+       (`'square'` 1080 x 1080, `'vertical'` 1080 x 1920), `by` ("Joué par
+       <name>", empty: no line), `duration` (true), `lang` (`'fr'` | `'en'`,
+       the interface language). Never kept: `title` (the field "Titre") and
+       `subtitle` (null: the default subtitle of `videoWords` in the language
+       of the video, "Précision 92 %" when notes were judged, else "Écoute de
+       la leçon" after listen mode, else none; "": no line).
+     - Language: the note names of the ring, of the pair zones and of the
+       centre, "do ré mi" or "C D E" (`createRing(svg, tuning, sheet, lang)`,
+       `noteName`), and the fixed words "Précision", "Écoute de la leçon" and
+       "Joué par" (`videoWords`, `t(key, vars, lang)`). The title and a
+       subtitle of the learner are never translated.
+     - Layout (`layout`): the box of the ring with its radial lanes (700
+       units of `ring.js`) takes 80 % of the width in the square format, 20 px
+       from the top, the text under it, the line of the length and the
+       signature at the bottom. Vertical: 92 % of the width, bigger text, the
+       ring and the text in the middle of the height above the bottom line.
+       The radial lanes are never cut.
+     - Text at the bottom: the title on one line (ellipsis), the subtitle,
+       "Joué par <name>", the length "0:42" when `duration`, and always the
+       signature: the emblem and "valiha.mg".
+     - Debug: `localStorage.setItem('valiha.debug', 'video')` logs the mean
+       time of a frame in the console, for the poster and for the video.
+     - Panel: the preview (`#recposter`, square or vertical as the format,
+       scaled by CSS into the height that "Contenu" leaves), "Créer la vidéo", then during the making a
        `<progress>`, "0:12 / 0:42" and "Arrêter" (an `AbortController`).
        Text under it: "Gardez la page ouverte pendant la création.". The
        making runs in real time, with no sound out of the speakers
        (`MediaStreamAudioDestinationNode`). At the end a `<video controls
        playsinline>` of the file takes the place of the preview, and
        "Recréer" makes it again.
-     - Input: the WAV of the trimmed part, its events in ms from the start of
-       the trim (strings of the valiha of the learner), the field "Titre",
-       the length of the trimmed part. A new trim or title drops the video
-       (back to "Créer la vidéo"). Closing the dialog stops a making and
+     - The preview comes on "Vidéo", "Contenu" and "Textes" (on "Contenu"
+       and "Textes" it makes the card for "Partager" with no video format).
+     - Input (`takeScene`): the WAV of the trimmed part, its events and its
+       journal in ms from the start of the trim (strings of the valiha of the
+       learner), its samples, the options with the field "Titre", the length
+       of the trimmed part. A new trim or title drops the video (back to
+       "Créer la vidéo"). The preview comes 0.15 s after the last change. Closing the dialog stops a making and
        frees the object URLs.
      - Error other than `AbortError`: toast "La vidéo n'a pas pu être
        créée. Partagez le son.".
@@ -2323,6 +2421,20 @@ One button of the floor, a clock, then the dialog of the take.
        `canShare` takes them, else the PNG alone, else inactive.
        "Télécharger" gives the PNG. Inactive until the card is made: "L'image
        est en cours de création.".
+  9. Tab "Contenu": check boxes "Noms des notes sur les cordes", "Note jouée
+     au centre", "Membrane", "Lumières (traînées, éclairs, explosions)",
+     "Mains et doigts"; choices (`.set-choices`) "Arrivée des notes"
+     (Extérieur, Intérieur, Aucune), "Thème" (Clair, Sombre) and "Format"
+     (Carré, Vertical) side by side (`.set-pair`), "Langue" ("Français (do,
+     ré, mi)", "English (C, D, E)"). Each control is named `rv-<key>` of the
+     options.
+  10. Tab "Textes": "Titre" (point 2), "Sous-titre" (the default subtitle of
+      the video until the learner writes in it; a new language changes it
+      while it is the default), "Joué par" (60 characters at most), check box
+      "Durée", and the fixed line "Signature", the emblem and "valiha.mg".
+  A change in "Contenu" or "Textes" goes to the options of the take, to the
+  setting `video` (not the subtitle), drops the video and draws the preview
+  again (after 0.15 s).
 - Help, tab "Mes disques": "Le rond rouge (Maj+R) enregistre votre jeu.
   Ensuite : écouter, rogner, partager, télécharger, garder ou faire une
   vidéo.". Tab "Touches": "Maj R Enregistrer". The tab "Mes disques" is the
