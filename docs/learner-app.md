@@ -413,6 +413,7 @@ what I just played"). The studio reads it and deletes it with its draft.
   artist, origin,      // format 1.5: trimmed strings of 1 to 80 characters (CREDIT_MAX), else null
   recording,           // format 1.5: an https:// URL, else null
   lyricsSource,        // format 1.5: trimmed string, else null
+  source, licence,     // trimmed strings, else null (the song card)
   lyrics,              // format 1.5: alignLyrics of lesson.json lyrics on the notes, [] if none (lyrics.js)
   unplayable: [midi]   // MIDI notes with no string, removed from notes
 }
@@ -1838,8 +1839,8 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
   notes.
 - Tab "Chanson" (the song card): a list of typed labels and values,
   "Artiste", "Origine", "Source", "Licence" (only the fields that the lesson
-  has; `source` and `licence` come from lesson.json, or from the draft or the
-  lesson.json of a disc), then "Paroles : {source}" in italics when
+  has; `source` and `licence` come from the lesson object: `parseLesson`,
+  or `draftToLesson` in the studio preview), then "Paroles : {source}" in italics when
   `lyricsSource` is set, then the button link "Écouter l'original"
   (`target="_blank"`, `rel="noopener"`) when `recording` is set. No title:
   the head of the sheet shows it just over the tabs.

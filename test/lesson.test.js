@@ -265,12 +265,14 @@ test('song card and lyrics (format 1.5): trimmed strings, a bad value gives null
   const meta = {
     id: 'x', artist: '  Traditionnel ', origin: 'France', recording: ' https://commons.wikimedia.org/wiki/File:A.ogg ',
     lyricsSource: ' Domaine public ', lyrics: [{ startBeat: 0, text: '[Do]Frè-re Jac' }, { startBeat: 9, text: 'trop tard' }],
+    source: ' Mélodie traditionnelle ', licence: 'CC BY-SA 4.0',
   };
   const l = parseLesson(meta, midi.toArray(), tuning, Midi);
   assert.equal(l.artist, 'Traditionnel');
   assert.equal(l.origin, 'France');
   assert.equal(l.recording, 'https://commons.wikimedia.org/wiki/File:A.ogg');
   assert.equal(l.lyricsSource, 'Domaine public');
+  assert.deepEqual([l.source, l.licence], ['Mélodie traditionnelle', 'CC BY-SA 4.0']);
   assert.deepEqual(l.lyrics, [{ start: 0, end: 2.5, text: 'Frère Jac', translation: null, syllables: [
     { text: 'Frè', chord: 'Do', space: false, start: 0, end: 0.5 },
     { text: 're', chord: null, space: false, start: 0.5, end: 1 },

@@ -66,6 +66,7 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
     origin: str(meta.origin, CREDIT_MAX),
     recording: /^https:\/\/\S+$/.test(str(meta.recording) ?? '') ? meta.recording.trim() : null,
     lyricsSource: str(meta.lyricsSource),
+    source: str(meta.source), licence: str(meta.licence), // The song card.
     lyrics: alignLyrics(meta.lyrics, notes, beatTime, duration), // On the onsets of layer 1.
     unplayable: [...unplayable].sort((a, b) => a - b),
   };

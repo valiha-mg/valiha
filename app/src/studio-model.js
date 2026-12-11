@@ -868,6 +868,7 @@ export function draftToLesson(d, tuning) {
     origin: text(d.origin, CREDIT_MAX),
     recording: RECORDING.test(text(d.recording) ?? '') ? text(d.recording) : null,
     lyricsSource: text(d.lyricsSource),
+    source: text(d.source), licence: text(d.licence), // The song card.
     lyrics: alignLyrics(d.lyrics, notes, (b) => b * sec, end + 1), // On the onsets of layer 1.
     unplayable: [],
   };

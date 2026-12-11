@@ -1233,8 +1233,6 @@ $('lyrbandon').onchange = (e) => setSetting('lyrics', e.target.checked);
 function showBand() {
   $('lyrband').hidden = !(lesson?.lyrics?.length && settings.lyrics);
 }
-// lesson.json of a lesson of the path, or the source of a disc of Mes disques (its draft or its lesson.json).
-const metaOf = (id) => { const d = mineOf(id); return (d ? d.draft ?? d.entry?.meta : meta[id]) ?? {}; };
 // The tabs of a song: "Chanson" with a song card (artist, origin, recording or lyrics), "Paroles" with lyrics. With
 // neither, no tabs: the sheet stays as before. A new lesson opens on "Notes".
 function renderSong() {
@@ -1244,8 +1242,7 @@ function renderSong() {
   pickSheetTab($('sheettab-notes'));
   showBand();
   if (!song) return;
-  const m = metaOf(l.id), text = (v) => (typeof v === 'string' ? v.trim() : '');
-  const rows = [[t('Artiste'), l.artist], [t('Origine'), l.origin], [t('Source'), text(m.source)], [t('Licence'), text(m.licence)]];
+  const rows = [[t('Artiste'), l.artist], [t('Origine'), l.origin], [t('Source'), l.source], [t('Licence'), l.licence]];
   $('songcard').replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) => {
     const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = k;
