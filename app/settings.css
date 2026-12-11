@@ -47,6 +47,11 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .set-panel { grid-area: 1 / 1; display: grid; gap: 20px; align-content: start; min-width: 0; }
 .set-panel[hidden] { display: grid !important; visibility: hidden; } /* Over [hidden] of style.css: it keeps its place. */
 .set-group { display: grid; gap: 14px; align-content: start; min-width: 0; }
+/* Short screens (a phone of 360 x 740): tighter rows, so that the tab "Affichage" fits with no scroll. */
+@media (max-height: 760px) {
+  .set-body { padding-block: 12px; }
+  .set-group { gap: 10px; }
+}
 .set-group .label { margin: 0; }
 /* Two short fields on one row ("Son et jeu" keeps its height at 360 x 740). The label goes at the bottom of its cell. */
 .set-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }

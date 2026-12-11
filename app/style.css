@@ -725,8 +725,14 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 }
 .popover h2 { font: 700 16px var(--font-display); margin: 0 0 6px; }
 .popover > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
-/* Help popover: 3 tabs (no scroll in a popup). All panels take the same cell, so the popover does not jump. */
+/* Help popover: 6 tabs (no scroll in a popup). All panels take the same cell, so the popover does not jump.
+   Phone: the tabs on 2 rows of 3, and the key lists tighter, so that each tab fits at 360 x 740. */
 .help-tabs { margin: 4px 0 14px; }
+@media (max-width: 480px) {
+  .set-tabs.help-tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-right: 0; }
+  .set-tabs.help-tabs [role="tab"] { padding-inline: 4px; }
+  #keyhelp .keys ul { gap: 2px; }
+}
 .help-panels { display: grid; }
 .help-panels .set-panel { gap: 0; }
 .help-panels .set-panel > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
