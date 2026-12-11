@@ -609,7 +609,7 @@ cabinet" and section "Repertoire").
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
-| `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing; the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
+| `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
@@ -1067,9 +1067,11 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
   `pairs` is `true` on a touch screen (`(pointer: coarse)`) or with the
   setting `chromatic`, out of the tuner screen. `pointerdown` plays the
   zone at once: a string, or the two strings of a pair together (a chord).
-  With `onPair(i, j)` a pair calls it in place of the two strings: the app
-  plays the two strings, or with `chromatic` the note of
-  `semitoneBetween` (sound only: no string lights, no score). A pressed pointer that slides plays
+  With `onPair(i, j)` a press right in a pair zone (`pointerdown`) calls
+  it in place of the two strings: the app plays the two strings, or with
+  `chromatic` the note of `semitoneBetween` (sound only: no string
+  lights, no score). A slide that enters a pair zone always plays its two
+  strings, also with `chromatic` (a strum from the inside outwards). A pressed pointer that slides plays
   `entered(prev, zone)` at each zone change: a slide from inside the ring
   to the outside plays the string it passes over, or both strings when it
   passes between them. No repeat while the pointer stays in a zone, a
@@ -1430,7 +1432,7 @@ Same visual identity as the mockup.
     the valiha (`#insttr`: "+2", "+1 oct", "−1 oct +2"), and the label of
     `#instbtn` ends with "Transposé de +1 octave et +2 demi-tons". In the
     open tuner the valiha shows again (`setTunerInstrument`). Help, tab
-    "Repères": one sentence after the valiha in Sol.
+    "Valiha": the paragraph of the valiha in Sol.
 - Change of valiha: the lesson pauses (and the count-in stops), the notes go
   on the new strings with `fitNotes`, and the ring, the lanes, the overview,
   the computer keys and the keyboard help are made again, with no page
@@ -1597,7 +1599,9 @@ From the mockup D.
   show and play also with a mouse, each with the name of its note
   (`.pairnote`, radius 258, the size of the string names, octave
   subscript; no name when the valiha has all the notes between the two
-  strings). A press plays that note, or nothing. On `valiha-16` the zones
+  strings). A press right in the zone plays that note, or nothing. A slide
+  from the inside outwards between the two strings still plays the two
+  strings. On `valiha-16` the zones
   give do♯, ré♯, fa♯, sol♯ and la♯ of each octave, and la 3 and la♯ 3
   next to string 1.
   The names are 14 units high up to 22 strings, 13 above. Labels inside the
@@ -2078,34 +2082,25 @@ its tuning (tuner screen) are the only setting. Tune first.
   no `press`). The stop function stops the microphone only when
   `listenMic` started it.
 - Help "Jouer les cordes" (`#keyhelp`, head: the emblem
-  `brand/emblem.svg` at 48 px and decorative, then the title over "Créé par", 48 px high at all widths; 4 tabs: "Jouer", "Repères",
-  "Touches", "Mes disques" (section "Mes disques"), the same tab component as the settings, so that it never
-  scrolls; tab "Jouer"): "Avec « Jouer au micro », l'appli
-  entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque :
-  l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et
-  MIDI : Calibrer mesure le décalage du micro. Jouez les cordes d'un
-  accord ensemble. Si le micro en manque une, réglez « Accords en mode
-  attente » (onglet Son et jeu)." The same tab ends with the
-  arrival of the notes: "Dans la barre du bas, à gauche, choisissez d'où
-  arrivent les notes. « Tombent » : elles tombent sur la feuille du
-  pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle
-  jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il
-  la touche. Le centre du cercle montre la note à jouer, les suivantes, le
-  jugement et le nombre de notes réussies d'affilée.", then the versions:
-  "Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.", then the tap tempo: "Taper le tempo : le
-  bouton à la main ou T, puis au moins 4 temps, au clavier ou en claquant
-  des mains.", then the focus
-  mode: "Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec
-  « Tombent », la feuille prend la place et le valiha devient une
-  miniature. Un second appui garde seulement le valiha et les commandes de
-  lecture ; un troisième quitte le mode focus."
-  Tab "Repères": the sheet names the next string, the hand and the finger
-  ("le centre du cercle, si les notes arrivent sur le cercle"). Then the
-  comments: "Un commentaire de l'enseignant s'affiche sur la feuille quand
-  la lecture passe dans son passage. Une marque le signale au-dessus de
-  l'aperçu. Pour écrire votre commentaire, choisissez un passage ou faites
-  une sélection, puis cliquez sur la bulle à droite de « Tout ». Il reste sur
-  cet appareil."
+  `brand/emblem.svg` at 48 px and decorative, then the title over "Créé
+  par", 48 px high at all widths). 6 tabs (2026-12-11; before 4), the same
+  tab component as the settings, so that it never scrolls, also at
+  360 x 740. On a screen of 480 px wide or less the tabs are on 2 rows of
+  3 and the key lists of "Touches" are tighter. The text of each tab is in
+  `app/index.html` (French) and `app/src/en-app.js` (English):
+  - "Jouer": the string points and the pair zones, "Écouter la leçon",
+    "Jouer au micro", "Taper le tempo".
+  - "Lecture": the arrival of the notes, the versions, the sound of the
+    valiha, the focus mode.
+  - "Repères": the hand marks on the ring and the fingering, the hand
+    pictures, the comments.
+  - "Valiha": the valiha in Sol with "Transposer" and "Octave", "Valiha
+    chromatique" ("un appui sur la zone claire entre deux points joue la
+    note écrite dedans [...] Un glissé de l'intérieur vers l'extérieur joue
+    toujours les deux cordes."), the membrane.
+  - "Touches": the keys of each hand and the playback keys (no intro
+    sentence; `#keysnone` when the valiha has no key).
+  - "Mes disques": section "Mes disques".
 
 ### Keep what I just played
 
