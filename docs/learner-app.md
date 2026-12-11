@@ -615,7 +615,7 @@ cabinet" and section "Repertoire").
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
-| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `hands`, `duration` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
+| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `guide`, `pics`, `duration` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
 | `recCount` | boolean | "Décompte avant l'enregistrement" (2026-12-11), tab "Son et jeu", group "Jeu", next to "Accélérer à chaque boucle réussie" (two check boxes on one row, so that the tab keeps its height), default false. On: 3, 2, 1 before a take (section "Record what I play") |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
@@ -2320,10 +2320,12 @@ One button of the floor, a clock, then the dialog of the take.
        Inactive with no note in the trimmed part ("Aucune note jouée dans
        cette prise.") and in the studio preview ("Les prises ne sont pas
        gardées dans l'aperçu.").
-     - "Supprimer" (trash icon): the dialog closes, the take goes, toast
-       "Prise supprimée." with "Annuler", which opens the dialog again with
-       the same take, title and trim. Escape and the cross do the same,
-       except after "Garder".
+     - "Supprimer" (trash icon), the cross and Escape (`closeTake`): the
+       dialog of the app asks first (`ask`): "Supprimer la prise ?", "Elle
+       n'est pas gardée dans Mes disques. Ce que vous n'avez ni téléchargé
+       ni partagé sera perdu.", buttons "Annuler" and "Supprimer". On
+       "Supprimer" the dialog closes, the take goes, toast "Prise
+       supprimée.". After "Garder" the dialog closes with no question.
   7. The WAV is the trimmed part, mono 16 bits, at the sample rate of the
      source (`encodeWav` takes the `Int16Array` as it is).
   8. Tab "Vidéo" (`recvideo.js`): a video of the screen during the take, to
@@ -2368,8 +2370,9 @@ One button of the floor, a clock, then the dialog of the take.
        listened })`, at the stop of the take): the choices of the learner
        (setting `video`), else as the screen: `names` (true), `centre`
        (true), `membrane` and `lights` (setting `effects`; `lights` false
-       hides the flash of the strings and the radial effects), `hands`
-       (`handGuide` or `handPictures`), `arrival` (`fall` and `out` give
+       hides the flash of the strings and the radial effects), `guide`
+       (setting `handGuide`: palms and finger markers), `pics` (setting
+       `handPictures`: hand pictures and their captions), `arrival` (`fall` and `out` give
        `'out'`, `in` gives `'in'`, `'none'`: no radial lanes), `theme` (the
        theme of the screen; `system` follows the system), `format`
        (`'square'` 1080 x 1080, `'vertical'` 1080 x 1920), `by` ("Joué par
@@ -2423,7 +2426,9 @@ One button of the floor, a clock, then the dialog of the take.
        est en cours de création.".
   9. Tab "Contenu": check boxes "Noms des notes sur les cordes", "Note jouée
      au centre", "Membrane", "Lumières (traînées, éclairs, explosions)",
-     "Mains et doigts"; choices (`.set-choices`) "Arrivée des notes"
+     "Position des mains sur le cercle" (palms and finger markers), "Illustration
+     des mains" (hand pictures and their captions), as the two settings of the
+     same names; choices (`.set-choices`) "Arrivée des notes"
      (Extérieur, Intérieur, Aucune), "Thème" (Clair, Sombre) and "Format"
      (Carré, Vertical) side by side (`.set-pair`), "Langue" ("Français (do,
      ré, mi)", "English (C, D, E)"). Each control is named `rv-<key>` of the

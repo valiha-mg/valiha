@@ -39,14 +39,14 @@ export function videoFormat(win = globalThis) {
 // l: the interface language. acc: the accuracy of a lesson of the take (0 to 1), else null. listened: a lesson played
 // in listen mode during the take. The title comes from the field "Titre".
 // names: the note names on the ring. centre: the note played at the centre. membrane. lights: the radial effects and
-// the flash of the strings. hands: the guide, the finger markers and the hand pictures. arrival: 'out' | 'in' | 'none'
+// the flash of the strings. guide: the palms and the finger markers on the ring. pics: the hand pictures. arrival: 'out' | 'in' | 'none'
 // (no radial lanes). theme: 'light' | 'dark'. format: 'square' | 'vertical'. subtitle: null gives the default
 // subtitle in the language of the video (videoWords), "" no line. by: "Joué par" (empty: no line). duration: the
 // length of the take at the bottom. lang: 'fr' | 'en', the language of the note names and of the fixed words of the
 // video (never of the title and of a subtitle that the learner wrote).
 export function videoOptions(s, { dark = false, l = lang, acc = null, listened = false } = {}) {
   return {
-    names: true, centre: true, membrane: s.effects, lights: s.effects, hands: s.handGuide || s.handPictures,
+    names: true, centre: true, membrane: s.effects, lights: s.effects, guide: s.handGuide, pics: s.handPictures,
     arrival: s.arrival === 'in' ? 'in' : 'out', theme: s.theme === 'system' ? (dark ? 'dark' : 'light') : s.theme,
     format: 'square', by: '', duration: true, lang: l, ...s.video, title: '', subtitle: null, acc, listened,
   };
@@ -255,7 +255,7 @@ async function createStage(scene) {
   Object.assign(frame.style, { position: 'fixed', left: '-30000px', top: '0', width: '1080px', height: '1080px', border: '0', pointerEvents: 'none' });
   const attrs = ['hands', 'chromatic'].filter((k) => k in root.dataset).map((k) => ` data-${k}="${root.dataset[k]}"`).join('');
   const sheets = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => `<link rel="stylesheet" href="${l.href}">`).join('');
-  const cls = ['app', !o.hands && 'no-hands no-handpics', !o.lights && 'nolights'].filter(Boolean).join(' ');
+  const cls = ['app', !o.guide && 'no-hands', !o.pics && 'no-handpics', !o.lights && 'nolights'].filter(Boolean).join(' ');
   frame.srcdoc = `<!doctype html><html data-theme="${o.theme}"${attrs}><head>${sheets}<style>.nolights .str .glow { display: none; } /* The pair zones are touch zones, not music. */ #ring .pair { display: none !important; }</style></head>`
     + `<body><div class="${cls}"><div class="tube"><svg id="ring" viewBox="0 0 600 600"></svg></div></div></body></html>`;
   const loaded = new Promise((resolve) => { frame.onload = resolve; });
@@ -285,7 +285,7 @@ async function replay(frame, { tuning, view, events, samples, rate, durationS, o
   // The static layer (all before the membrane or the hands), drawn once, and the layer of each frame.
   const kids = [...svg.children], cut = kids.findIndex((k) => k.matches('g.membrane, g.rot'));
   const still = kids.slice(0, cut), moving = () => [...svg.children].slice(cut);
-  const skip = (el) => (el.closest('.handcap') ? !o.hands : !o.names);
+  const skip = (el) => (el.closest('.handcap') ? !o.pics : !o.names);
   const base = document.createElement('canvas');
   base.width = base.height = px;
   const img = await toImage(sceneSvg(still.map((n) => nodeSvg(n, win)).join(''), px)), bx = base.getContext('2d');

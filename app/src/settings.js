@@ -23,7 +23,7 @@ const num = (lo, hi, whole = false) => (v) => (Number.isFinite(v) ? Math.min(hi,
 // The choices of the learner for the video of a take (tabs "Contenu" and "Textes", recvideo.js videoOptions): only
 // the keys that the learner set, each one valid. An option with no choice follows the screen.
 const VIDEO = {
-  names: bool, centre: bool, membrane: bool, lights: bool, hands: bool, arrival: oneOf('out', 'in', 'none'),
+  names: bool, centre: bool, membrane: bool, lights: bool, guide: bool, pics: bool, arrival: oneOf('out', 'in', 'none'),
   theme: oneOf('light', 'dark'), format: oneOf('square', 'vertical'), lang: oneOf('fr', 'en'),
   by: (v) => (typeof v === 'string' ? v.slice(0, 60) : undefined), duration: bool,
 };

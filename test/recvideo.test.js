@@ -58,17 +58,19 @@ test('frameAt: a stronger note gives a higher bump; a new note on a string start
 test('videoOptions: as the screen at the stop of the take, then the choices of the learner', () => {
   const o = videoOptions(DEFAULTS, { acc: 0.92 });
   assert.deepEqual(o, {
-    names: true, centre: true, membrane: true, lights: true, hands: true, arrival: 'out', theme: 'light',
+    names: true, centre: true, membrane: true, lights: true, guide: true, pics: true, arrival: 'out', theme: 'light',
     format: 'square', title: '', subtitle: null, by: '', duration: true, lang: 'fr', acc: 0.92, listened: false,
   });
   const off = videoOptions({ ...DEFAULTS, effects: false, handGuide: false, handPictures: false, arrival: 'in', theme: 'dark' });
   assert.equal(off.membrane, false);
   assert.equal(off.lights, false);
-  assert.equal(off.hands, false);
+  assert.equal(off.guide, false);
+  assert.equal(off.pics, false);
   assert.equal(off.arrival, 'in');
   assert.equal(off.theme, 'dark');
   assert.equal(videoOptions(DEFAULTS, { l: 'en' }).lang, 'en');
-  assert.equal(videoOptions({ ...DEFAULTS, handGuide: false }).hands, true); // The pictures stay.
+  const pics = videoOptions({ ...DEFAULTS, handGuide: false });
+  assert.deepEqual([pics.guide, pics.pics], [false, true]); // The pictures stay.
   assert.equal(videoOptions(DEFAULTS, { dark: true }).theme, 'dark'); // theme 'system' follows the system.
   const mine = videoOptions({ ...DEFAULTS, video: { arrival: 'none', theme: 'dark', format: 'vertical', lang: 'en', by: 'Rado', names: false } });
   assert.deepEqual([mine.arrival, mine.theme, mine.format, mine.lang, mine.by, mine.names, mine.centre], ['none', 'dark', 'vertical', 'en', 'Rado', false, true]);

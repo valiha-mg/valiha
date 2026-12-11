@@ -368,6 +368,8 @@ export default {
   "Le fichier n'a pas pu être partagé. Utilisez Télécharger.": "The file could not be shared. Use Download.",
   "Les prises ne sont pas gardées dans l'aperçu.": "Takes are not kept in the preview.",
   "Aucune note jouée dans cette prise.": "No note played in this take.",
+  "Supprimer la prise ?": "Delete the take?",
+  "Elle n'est pas gardée dans Mes disques. Ce que vous n'avez ni téléchargé ni partagé sera perdu.": "It is not kept in My discs. What you did not download or share is lost.",
   "Prise supprimée.": "Take deleted.",
   // The tab "Vidéo" of the dialog of a take (recvideo.js).
   "Vidéo": "Video",
@@ -387,7 +389,6 @@ export default {
   "Note jouée au centre": "Note played at the centre",
   "Membrane": "Membrane",
   "Lumières (traînées, éclairs, explosions)": "Lights (trails, flashes, bursts)",
-  "Mains et doigts": "Hands and fingers",
   "Aucune": "None",
   "Format": "Format",
   "Carré": "Square",

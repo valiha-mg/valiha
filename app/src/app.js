@@ -2468,16 +2468,22 @@ on('reckeep', async () => {
     toast(t("Gardé dans Mes disques, sans le son : ce navigateur n'a pas pu l'enregistrer."), 5000);
   }
 });
-on('recdel', () => $('recdlg').close());
-$('recx').onclick = () => $('recdlg').close();
+// Closing the dialog of a take that is not kept deletes the take: the dialog of the app asks first ("Supprimer", the
+// cross, Escape). After "Garder" the dialog closes at once.
+async function closeTake() {
+  if (take && !take.kept && !(await ask({ title: t('Supprimer la prise ?'),
+    text: t("Elle n'est pas gardée dans Mes disques. Ce que vous n'avez ni téléchargé ni partagé sera perdu."), ok: t('Supprimer') }))) return;
+  $('recdlg').close();
+}
+on('recdel', closeTake);
+$('recx').onclick = closeTake;
+$('recdlg').addEventListener('cancel', (e) => { e.preventDefault(); closeTake(); });
 $('recdlg').addEventListener('close', () => {
   stopTakeAudio();
   dropVideo();
   const tk = take;
   take = null;
-  if (!tk || tk.kept) return;
-  tk.title = $('rectitle').value;
-  toast(t('Prise supprimée.'), 5000, () => openTake(tk));
+  if (tk && !tk.kept) toast(t('Prise supprimée.'));
 });
 addEventListener('resize', drawTake);
 dark.addEventListener('change', drawTake);

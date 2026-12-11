@@ -22,10 +22,10 @@ test('key and defaults', () => {
 
 test('video: only the valid choices of the learner, the others follow the screen', () => {
   const v = loadSettings(saved({ video: {
-    names: false, centre: true, membrane: 'yes', lights: false, hands: true, arrival: 'none', theme: 'dark', format: 'vertical',
+    names: false, centre: true, membrane: 'yes', lights: false, guide: true, pics: false, hands: true, arrival: 'none', theme: 'dark', format: 'vertical',
     lang: 'en', by: 'Rado', duration: false, title: 'Ma prise', subtitle: 'x', extra: 1,
   } })).video;
-  assert.deepEqual(v, { names: false, centre: true, lights: false, hands: true, arrival: 'none', theme: 'dark', format: 'vertical', lang: 'en', by: 'Rado', duration: false });
+  assert.deepEqual(v, { names: false, centre: true, lights: false, guide: true, pics: false, arrival: 'none', theme: 'dark', format: 'vertical', lang: 'en', by: 'Rado', duration: false });
   assert.deepEqual(loadSettings(saved({ video: { arrival: 'fall', theme: 'system', format: 'round', lang: 'de', by: 3 } })).video, {});
   assert.equal(loadSettings(saved({ video: { by: 'x'.repeat(100) } })).video.by.length, 60);
   for (const bad of [null, 'video', [1], 2]) assert.deepEqual(loadSettings(saved({ video: bad })).video, {});
