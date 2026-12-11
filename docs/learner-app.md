@@ -1286,7 +1286,7 @@ l'intérieur".
   the video of a take, section "Lyrics and song card"):
   - `zapAt(age, seed)`: pure. `age`: seconds since the start of the
     animation. Returns `{ scale, glow, jolt, spark }`. `scale`: 1 up to
-    `ZAP_TOP` (1.35) in `ZAP_PEAK` (0.08 s), then down to `ZAP_REST` (1.08)
+    `ZAP_TOP` (1.35) in `ZAP_PEAK` (0.08 s), then back to `ZAP_REST` (1)
     at `ZAP` (0.48 s), then `ZAP_REST`. `glow`: 0 to 1 at the peak, then 0
     at `ZAP`. `jolt`: `[dx, dy]`, each -1, 0 or 1, new 16 times per second
     during `SPARK` (0.25 s), then `[0, 0]`; the same for the same age and
@@ -1906,8 +1906,8 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
   - Hit animation, in the band only (`zapBand`), with the setting "Effets
     à l'impact" and no reduced motion (else only the colour changes): when a
     syllable of the band becomes hit (its notes hit in a run, its start in
-    listen mode), its text grows to 1.35 in 0.08 s, then goes down to 1.08 in
-    0.4 s and stays at 1.08 (`zapAt` of `radial.js`, `scale` and `translate`
+    listen mode), its text grows to 1.35 in 0.08 s, then goes back to 1 in
+    0.4 s, so the space to the next word stays (`zapAt` of `radial.js`, `scale` and `translate`
     on the span of its text, so the line and the chord do not move). It
     glows in the colour of its note (`text-shadow`), it shakes by 1 px, 16
     times per second, for 0.25 s, and 3 to 5 small bolts jump out of it for
@@ -2603,7 +2603,7 @@ One button of the floor, a clock, then the dialog of the take.
        option `lights` ("Lumières"), each syllable plays the hit animation
        of the screen at its start (`zapAt`, `sparks`): it grows from its
        centre, glows (`shadowBlur`), shakes (1 px at a 20 px font) and its
-       bolts jump out; then it stays at 1.08. The age of the animation is on
+       bolts jump out; then it goes back to its size. The age of the animation is on
        the clock of the video: `reachedAt(frames, ms, start, within)` gives
        the ms of the trim when the song time came to the start of the
        syllable (as `songTime`; `-Infinity` before the first frame, after a

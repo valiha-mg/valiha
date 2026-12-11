@@ -115,11 +115,12 @@ export function bolt(ctx, u, x, y, dir, ra, rb, segs, seed, colour) {
 
 // The hit animation of a syllable of the lyrics, age seconds after its start (the band over the ring in app.js, and the
 // video of a take in recvideo.js: the same numbers on both). Returns { scale, glow, jolt, spark }. scale: from 1 up to
-// ZAP_TOP in ZAP_PEAK s, then down to ZAP_REST at ZAP s, then ZAP_REST. glow: 0 to 1 at the peak, then down to 0 at
+// ZAP_TOP in ZAP_PEAK s, then back to ZAP_REST (its size, so a played syllable keeps the space to
+// the next word) at ZAP s. glow: 0 to 1 at the peak, then down to 0 at
 // ZAP s. jolt: [dx, dy], each -1, 0 or 1 (about 1 px on the screen), new 16 times per second for SPARK s (it
 // crackles), then [0, 0]. spark: the progress of the bolts (sparks), 0 to 1 during SPARK s, then -1. seed: the shake of
 // this syllable.
-export const ZAP = 0.48, ZAP_PEAK = 0.08, ZAP_TOP = 1.35, ZAP_REST = 1.08, SPARK = 0.25;
+export const ZAP = 0.48, ZAP_PEAK = 0.08, ZAP_TOP = 1.35, ZAP_REST = 1, SPARK = 0.25;
 export function zapAt(age, seed = 0) {
   if (!(age < ZAP)) return { scale: ZAP_REST, glow: 0, jolt: [0, 0], spark: -1 };
   const a = Math.max(0, age), up = a < ZAP_PEAK, q = up ? a / ZAP_PEAK : (a - ZAP_PEAK) / (ZAP - ZAP_PEAK);

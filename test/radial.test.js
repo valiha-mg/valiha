@@ -41,11 +41,11 @@ test('depth: a missed note goes on through the string point', () => {
   assert.ok(depth(-0.1, true).r < DOT); // From the outside: to the centre.
 });
 
-test('zapAt: the syllable grows to its top in 80 ms, then goes down to a little over its rest size', () => {
+test('zapAt: the syllable grows to its top in 80 ms, then goes back to its size', () => {
   near(zapAt(0).scale, 1);
   near(zapAt(ZAP_PEAK).scale, ZAP_TOP);
   near(ZAP_TOP, 1.35);
-  near(ZAP_REST, 1.08);
+  near(ZAP_REST, 1);
   for (const age of [ZAP, ZAP + 1, Infinity]) assert.deepEqual(zapAt(age), { scale: ZAP_REST, glow: 0, jolt: [0, 0], spark: -1 });
   let before = Infinity;
   for (let age = ZAP_PEAK; age < ZAP; age += 0.01) { // It goes down with no step back.

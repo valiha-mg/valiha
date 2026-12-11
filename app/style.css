@@ -388,11 +388,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .lyrband .nx b { display: none; }
 .app[data-mode="tune"] .lyrband { display: none; }
 /* Hit animation of a syllable of the band (app.js, zapBand): the text of the syllable grows, glows and shakes (inline
-   style), small bolts jump out of it on a canvas over the band, drawn only during an animation. Then the text stays a
-   little larger. Only with the effects and with no reduced motion: else only the colour changes. */
+   style), small bolts jump out of it on a canvas over the band, drawn only during an animation. Then the text goes back
+   to its size: the space to the next word stays. Only with the effects and with no reduced motion: else only the colour changes. */
 .lyrfx { position: absolute; left: -2.4rem; top: -2.4rem; width: calc(100% + 4.8rem); height: calc(100% + 4.8rem); pointer-events: none; }
 .lyrband .sy > span { display: inline-block; }
-@media (prefers-reduced-motion: no-preference) { .app:not(.no-fx) .lyrband .sy.hit > span { scale: 1.08; } }
 /* A syllable of the lyrics (the band and the tab "Paroles"): its chord over it, underlined at the play time. Played
    right, it takes the colour of its note (--c); missed, it is muted. In listen mode the syllables already sung take
    the colour of their note. */
