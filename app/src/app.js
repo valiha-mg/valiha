@@ -429,7 +429,7 @@ function showKeyHint() {
 
 const separator = () => document.createElement('hr');
 const PRESET = t('Valiha prédéfini : impossible de le supprimer. Dupliquez-le pour en faire un autre.');
-// Header: the valihas, then "Accorder…" and "Nouveau valiha…".
+// Header: the valihas, "Transposer" and "Octave", then "Accorder…", "Nouveau valiha…" and "Supprimer…" (the current valiha).
 bindMenu($('instmenu'), $('instbtn'), () => {
   const m = $('instmenu');
   m.replaceChildren(
@@ -440,6 +440,8 @@ bindMenu($('instmenu'), $('instbtn'), () => {
     separator(),
     menuItem(m, t('Accorder…'), openTuning, { why: tuneOn() ? t("L'écran Accorder est déjà ouvert") : '' }),
     menuItem(m, t('Nouveau valiha…'), () => openInstDialog(false)),
+    menuItem(m, t('Supprimer « {name} »…', { name: t(currentInst().name) }), () => deleteInstrument(currentInst()),
+      { why: isPreset(instruments.current) ? PRESET : '' }),
   );
 });
 // Tuner screen: "Gérer" acts on the current valiha.
@@ -454,8 +456,10 @@ bindMenu($('managemenu'), $('tun-manage'), () => {
 });
 $('tun-inst').onchange = (e) => useInstrument(e.target.value);
 
-function deleteInstrument(inst) {
-  if (!confirm(t('Supprimer le valiha « {name} » ? Son accordage est perdu. Les leçons et la progression restent.', { name: t(inst.name) }))) return;
+// "Supprimer…" (header menu and "Gérer" of the tuner): the dialog of the app asks to confirm.
+async function deleteInstrument(inst) {
+  if (!(await ask({ title: t('Supprimer le valiha « {name} » ?', { name: t(inst.name) }),
+    text: t('Son accordage est perdu. Les leçons et la progression restent.'), ok: t('Supprimer') }))) return;
   const list = instruments.list.filter((i) => i.id !== inst.id);
   saveState({ list });
   useInstrument(list[0].id);

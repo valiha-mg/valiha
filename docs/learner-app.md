@@ -57,9 +57,11 @@ a real valiha is often hard, so the app tunes to the valiha.
   2026-12-11; before 36 to 96). Name: 1 to 40
   characters.
 - Standard strings for n strings (`defaultStrings(n)`): the first n strings
-  of `valiha-16`. Strings 17 to 23 continue the scale of do major up to
-  do 7 (86, 88, 89, 91, 93, 95, 96). String 24 is fa 3 (53), under the
-  lowest string: no note above 96, no note two times. Even index: left
+  of `valiha-16`. Strings 17 to 24 continue the scale of do major up to
+  ré 7 (86, 88, 89, 91, 93, 95, 96, 98): the strings always go up, no note
+  two times. Before 2026-12-11 string 24 was fa 3 (53), under the lowest
+  string; a valiha saved with it keeps it ("Rétablir l'accordage standard"
+  gives ré 7). Even index: left
   hand, odd index: right hand, as in `valiha-16`. In Sol
   (`defaultStrings(n, 'sol')`) each fa string is one semitone up (fa♯).
 - Valiha in Do and valiha in Sol (2026-12-09). The standard valiha is in Do.
@@ -674,17 +676,21 @@ annulaire (A), 5 auriculaire (Au).
 
 - `FINGERINGS = ['courante', 'trois']`, `FINGER_NAMES` (French names),
   `FINGER_LETTERS` (`P`, `I`, `M`, `A`, `Au`), index = finger - 1.
-- Wanted finger of a string, from the strings of its hand in pitch order:
-  - `courante`: top zone (`midi < 71`, below si 4) the thumb. Bottom zone
-    (`midi >= 71`): index, majeur, annulaire, auriculaire in pitch order,
-    then auriculaire for all the rest.
+- Wanted finger of a string, from the strings of its hand from the top of
+  the ring down (`|angle|`, then the index), whatever their pitch. The same
+  rule holds for every valiha: other tunings, 8 to 24 strings, a
+  transposition (2026-12-11; before, the zones came from the pitch, si 4).
+  - `courante`: top half of the ring (`|angle| < 90`) the thumb. Bottom
+    half (`|angle| >= 90`): index, majeur, annulaire, auriculaire from the
+    equator down, then auriculaire for all the rest. On `valiha-16` the
+    bottom half starts at si 4 (string 8, 90 degrees).
   - `trois`: index on the last 2 strings of the hand (the thumb cannot
     reach them), the thumb on all others.
 - `fingersFor(strings, tuning, method = 'courante')`: `strings` are the
   string indices of one group, both hands mixed. Returns a `Map` string
   index to finger, computed per hand. One string gets its wanted finger.
-  The strings of one hand together get strictly increasing fingers in pitch
-  order: forward `f[k] = max(want[k], f[k-1] + 1)`; when the last one is
+  The strings of one hand together get strictly increasing fingers from the
+  top down: forward `f[k] = max(want[k], f[k-1] + 1)`; when the last one is
   over the highest finger (5, or 3 for `trois`), it becomes the highest
   finger and a backward pass gives `f[k] = min(f[k], f[k+1] - 1)`. Strings
   over the number of fingers keep the highest finger. Examples on
@@ -1382,9 +1388,11 @@ Same visual identity as the mockup.
 - Menu of the valihas: a popover under the name of the valiha, the look of
   the studio menus:
   one line per valiha (a check on the current one, "n cordes" in small),
-  then the row "Transposer" (below), then "Accorder…" (opens the tuner screen; inactive when it is open, with
-  the reason) and "Nouveau valiha…". Arrow keys move in the menu, Escape
-  closes it.
+  then the rows "Transposer" and "Octave" (below), then "Accorder…" (opens the tuner screen; inactive when it is open, with
+  the reason), "Nouveau valiha…" and "Supprimer « <name> »…" (2026-12-11:
+  the current valiha, the same action and dialog as "Supprimer…" of the
+  tuner; inactive for the predefined valihas, with the same tooltip).
+  Arrow keys move in the menu, Escape closes it.
 - Transposer and Octave (2026-12-11): two rows of the menu of the
   valihas, "Transposer" (semitones) and "Octave". Each row has the label, a
   "−" button, its value ("0", "+2", "−1") and a "+" button. "−" and "+"
@@ -2190,7 +2198,9 @@ ends the mode, and the ring goes back to its normal role.
   the valiha at once, the microphone stays on) and the menu button
   "Gérer": "Nouveau valiha…", "Renommer…" (the same dialog with the name
   only, "Renommer"), "Dupliquer" ("<name> (copie)", it becomes current),
-  "Supprimer…" (asks to confirm; inactive for the predefined valihas "Valiha
+  "Supprimer…" (the dialog of the app asks to confirm: "Supprimer le valiha
+  « <name> » ?", "Son accordage est perdu. Les leçons et la progression
+  restent.", "Annuler", "Supprimer"; inactive for the predefined valihas "Valiha
   en Do" and "Valiha en Sol", with the tooltip "Valiha prédéfini :
   impossible de le supprimer. Dupliquez-le pour en faire un autre.").
   Each action acts on the current valiha.
