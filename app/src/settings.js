@@ -13,6 +13,7 @@ export const DEFAULTS = {
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
   membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false,
+  recCount: false,
 };
 
 // One rule per key: returns the valid value, or undefined for a bad value.
@@ -43,6 +44,7 @@ const RULES = {
   chordTolerance: oneOf(...TOLERANCES),
   lang: oneOf('auto', 'fr', 'en'), // 'auto': the browser language (i18n.js).
   chromatic: bool, // Between two neighbour strings: the note that the valiha has not, not the two strings.
+  recCount: bool, // "Enregistrer": 3, 2, 1 before the take starts.
 };
 const PERCENT = ['volume', 'metronomeVolume', 'micGain', 'membraneGain']; // Shown in % in the dialog.
 
@@ -139,7 +141,8 @@ const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
       <select id="set-countin" name="countIn"><option value="0">${t('Aucun')}</option><option value="1">${tn(1, '{n} mesure', '{n} mesures')}</option><option value="2">${tn(2, '{n} mesure', '{n} mesures')}</option></select></div>
     <div class="set-field"><label for="set-tolerance">${t('Accords en mode attente')}</label>
       <select id="set-tolerance" name="chordTolerance"><option value="none">${t('Toutes les notes')}</option><option value="mid">${t('2 notes sur 3')}</option><option value="high">${t('Une note suffit')}</option></select></div></div>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="trainer">${t('Accélérer à chaque boucle réussie')}</label></div>
+    <div class="set-pair set-checks"><div class="set-field"><label class="set-check"><input type="checkbox" name="trainer">${t('Accélérer à chaque boucle réussie')}</label></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="recCount">${t("Décompte avant l'enregistrement")}</label></div></div>
   </section>`)}
   ${panel('input', `<section class="set-group"><h3 class="label">${t('Toucher et clavier')}</h3>
     <div class="set-field"><label for="set-latency">${t('Décalage de latence')}</label>

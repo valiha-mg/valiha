@@ -51,3 +51,8 @@ test('encodeWav: samples, rounded and clipped', () => {
   assert.deepEqual(out, [0, 16384, -16383, 32767, -32767, 32767, -32767]);
   assert.equal(encodeWav(new Float32Array(0), 48000).byteLength, 44);
 });
+
+test('encodeWav: an Int16Array goes in as it is', () => {
+  const buf = encodeWav(Int16Array.from([0, 1, -32768, 32767]), 48000), v = new DataView(buf);
+  assert.deepEqual(Array.from({ length: 4 }, (_, k) => v.getInt16(44 + 2 * k, true)), [0, 1, -32768, 32767]);
+});

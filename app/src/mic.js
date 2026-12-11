@@ -72,9 +72,9 @@ export function attackSongTime(index, sampleRate, clock, frame, rate, latencyMs)
   return frame.song + ((micPerf(index, sampleRate, clock) - latencyMs - frame.perf) / 1000) * rate;
 }
 
-// A mono 16-bit PCM WAV file of samples (-1 to 1, clipped). Returns an ArrayBuffer.
+// A mono 16-bit PCM WAV file of samples (-1 to 1, clipped), or of an Int16Array as it is. Returns an ArrayBuffer.
 export function encodeWav(samples, sampleRate) {
-  const n = samples.length, buf = new ArrayBuffer(44 + 2 * n), v = new DataView(buf);
+  const int = samples instanceof Int16Array, n = samples.length, buf = new ArrayBuffer(44 + 2 * n), v = new DataView(buf);
   const text = (at, s) => { for (let k = 0; k < s.length; k++) v.setUint8(at + k, s.charCodeAt(k)); };
   text(0, 'RIFF');
   v.setUint32(4, 36 + 2 * n, true);
@@ -89,6 +89,6 @@ export function encodeWav(samples, sampleRate) {
   v.setUint16(34, 16, true); // Bits per sample.
   text(36, 'data');
   v.setUint32(40, 2 * n, true);
-  for (let k = 0; k < n; k++) v.setInt16(44 + 2 * k, Math.round(Math.max(-1, Math.min(1, samples[k])) * 32767), true);
+  for (let k = 0; k < n; k++) v.setInt16(44 + 2 * k, int ? samples[k] : Math.round(Math.max(-1, Math.min(1, samples[k])) * 32767), true);
   return buf;
 }

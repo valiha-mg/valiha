@@ -8,7 +8,7 @@ export const KEEP_S = 180; // s. The last 3 minutes of the microphone stay in me
 export const RATE = 16000; // Hz. Sample rate of the kept sound.
 export const MIN_NOTES = 4; // The button "Garder ce que je viens de jouer" shows from this many notes.
 const BPM = 60; // Tempo of the draft: one beat is one second of play.
-const START = 2; // Beat of the first note.
+export const START = 2; // Beat of the first note.
 const LENGTH = 0.5; // Beats. Length of a note, shorter when the same string sounds again before its end.
 const BEFORE = 1, AFTER = 2; // s. Sound kept before the first note and after the last note.
 
@@ -88,11 +88,13 @@ export function keepNotes(events) {
   return notes;
 }
 
-// "Jeu libre du 9 déc. à 21 h 30" ("Free play on Dec 9 at 9:30 PM" in English), local time.
-export const keepTitle = (d) => t('Jeu libre du {date} à {time}', {
+// { date: "9 déc.", time: "21 h 30" } of d in the interface language, local time.
+export const when = (d) => ({
   date: d.toLocaleDateString(lang, { day: 'numeric', month: 'short' }),
   time: lang === 'fr' ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}` : d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' }),
 });
+// "Jeu libre du 9 déc. à 21 h 30" ("Free play on Dec 9 at 9:30 PM" in English), local time.
+export const keepTitle = (d) => t('Jeu libre du {date} à {time}', when(d));
 
 // The new draft. drafts: the drafts of the studio; the author comes from the most recent one. tuning: the id of the
 // reference tuning of the strings of the notes (the one given to refString).

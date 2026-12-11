@@ -51,11 +51,13 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 @media (max-height: 760px) {
   .set-body { padding-block: 12px; }
   .set-group { gap: 10px; }
+  .set-panel { gap: 14px; }
 }
 .set-group .label { margin: 0; }
 /* Two short fields on one row ("Son et jeu" keeps its height at 360 x 740). The label goes at the bottom of its cell. */
 .set-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
 .set-pair select { width: 100%; }
+.set-pair.set-checks { align-items: start; } /* Two check boxes side by side ("Son et jeu", tab "Jeu"). */
 .settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .settings legend, .set-field > label:not(.set-check), .set-head > span { display: block; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 /* A label with a button on its right ("Son du valiha" and "Écouter"). */
@@ -126,6 +128,36 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .diskdlg dl > div { display: contents; }
 .diskdlg dt { color: var(--muted); }
 .diskdlg dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Dialog of a take (app.js, openTake): title, lesson line, waveform with two trim handles over it, play and length,
+   then the actions. No scroll at 360 x 740. The two range inputs lie over the canvas: only their thumbs take the
+   pointer. Their thumbs are TRIM px wide: app.js draws the time axis between the centres of the two end positions. */
+.recdlg { width: min(480px, calc(100vw - 24px)); }
+.recdlg .set-body { gap: 0; }
+.recdlg .set-panel { gap: 12px; }
+.recdlg .set-field > label { margin-bottom: 4px; }
+.reclesson { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.recwave { position: relative; height: 88px; }
+.recwave canvas { display: block; width: 100%; height: 100%; border-radius: 6px; background: var(--surface-2); }
+.recwave input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.recwave input[type="range"]:focus-visible { outline: none; }
+.recwave input::-webkit-slider-runnable-track { height: 100%; background: none; }
+.recwave input::-moz-range-track { height: 100%; background: none; }
+.recwave input::-webkit-slider-thumb { width: 12px; height: 88px; border: 0; border-radius: 4px; background: var(--fg); cursor: ew-resize; pointer-events: auto; -webkit-appearance: none; appearance: none; }
+.recwave input::-moz-range-thumb { width: 12px; height: 88px; border: 0; border-radius: 4px; background: var(--fg); cursor: ew-resize; pointer-events: auto; }
+.recwave input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--bamboo); outline-offset: 2px; }
+.recwave input:focus-visible::-moz-range-thumb { outline: 2px solid var(--bamboo); outline-offset: 2px; }
+.recplay { display: flex; align-items: center; gap: 10px; font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; }
+.recdlg > footer .btn { display: inline-flex; align-items: center; gap: 8px; }
+/* Tab "Vidéo": the square preview takes the height that the tab "Son" leaves, so the dialog keeps its size. */
+.recvid { grid-template-rows: minmax(0, 1fr) auto auto; }
+.recstage { position: relative; min-height: 0; }
+.recstage > * { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; border-radius: 6px; }
+.recmake { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.recmake span { font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recmake progress { flex: 1; min-width: 0; accent-color: var(--bamboo); }
+.recnote { margin: 0; color: var(--muted); font-size: 13px; }
+.recvid[data-image] :is(.recmake, .recnote) { display: none; }
+.recdlg > footer .ibtn { margin-right: auto; }
 
 /* Tuner screen "Accorder". It takes the place of the content of the sheet when .app has data-mode="tune"
    (layout in style.css). Top to bottom: way, string to pluck, gauge, strings, tools of the string, tools of all

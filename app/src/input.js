@@ -97,7 +97,7 @@ export function bindKeys(codes, onString, onSpace) {
       if (!e.repeat) onSpace();
       return;
     }
-    const i = codes.get(e.code);
+    const i = e.shiftKey ? undefined : codes.get(e.code); // Shift and a key: a command of the app (Maj+R), no string.
     if (i === undefined || e.repeat) return;
     e.preventDefault();
     onString(i);

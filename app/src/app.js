@@ -30,7 +30,9 @@ import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } f
 import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.js';
 import { createHearing, WEAK } from './hear.js';
 import { tapBpm, createTapDetector } from './tap.js';
-import { createKeep, keepNotes, freeDraft, refString, RATE, MIN_NOTES } from './keep.js';
+import { createKeep, keepNotes, freeDraft, refString, keepTitle, RATE, MIN_NOTES } from './keep.js';
+import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes } from './record.js';
+import { videoFormat, drawPoster, makePoster, makeVideo } from './recvideo.js';
 import { getTake, putTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
 
@@ -193,6 +195,7 @@ function saveState(patch) {
 }
 function openTuning() {
   if (!tuning || tuneOn()) return;
+  stopRec();
   endTap(true);
   setPlaying(false);
   setDrawer(false);
@@ -539,8 +542,12 @@ bindTabs($('keyhelp').querySelector('[role="tablist"]'), (tab) => {
 });
 
 // One toast at a time. Problems stay 5 s. action: the function of the button, or null. label: the text of the button.
+// The toast goes into the open modal dialog, else it stays under its backdrop (the top layer); it comes back to its
+// place on the sheet after. In the dialog, .toast is at the top right of the dialog.
+const toastHome = $('toast').parentElement;
 function toast(text, ms = 2800, action = null, label = t('Annuler|défaire')) {
-  const T = $('toast');
+  const T = $('toast'), host = document.querySelector('dialog:modal') ?? toastHome;
+  if (T.parentElement !== host) host.append(T);
   $('toasttxt').textContent = text;
   $('toastbtn').textContent = label;
   $('toastbtn').hidden = !action;
@@ -561,6 +568,7 @@ function setReady(value) {
   renderCommentBtn();
   for (const id of TRANSPORT) setDisabled($(id), !ready || tuneOn(), ready ? TUNING_ON : NO_LESSON, $(id).dataset.label);
   if (ready && !tuneOn()) { setBpm(bpm); refreshWait(); }
+  showRec();
 }
 
 /* ---------- States on the sheet: loading, errors ---------- */
@@ -755,6 +763,7 @@ function onHit({ grade, offset, chord }) {
 // for the chords of wait mode.
 function press(i, velocity = 100, at = null, real = performance.now()) {
   if (tuneOn()) { pickString(i); return; } // The tuner: the string becomes current and plays, no scoring.
+  if (rec?.state === 'on') recNote(i, velocity, real);
   if (at === null) { audio.pluck(tuning.strings[i].pitch, velocity); bump(i, velocity / 127); }
   const scoring = lesson && playing && !listen && !runClosed;
   // Latency offset in song seconds. Wait mode holds the clock on the note, so no offset there.
@@ -1164,6 +1173,7 @@ function frame(ts) {
       if (!listen) practiced += dt;
       advance(dt);
     }
+    if (rec?.state === 'on' && playing && !listen) rec.lesson = { id: lesson.id, title: lesson.title };
     frameAt = { perf: ts, song: songAt };
     // Listen mode draws at the time the learner hears.
     const at = listen ? Math.max(0, songAt - (audio.latency * bpm) / lesson.bpm) : songAt;
@@ -1928,6 +1938,7 @@ const levelDots = document.querySelectorAll('#micbtn .dot, #inputbtn .dot');
 
 function setMic(state) {
   micState = state;
+  if (rec && (state === 'off') !== (rec.source === 'app')) stopRec(); // The source of the take changes.
   const b = $('micbtn'), label = state === 'on' ? t('Micro actif') : t('Jouer au micro');
   b.setAttribute('aria-pressed', state !== 'off');
   $('mictxt').textContent = label;
@@ -2012,6 +2023,360 @@ async function keepPlay() {
 }
 for (const b of keepBtns) b.onclick = keepPlay;
 
+/* ---------- Enregistrer: record what I play ---------- */
+// The button of the floor (or Maj+R) records the sound and the strings played, with a clock. The source is fixed at
+// the start: the microphone when it is on (its blocks after the gain, onSamples), else the sound of the app
+// (audio.capture: the valiha, not the metronome). At the stop, the dialog of the take opens (openTake).
+// rec: { state: 'count' | 'on', source: 'mic' | 'app', rate, first: stream index of the first sample (null before the
+// first block), blocks: [Int16Array], length: samples, events: [{ string, ms, velocity }] (strings of the valiha of the
+// learner), date, lesson: { id, title } of a lesson that played during the take, timer, stop }.
+const REC_LABEL = t('Enregistrer (Maj+R)'), REC_STOP = t("Arrêter l'enregistrement (Maj+R)");
+const MIN_TAKE = 0.5; // s. A shorter take opens nothing.
+let rec = null, recLater = null; // recLater: a take that stopped while the page was hidden; it opens when it comes back.
+function showRec() {
+  const b = $('rec'), c = $('recclock');
+  b.setAttribute('aria-pressed', Boolean(rec));
+  setIcon(b, rec ? 'stop' : 'rec');
+  setDisabled(b, tuneOn() && !rec, TUNING_ON, rec ? REC_STOP : REC_LABEL);
+  c.hidden = !rec;
+  c.toggleAttribute('data-on', rec?.state === 'on');
+}
+function toggleRec() {
+  if (rec) stopRec();
+  else if (!tuneOn()) startRec();
+}
+function startRec() {
+  const source = micState !== 'off' ? 'mic' : 'app';
+  if (source === 'app') {
+    unlock(); // The click is the user gesture.
+    if (!audio.on) {
+      $('sound').click();
+      toast(t("Son de la valiha activé pour l'enregistrement."));
+    }
+  }
+  rec = { state: 'count', source, rate: 0, first: null, blocks: [], length: 0, events: [], lesson: null, timer: 0, stop: null };
+  showRec();
+  if (settings.recCount) countRec(3); else beginRec();
+}
+// The count-in of a take (setting recCount): 3, 2, 1, one second apart, a click on each (accent on 1), the number at the
+// place of the count-in of the lessons and in the clock. Nothing is captured.
+function countRec(n) {
+  if (!n) { showCount(0); beginRec(); return; }
+  audio.click(n === 1);
+  showCount(n);
+  $('recclock').textContent = n;
+  rec.timer = setTimeout(() => countRec(n - 1), 1000);
+}
+async function beginRec() {
+  const r = rec;
+  r.state = 'on';
+  r.date = new Date();
+  $('recclock').textContent = clockText(0);
+  showRec();
+  if (r.source === 'mic') return; // onSamples gives the blocks.
+  try {
+    r.stop = await audio.capture((block, first) => recBlock(r, block, first, audio.sampleRate));
+  } catch {
+    if (rec === r) { rec = null; showRec(); }
+    toast(t("Ce navigateur ne permet pas d'enregistrer. Utilisez un navigateur récent."), 5000);
+    return;
+  }
+  if (rec !== r) r.stop(); // Stopped during the start.
+}
+// One block of the take: Int16 (half the memory of Float32), the clock, the stop at MAX_S.
+function recBlock(r, block, first, rate) {
+  if (rec !== r) return;
+  r.rate ||= rate;
+  r.first ??= first;
+  r.blocks.push(Int16Array.from(block, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767)));
+  r.length += block.length;
+  const c = $('recclock'), text = clockText(r.length / r.rate);
+  if (c.textContent !== text) c.textContent = text;
+  if (r.length >= MAX_S * r.rate) {
+    stopRec();
+    toast(t('Enregistrement arrêté : 10 minutes au plus.'), 5000);
+  }
+}
+// String i is played: its time from the first sample of the take. Each source uses the clock of its own samples, so
+// that the note falls on its sound in the take. Microphone: `real` of a string heard is the time of its attack sample
+// (micPerf), and the first sample takes the same clock: the difference is exact to the sample. Sound of the app: the
+// pluck starts at the audio time `now`, the time of the samples of audio.capture; performance.now() would add the
+// unknown offset between the two clocks.
+function recNote(i, velocity, real) {
+  const r = rec;
+  if (r.first === null) return; // No sample yet: the string is before the take.
+  const ms = r.source === 'mic' ? real - micPerf(r.first, r.rate, clock) : (audio.now - r.first / r.rate) * 1000;
+  // ponytail: a string heard in the last 0.25 s of a take (HEAR_DELAY) comes after the stop and is lost.
+  if (ms >= 0) r.events.push({ string: i, ms, velocity });
+}
+// later: the page is hidden, the dialog opens when it comes back. A count-in stops with no take.
+function stopRec(later = false) {
+  const r = rec;
+  if (!r) return;
+  rec = null;
+  clearTimeout(r.timer);
+  if (r.state === 'count') showCount(0);
+  r.stop?.();
+  showRec();
+  if (r.state === 'count') return;
+  if (!r.rate || r.length < MIN_TAKE * r.rate) { toast(t('Prise trop courte.')); return; }
+  const samples = new Int16Array(r.length);
+  r.blocks.reduce((at, b) => { samples.set(b, at); return at + b.length; }, 0);
+  const s = r.lesson && lesson?.id === r.lesson.id ? scorer.stats() : null;
+  // With no note judged the line would say the title again (the field Titre has it): no line.
+  const line = s?.judged ? t('{title} : précision {acc}', { title: r.lesson.title, acc: pct(s.accuracy) }) : '';
+  const tk = { samples, rate: r.rate, events: r.events, date: r.date, line: line || '', title: r.lesson?.title ?? keepTitle(r.date),
+    ...trimBounds(samples, r.rate) };
+  if (later) recLater = tk; else openTake(tk);
+}
+on('rec', toggleRec);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopRec(true); return; }
+  const tk = recLater;
+  recLater = null;
+  if (tk) openTake(tk);
+});
+showRec();
+
+/* ---------- The dialog of a take ---------- */
+// The title, the lesson of the take, the waveform with two trim handles (keyboard: two range inputs over it), "Écouter"
+// for the trimmed part, then "Partager", "Télécharger", "Garder" (a draft of Mes disques with the sound, as
+// "Garder ce que je viens de jouer") and "Supprimer". Closing the dialog (Escape, the cross) deletes the take too; the
+// toast gives "Annuler", which opens it again with the same trim. take: { samples (Int16Array), rate, events, date,
+// line, title, from, to (samples), kept, peaks, video, card }. takeAudio: the trimmed part that plays.
+// Tabs "Son" and "Vidéo": Partager and Télécharger act on the file of the tab (renderRecActions).
+const TRIM = 12; // px. Width of the thumbs of the trim handles (settings.css): the time axis goes between their centres.
+let take = null, takeAudio = null;
+const takeMs = (tk) => [(tk.from / tk.rate) * 1000, (tk.to / tk.rate) * 1000];
+const takeWav = (tk) => encodeWav(tk.samples.subarray(tk.from, tk.to), tk.rate);
+const takeName = () => $('rectitle').value.trim();
+const wavFile = (tk) => new File([takeWav(tk)], fileName(takeName(), tk.date, 'wav'), { type: 'audio/wav' });
+const canShare = (files) => Boolean(navigator.canShare?.({ files }));
+// Tab "Vidéo" (recvideo.js): take.video { url, file } once made. With no video format the tab is "Image": take.card,
+// the PNG share card, made when the tab shows. making: the AbortController of the video being made. A change of the
+// trim or of the title drops the video and the card.
+const VIDEO = videoFormat();
+let recTab = 'audio', making = null;
+if (!VIDEO) {
+  $('rectab-video').textContent = t('Image');
+  $('recvideo').toggleAttribute('data-image', true);
+}
+const pickRecTab = bindTabs($('rectabs'), (tab) => {
+  recTab = tab === $('rectab-video') ? 'video' : 'audio';
+  for (const x of tab.parentElement.children) $(x.getAttribute('aria-controls')).hidden = x !== tab;
+  if (take) renderVideo();
+});
+// The scene of the video: the events in the trim, in ms from its start, on the strings of the valiha of the learner.
+function takeScene(tk) {
+  const [from, to] = takeMs(tk);
+  const events = tk.events.filter((e) => e.ms >= from && e.ms < to && e.string < tuning.strings.length).map((e) => ({ ...e, ms: e.ms - from }));
+  return { events, tuning, title: takeName(), durationS: (tk.to - tk.from) / tk.rate };
+}
+function dropVideo() {
+  making?.abort();
+  making = null;
+  const v = $('recmovie');
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+  if (!take) return;
+  if (take.video) URL.revokeObjectURL(take.video.url);
+  take.video = take.card = null;
+}
+function renderVideo() {
+  const tk = take, v = tk.video, movie = $('recmovie');
+  if (v && movie.getAttribute('src') !== v.url) movie.src = v.url;
+  movie.hidden = !v;
+  $('recposter').hidden = Boolean(v);
+  $('recmake').hidden = Boolean(making);
+  $('recmake').textContent = v ? t('Recréer') : t('Créer la vidéo');
+  for (const id of ['recprog', 'recprogtext', 'recstop']) $(id).hidden = !making;
+  renderRecActions();
+  if (recTab === 'video' && !v && !making && !tk.card) drawCard(tk);
+}
+// The preview of the video, or the share card with no video format. Only the last call keeps its card.
+async function drawCard(tk) {
+  const n = (drawCard.n = (drawCard.n ?? 0) + 1), o = { canvas: $('recposter'), ...takeScene(tk) };
+  if (VIDEO) { await drawPoster(o); return; }
+  const blob = await makePoster(o).catch(() => null);
+  if (!blob || n !== drawCard.n || take !== tk) return;
+  tk.card = new File([blob], fileName(o.title, tk.date, 'png'), { type: 'image/png' });
+  renderRecActions();
+}
+// Partager and Télécharger: the WAV (tab "Son"), the video, or the card (shared with the WAV when the browser can).
+function renderRecActions() {
+  const tk = take, wav = new File([], 'valiha.wav', { type: 'audio/wav' });
+  const file = recTab === 'audio' ? wav : VIDEO ? tk.video?.file : tk.card;
+  const share = recTab === 'audio' || VIDEO ? file && canShare([file]) : file && (canShare([wav, file]) || canShare([file]));
+  const none = VIDEO ? t("Créez d'abord la vidéo.") : t("L'image est en cours de création.");
+  setDisabled($('recdown'), !file, none, '');
+  setDisabled($('recshare'), !share, file ? t('Ce navigateur ne sait pas partager un fichier. Utilisez Télécharger.') : none, '');
+}
+const recFile = () => (recTab === 'audio' ? wavFile(take) : VIDEO ? take.video.file : take.card);
+function openTake(tk) {
+  if (playing) setPlaying(false); // The sound of the take only.
+  take = tk;
+  tk.kept = false;
+  const dur = tk.samples.length / tk.rate;
+  $('recdlgtitle').textContent = takeTitle(tk.date);
+  $('rectitle').value = tk.title;
+  $('reclesson').hidden = !tk.line;
+  $('reclesson').textContent = $('reclesson').title = tk.line;
+  for (const [id, at] of [['recfrom', tk.from], ['recto', tk.to]]) {
+    $(id).max = dur;
+    $(id).value = at / tk.rate;
+    $(id).setAttribute('aria-valuetext', clockText(at / tk.rate));
+  }
+  $('recdlg').showModal();
+  pickRecTab($('rectab-audio'));
+  renderTake();
+}
+function renderTake() {
+  const none = !takeNotes(take.events, ...takeMs(take)).notes.length;
+  $('reclen').textContent = clockText((take.to - take.from) / take.rate);
+  setDisabled($('reckeep'), preview || none, preview ? t("Les prises ne sont pas gardées dans l'aperçu.")
+    : t('Aucune note jouée dans cette prise.'), t('Garder dans Mes disques'));
+  drawTake();
+  renderVideo();
+}
+// The waveform: the peak of each column, in --fg; the parts out of the trim under a veil of --surface-2; the playhead in
+// --bamboo. Colours of the dialog, read at each draw (light or dark theme).
+function drawTake() {
+  const tk = take, cv = $('recwave'), w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (!tk || !w) return;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const g = cv.getContext('2d'), cs = getComputedStyle($('recdlg')), col = (k) => cs.getPropertyValue(`--${k}`).trim();
+  const cols = Math.max(1, Math.round(w - TRIM)), n = tk.samples.length, x = (i) => TRIM / 2 + (i / n) * (w - TRIM);
+  if (tk.peaks?.length !== cols) {
+    tk.peaks = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) {
+      let m = 0;
+      for (let k = Math.floor((c * n) / cols), e = Math.floor(((c + 1) * n) / cols); k < e; k++) m = Math.max(m, Math.abs(tk.samples[k]));
+      tk.peaks[c] = m / 32768;
+    }
+  }
+  g.scale(dpr, dpr);
+  g.fillStyle = col('fg');
+  tk.peaks.forEach((p, c) => { const a = Math.max(0.5, p * (h / 2 - 4)); g.fillRect(TRIM / 2 + c, h / 2 - a, 1, 2 * a); });
+  g.fillStyle = col('surface-2');
+  g.globalAlpha = 0.7;
+  g.fillRect(0, 0, x(tk.from), h);
+  g.fillRect(x(tk.to), 0, w - x(tk.to), h);
+  g.globalAlpha = 1;
+  if (takeAudio) {
+    g.fillStyle = col('bamboo');
+    g.fillRect(x(Math.min(tk.to, tk.from + takeAudio.currentTime * tk.rate)) - 1, 0, 2, h);
+  }
+}
+function toggleTakeAudio() {
+  if (takeAudio) { stopTakeAudio(); return; }
+  stopDiskAudio();
+  const a = new Audio(URL.createObjectURL(new Blob([takeWav(take)], { type: 'audio/wav' }))), end = () => { if (takeAudio === a) stopTakeAudio(); };
+  takeAudio = a;
+  a.onended = a.onerror = end;
+  a.play().catch(end);
+  setIcon($('recplay'), 'pause', t('Pause'));
+  const tick = () => { if (takeAudio !== a) return; drawTake(); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+function stopTakeAudio() {
+  if (!takeAudio) return;
+  takeAudio.pause();
+  URL.revokeObjectURL(takeAudio.src);
+  takeAudio = null;
+  setIcon($('recplay'), 'play', t('Écouter'));
+  drawTake();
+}
+// A trim handle: the take keeps 0.1 s at least, and the part that plays stops.
+for (const id of ['recfrom', 'recto']) {
+  $(id).addEventListener('input', (e) => {
+    const tk = take, gap = Math.round(0.1 * tk.rate), v = Math.round(Number(e.target.value) * tk.rate);
+    if (id === 'recfrom') tk.from = Math.max(0, Math.min(v, tk.to - gap)); else tk.to = Math.min(tk.samples.length, Math.max(v, tk.from + gap));
+    const at = (id === 'recfrom' ? tk.from : tk.to) / tk.rate;
+    if (Math.abs(Number(e.target.value) - at) > 1e-3) e.target.value = at;
+    e.target.setAttribute('aria-valuetext', clockText(at));
+    stopTakeAudio();
+    dropVideo();
+    renderTake();
+  });
+}
+on('recplay', toggleTakeAudio);
+$('rectitle').addEventListener('input', () => { dropVideo(); renderVideo(); });
+// The video in real time, drawn on the preview. "Arrêter", a new trim or title, or the close stops it (making.abort).
+on('recmake', async () => {
+  const tk = take, ac = new AbortController();
+  dropVideo();
+  making = ac;
+  const scene = takeScene(tk), total = clockText(scene.durationS);
+  const progress = (f) => {
+    $('recprog').value = f;
+    $('recprogtext').textContent = `${clockText(f * scene.durationS)} / ${total}`;
+  };
+  progress(0);
+  renderVideo();
+  try {
+    const blob = await makeVideo({ canvas: $('recposter'), wav: new Blob([takeWav(tk)], { type: 'audio/wav' }), ...scene, onProgress: progress, signal: ac.signal });
+    if (making !== ac) return;
+    tk.video = { url: URL.createObjectURL(blob), file: new File([blob], fileName(scene.title, tk.date, VIDEO.ext), { type: VIDEO.mime.split(';')[0] }) };
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(t("La vidéo n'a pas pu être créée. Partagez le son."), 5000);
+  } finally {
+    if (making === ac) making = null;
+    if (take === tk) renderVideo();
+  }
+});
+on('recstop', () => making?.abort());
+// The system share sheet with the file of the tab. It runs in the click: no await before navigator.share.
+on('recshare', async () => {
+  const card = recTab === 'video' && !VIDEO, wav = card ? wavFile(take) : null;
+  const files = card ? (canShare([wav, take.card]) ? [wav, take.card] : [take.card]) : [recFile()];
+  try {
+    await navigator.share({ files, title: takeName() || takeTitle(take.date) });
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(t("Le fichier n'a pas pu être partagé. Utilisez Télécharger."), 5000);
+  }
+});
+on('recdown', () => {
+  const file = recFile(), url = URL.createObjectURL(file);
+  Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+// "Garder": as keepPlay. The strings go on the reference tuning of the key of the valiha of the learner.
+on('reckeep', async () => {
+  const tk = take, s = loadStore(store), ref = refOf(keyRef());
+  const events = tk.events.filter((e) => e.string < tuning.strings.length).map((e) => ({ ...e, string: refString(tuning, ref, e.string) }));
+  const { notes, startBeat } = takeNotes(events, ...takeMs(tk));
+  const d = { ...freeDraft(notes, s.drafts, tk.date, ref.id), title: takeName() || keepTitle(tk.date), ...(tk.line && { source: tk.line }) };
+  if (!saveStore({ ...s, drafts: [...s.drafts, d] }, store)) {
+    toast(t("Le jeu n'a pas pu être gardé : l'espace de stockage est plein ou bloqué."), 5000);
+    return;
+  }
+  tk.kept = true;
+  $('recdlg').close();
+  readMine();
+  renderPath();
+  try {
+    await putTake(d.uid, { wav: new Blob([takeWav(tk)], { type: 'audio/wav' }), startBeat, bpm: d.bpm });
+    toast(t('Gardé dans Mes disques.'));
+  } catch {
+    toast(t("Gardé dans Mes disques, sans le son : ce navigateur n'a pas pu l'enregistrer."), 5000);
+  }
+});
+on('recdel', () => $('recdlg').close());
+$('recx').onclick = () => $('recdlg').close();
+$('recdlg').addEventListener('close', () => {
+  stopTakeAudio();
+  dropVideo();
+  const tk = take;
+  take = null;
+  if (!tk || tk.kept) return;
+  tk.title = $('rectitle').value;
+  toast(t('Prise supprimée.'), 5000, () => openTake(tk));
+});
+addEventListener('resize', drawTake);
+dark.addEventListener('change', drawTake);
+
 // The listen function of runCalibration (calibrate.js), for the settings. Call in a user gesture. It starts the
 // microphone when it is off, and the stop function stops it only then.
 async function listenMic(onAttack) {
@@ -2036,6 +2401,7 @@ function onSamples(block, first) {
   clock = { audio: 0, perf: clock ? Math.min(off, clock.perf + 0.01) : off };
   if (tapping) tapSamples(block, first, sr, clock);
   if (kept) { kept.push(block, first); showKeep(); }
+  if (rec?.state === 'on' && rec.source === 'mic') recBlock(rec, block, first, sr);
   if (!reduce) { // Reduced motion: a still dot, and the text "Micro actif" says it.
     const db = 20 * Math.log10(Math.sqrt(sum / block.length) + 1e-9);
     micLevel = Math.max(Math.min(1, Math.max(0, (db + 60) / 45)), micLevel * 0.85);
@@ -2058,8 +2424,8 @@ function heard(string, strength, index, weak = false) {
   const at = micPerf(index, mic.sampleRate, clock);
   if (sounds.some((s) => at >= s.at && at < s.at + APP_SOUND && (!s.strings || s.strings.has(string)))) return;
   if (micCalib) { if (!weak) micCalib(at); return; } // Calibration: no score, no light.
-  // Listen mode or "Écouter la prise": the app plays, the microphone pauses.
-  if (tuneOn() || (listen && playing) || diskAudio) return;
+  // Listen mode, "Écouter la prise" or "Écouter" in the dialog of a take: the app plays, the microphone pauses.
+  if (tuneOn() || (listen && playing) || diskAudio || takeAudio) return;
   bump(string, strength, true);
   if (weak) { ring.finger(string); return; } // Shown like a played string (membrane, finger), not scored.
   if (kept && !playing) { kept.note(refString(tuning, refOf(keyRef()), string), index); showKeep(); }
@@ -2120,7 +2486,7 @@ async function fillKeyHelp() {
     $('keysnone').textContent = none.length > 1
       ? t("Les cordes {list} n'ont pas de touche.", { list: numberList(none) }) : t("La corde {n} n'a pas de touche.", { n: none[0] });
   }
-  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV', 'KeyT']);
+  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV', 'KeyT', 'KeyR']);
   keyLabel.clear();
   for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
   for (const hand of ['left', 'right']) {
@@ -2134,6 +2500,7 @@ async function fillKeyHelp() {
   $('kbdm').textContent = printed.get('KeyM');
   $('kbdv').textContent = printed.get('KeyV');
   $('kbdt').textContent = printed.get('KeyT');
+  $('kbdr').textContent = printed.get('KeyR');
 }
 
 /* ---------- Keyboard shortcuts (the string keys and Space are in bindKeys) ---------- */
@@ -2168,6 +2535,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { escape(); return; }
   if (e.key === '?') { e.preventDefault(); $('keyhelp').togglePopover(); return; }
   if (e.key === '/' && !preview) { e.preventDefault(); openRep(); return; }
+  if (e.code === 'KeyR' && e.shiftKey) { e.preventDefault(); if (!e.repeat) toggleRec(); return; } // Also with no lesson.
   if (!lesson) return;
   const digit = /^Digit(\d)$/.exec(e.code);
   const act = digit ? (+digit[1] <= lesson.sections.length ? () => selectRange(+digit[1] - 1) : null) : {

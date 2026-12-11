@@ -252,6 +252,8 @@ hover, and nothing helped the practice.
 | `app/src/repertoire.js` | UI agent | "Séance du jour" and repertoire: slots of the session, search and filters. Pure |
 | `app/src/disks.js` | UI agent | "Mes disques": share code of a disc, zip reading, received discs in storage. Pure |
 | `app/src/keep.js` | UI agent | "Garder ce que je viens de jouer": microphone buffer, notes, sound window, draft. Pure |
+| `app/src/recvideo.js` | UI agent | "Enregistrer", tab "Vidéo": video format, scene of a frame (`frameAt` pure), video in real time, share card |
+| `app/src/record.js` | UI agent | "Enregistrer": clock text, title and file name of a take, trim bounds, notes of the trimmed part. Pure |
 | `app/src/takes.js` | UI agent | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`). Both pages |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
@@ -587,7 +589,8 @@ cabinet" and section "Repertoire").
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
   micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall',
-  focus: false, sound: 'standard' }`.
+  focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto',
+  chromatic: false, recCount: false }`.
 
 | Key | Valid values | Use |
 |---|---|---|
@@ -612,6 +615,7 @@ cabinet" and section "Repertoire").
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
+| `recCount` | boolean | "Décompte avant l'enregistrement" (2026-12-11), tab "Son et jeu", group "Jeu", next to "Accélérer à chaque boucle réussie" (two check boxes on one row, so that the tab keeps its height), default false. On: 3, 2, 1 before a take (section "Record what I play") |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
 - `loadSettings(storage)`: a copy of `DEFAULTS` plus the saved keys that
@@ -903,7 +907,7 @@ Shared microphone input (tuner screen and "Jouer au micro").
   `frame.song + (micPerf(...) - latencyMs - frame.perf) / 1000 * rate`.
 - `encodeWav(samples, sampleRate)` (pure): an `ArrayBuffer` with a mono
   16-bit PCM WAV file (44-byte header). Samples are clipped to -1..1 and
-  scaled by 32767.
+  scaled by 32767. An `Int16Array` goes in as it is.
 
 ### `app/src/hear.js`
 
@@ -1035,6 +1039,13 @@ of a Karplus-Strong buffer has `N = Math.round(sampleRate / f)` samples plus
 half a sample of the averaging filter, so its real frequency is
 `sampleRate / (N + 0.5)`. The rate is `f_target / f_real`: the error is
 under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
+- `sampleRate`: the sample rate of the context, 0 before `unlock`.
+- `capture(onBlock)`: call after `unlock`. Sends the sound of the valiha (the
+  output of the body filter, not the metronome) to `onBlock(block, first)`
+  in `Float32Array` blocks of 1024 samples with no gap (the processor
+  `mic-blocks` of `mic-worklet.js`; a silent `ConstantSourceNode` keeps its
+  input alive when no string sounds). `first / sampleRate` is a time of
+  `now`. Resolves with `stop()`; rejects with no AudioWorklet.
 - `click(accent = false, when = 0)`: one metronome click, 1400 Hz (accent)
   or 1000 Hz, 50 ms. `when` is an audio time, 0 is now. It does not go
   through the valiha volume. Returns the `OscillatorNode` (call
@@ -1692,7 +1703,10 @@ From the mockup D.
   ellipsis, with the full name in a tooltip. The run summary, the states
   and the tuner panel keep their place on the sheet; under a state panel
   the figures are hidden.
-- The toast stays on the sheet, over the ledger. The count-in shows at the
+- The toast stays on the sheet, over the ledger. When a modal dialog is open,
+  `toast()` moves `#toast` into it (top right of the dialog), else the toast
+  would stay under the backdrop of the top layer; the next toast with no
+  modal dialog puts it back on the sheet. The count-in shows at the
   centre of the ring (`.ringcount`, the size follows the ring).
 - The indicators at the centre of the ring (`.ringhud`, `aria-hidden`, no
   pointer events), top to bottom, centred: the judgement ("Parfait", "Bien"
@@ -1978,8 +1992,10 @@ in the studio, no scroll):
   Home goes to the start of the range; digits 0 to 9 select a section (0 is
   "Tout"); B loop; M metronome; V the next version (2 layers or more);
   T "Taper le tempo" (Space taps too during a session, Escape cancels it);
-  ? opens the help; / opens the repertoire (section "Repertoire"). No
-  string key uses /.
+  Shift+R ("Maj+R") starts or stops a take, also with no lesson (section
+  "Record what I play"); ? opens the help; / opens the repertoire (section
+  "Repertoire"). No string key uses /. With Shift, a letter plays no
+  string: R alone is the 8th string of the left hand.
 - Keys do nothing in a text field, with Ctrl, Meta or Alt, or when a modal
   dialog is open.
 
@@ -2164,11 +2180,157 @@ in the studio. Not in the studio preview.
   la prise" (an audio element with the WAV; "Arrêter la prise" while it
   plays). The take is read when the disc opens; another disc stops it. While
   it plays, the microphone ignores the strings heard.
-- Help, tab "Mes disques": "Quand le micro est actif et qu'aucune leçon ne
-  joue, l'appli retient vos 3 dernières minutes de jeu. Le bouton « Garder ce
-  que je viens de jouer » (le disque) en fait un brouillon de Mes disques,
-  avec le son. Dans le menu du disque, « Écouter la prise » fait entendre ce
-  son."
+- Help, tab "Mes disques": "Micro actif et sans leçon, l'appli retient vos
+  3 dernières minutes. Le bouton « Garder ce que je viens de jouer » (le
+  disque) en fait un brouillon de Mes disques, avec le son, que « Écouter la
+  prise » fait entendre."
+
+### Record what I play
+
+The learner records what they play, to listen to it, share it or keep it.
+One button of the floor, a clock, then the dialog of the take.
+
+- Button "Enregistrer" (`#rec`, `.ibtn` of the floor, in `.recbox`): left of
+  "Mode attente", with the gap of the play buttons. It is out of the flow:
+  its containing block is the grid area of the play buttons (`position:
+  absolute`, `grid-row`, `grid-column: 2`), so "Jouer" stays at the centre of
+  the bar. The arrival of the notes keeps its room (`margin-right`). Phone
+  portrait: row 3, at the end of column 1; "Garder ce que je viens de jouer"
+  goes on its left (`margin-right` of `.floor .keepbtn`, the gap of "Taper le
+  tempo"). Phone landscape: row 2 next to the arrival of the notes; under
+  720 px wide the arrival of the notes goes on its own row (was 640 px).
+  Focus total on a computer: row 1 with the play buttons.
+  - `aria-label` and tooltip: "Enregistrer (Maj+R)" at rest, "Arrêter
+    l'enregistrement (Maj+R)" during the count-in and the take.
+    `aria-pressed` follows. Icon: a full disc in `--rec` at rest (a token,
+    light and dark, 3:1 at least on `--floor`), a square on the pressed disc
+    during the take.
+  - Clock (`#recclock`, `aria-live="off"`): under the button, in the free
+    height of the row, mono font. It shows only during the count-in ("3",
+    "2", "1") and the take ("0:42", `clockText`). During the take a dot in
+    `--rec` before the time pulses (opacity, 1.6 s); reduced motion stops it.
+    It never moves the other buttons.
+  - Tuner screen: inactive ("Inactif pendant l'accordage"), as the play
+    buttons. The floor hides on a phone.
+- Start (click, Shift+R): the source is fixed at the start.
+  - Microphone on (`micState !== 'off'`): the blocks of the microphone after
+    the gain `micGain` (`onSamples`), at `mic.sampleRate`.
+  - Else the sound of the app: `audio.capture` (the output of the body filter,
+    so the metronome and the count-in clicks are not in the take), at the
+    sample rate of the audio context. When the sound of the valiha is off
+    (`#sound`), the start turns it on (the same click) with the toast "Son de
+    la valiha activé pour l'enregistrement.". No AudioWorklet: toast "Ce
+    navigateur ne permet pas d'enregistrer. Utilisez un navigateur récent.".
+  - Setting `recCount`: 3, 2, 1, one second apart, a metronome click on each
+    (accent on 1), the number at the place of the count-in of the lessons
+    (`showCount`) and in the clock. A click on the button cancels it. Nothing
+    is captured.
+- During the take:
+  - the sound goes in `Int16Array` blocks (half the memory of `Float32`),
+    joined at the stop.
+  - each string of `press()` (touch, keys, MIDI, microphone; not the count-in)
+    is `{ string, ms, velocity }`: the string of the valiha of the learner, ms
+    from the first sample. Microphone: `real` of a string heard is the time of
+    its attack sample, on the same clock as the first sample (exact to the
+    sample). Sound of the app: the audio time `now` of the pluck minus the
+    audio time of the first sample (the clock of the captured samples).
+  - a lesson that plays (`playing && !listen`) gives the take its title; at
+    the stop, its accuracy when notes were judged (`scorer.stats()`).
+- Stop: the button, Shift+R, 10 minutes (`MAX_S`, toast "Enregistrement
+  arrêté : 10 minutes au plus."), the microphone that turns on or off (a new
+  source; not the step from "wait" to "on"), the tuner screen, a hidden page.
+  The dialog of the take opens (a hidden page: when it comes back). A take
+  under 0.5 s opens nothing: toast "Prise trop courte.". A lesson that plays
+  pauses when the dialog opens.
+- Dialog of the take (`#recdlg`, the component of `#diskdlg` and `#instdlg`,
+  480 px wide at most, no scroll at 360 x 740). Two tabs in the header
+  (`#rectabs`, `.set-tabs`, `bindTabs`): "Son" (`#recaudio`, points 2 to 5)
+  and "Vidéo" (`#recvideo`, point 8). The panels take the same cell: the
+  dialog keeps its size from one tab to the other. The dialog opens on "Son".
+  1. Title "Prise du 11 déc. à 21 h 30" (`takeTitle`, the format of
+     `keepTitle`), and the cross "Fermer".
+  2. Field "Titre": the title of the lesson that played, else "Jeu libre du
+     11 déc. à 21 h 30". It names the file and the kept draft.
+  3. The lesson that played: "<title> : précision 92 %". No line when no
+     note was judged: the field "Titre" already has the title.
+  4. The waveform (canvas: peaks in `--fg`, a veil of `--surface-2` out of
+     the trim, the playhead in `--bamboo`, colours read at each draw, again
+     on a change of the system theme). Two trim handles over it: two
+     `<input type="range">` (step 0.05 s, "Début de la prise", "Fin de la
+     prise", `aria-valuetext` "0:42"). Start: `trimBounds` (first to last
+     sample over 0.02, plus 0.3 s). The take keeps 0.1 s at least.
+  5. "Écouter" / "Pause": an audio element with the WAV of the trimmed part.
+     It stops "Écouter la prise" of a disc; the microphone ignores the strings
+     heard while it plays. The length of the trimmed part ("0:42").
+  6. Actions (icon and verb). "Partager" and "Télécharger" act on the file of
+     the active tab (`renderRecActions`): the WAV on "Son", the video or the
+     card on "Vidéo" (point 8).
+     - "Partager": `navigator.share({ files: [WAV], title })` when
+       `navigator.canShare({ files })` is true; else inactive with the
+       tooltip "Ce navigateur ne sait pas partager un fichier. Utilisez
+       Télécharger.". `AbortError` is ignored; another error: toast "Le
+       fichier n'a pas pu être partagé. Utilisez Télécharger.".
+     - "Télécharger": a link with `download`,
+       `valiha-<slug>-YYYY-MM-DD-HHhMM.wav` (`fileName`: lower case, no
+       accents, hyphens, 40 characters at most; no title: no slug).
+     - "Garder" (tooltip "Garder dans Mes disques"): as `keepPlay`. The
+       strings go on the reference tuning of the key of the valiha
+       (`refString`), `takeNotes` keeps those of the trimmed part
+       (`keepNotes`, `startBeat` as `trimWindow`), `freeDraft` with the
+       title of the field and, after a lesson with judged notes, `source` =
+       the line of point 3. Same toasts and same errors as `keepPlay`; the dialog closes.
+       Inactive with no note in the trimmed part ("Aucune note jouée dans
+       cette prise.") and in the studio preview ("Les prises ne sont pas
+       gardées dans l'aperçu.").
+     - "Supprimer" (trash icon): the dialog closes, the take goes, toast
+       "Prise supprimée." with "Annuler", which opens the dialog again with
+       the same take, title and trim. Escape and the cross do the same,
+       except after "Garder".
+  7. The WAV is the trimmed part, mono 16 bits, at the sample rate of the
+     source (`encodeWav` takes the `Int16Array` as it is).
+  8. Tab "Vidéo" (`recvideo.js`): a square video (1080 x 1080) of the ring
+     that moves with the take, to share on a messaging app.
+     - Format: `videoFormat()`, the first of `video/mp4;codecs=avc1.42E01E,
+       mp4a.40.2`, `video/mp4`, `video/webm;codecs=vp9,opus`,
+       `video/webm;codecs=vp8,opus`, `video/webm` that `MediaRecorder`
+       accepts, with `HTMLCanvasElement.captureStream`. File:
+       `fileName(title, date, 'mp4' | 'webm')`.
+     - Scene (`drawFrame`): the tube, the hollow and the centre disc of
+       `ring.js`, the membrane (`bell`, `tapLevel`, `lift` of `membrane.js`:
+       each string played pushes a bump in the colour of its note), the
+       string points in the colour of their note, the name of the last note
+       at the centre (it grows with its level, `frameAt`). At the bottom: the
+       title on one line (ellipsis), the length "0:42" and the emblem with
+       "valiha". Colours: the tokens of the current theme (`readColors`).
+     - Panel: the square preview (`#recposter`, scaled by CSS into the height
+       that "Son" leaves), "Créer la vidéo", then during the making a
+       `<progress>`, "0:12 / 0:42" and "Arrêter" (an `AbortController`).
+       Text under it: "Gardez la page ouverte pendant la création.". The
+       making runs in real time, with no sound out of the speakers
+       (`MediaStreamAudioDestinationNode`). At the end a `<video controls
+       playsinline>` of the file takes the place of the preview, and
+       "Recréer" makes it again.
+     - Input: the WAV of the trimmed part, its events in ms from the start of
+       the trim (strings of the valiha of the learner), the field "Titre",
+       the length of the trimmed part. A new trim or title drops the video
+       (back to "Créer la vidéo"). Closing the dialog stops a making and
+       frees the object URLs.
+     - Error other than `AbortError`: toast "La vidéo n'a pas pu être
+       créée. Partagez le son.".
+     - "Partager" and "Télécharger": the video file. Inactive with no video,
+       tooltip "Créez d'abord la vidéo.". `canShare` is tested with the real
+       file.
+     - No video format: the tab is "Image" and shows the share card
+       (`makePoster`: the scene at the top of the strongest note, PNG), made
+       when the tab shows. "Partager" sends the WAV and the PNG together when
+       `canShare` takes them, else the PNG alone, else inactive.
+       "Télécharger" gives the PNG. Inactive until the card is made: "L'image
+       est en cours de création.".
+- Help, tab "Mes disques": "Le rond rouge (Maj+R) enregistre votre jeu.
+  Ensuite : écouter, rogner, partager, télécharger, garder ou faire une
+  vidéo.". Tab "Touches": "Maj R Enregistrer". The tab "Mes disques" is the
+  longest of the help: at 360 x 740 in French it fills the help with 0 px to
+  spare, so a new text there needs a shorter text elsewhere.
 
 ### Tuner screen "Accorder"
 
@@ -2389,8 +2551,9 @@ series does not pulse.
   left (as high as the room), the sheet on the right with no instruction,
   the floor at the bottom (13.7 rem): the track, then the bottom bar on one
   row as on a computer ("Jouer" 60 px at the centre, no sound button). At
-  640 px: the arrival control (10 px labels) 189 and the right zone 181 in
-  side columns of 198, 212 at the centre. Under 640 px the arrival control
+  720 px: the arrival control (10 px labels) 189 plus "Enregistrer" (36 and
+  two gaps of 4) and the right zone 181 in side columns of 238, 212 at the
+  centre. Under 720 px (640 px before "Enregistrer") the arrival control
   goes on its own row above the play buttons.
 - Tuner screen on a phone: no floor. Portrait: header, the sheet with the
   tuner panel (it scrolls on a short phone), then the ring in the rest of

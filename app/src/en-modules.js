@@ -56,6 +56,7 @@ export default {
   "2 notes sur 3": "2 notes of 3",
   "Une note suffit": "One note is enough",
   "Accélérer à chaque boucle réussie": "Speed up after each good loop",
+  "Décompte avant l'enregistrement": "Count-in before recording",
   "Toucher et clavier": "Touch and keyboard",
   "Décalage de latence": "Latency offset",
   "Calibrer": "Calibrate",
@@ -174,6 +175,7 @@ export default {
   // Keep (keep.js), ring and hands (ring.js, hands.js, fingers.js, lanes.js), session (repertoire.js), sounds (audio.js)
   "Jeu libre du {date} à {time}": "Free play on {date} at {time}",
   "Jeu libre": "Free play",
+  "Prise du {date} à {time}": "Take of {date} at {time}",
   "Main gauche": "Left hand",
   "Main droite": "Right hand",
   "Corde {n}, {note}, {hand}": "String {n}, {note}, {hand}",

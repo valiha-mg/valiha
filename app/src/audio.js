@@ -42,7 +42,7 @@ export function pluckSamples(midi, sampleRate, length, random = Math.random, { c
 }
 
 export function createAudio() {
-  let ctx = null, master = null, body = null, volume = 0.8, sound = SOUNDS[0];
+  let ctx = null, master = null, body = null, volume = 0.8, sound = SOUNDS[0], worklet = null;
   const bufs = new Map();
 
   function buffer(midi) {
@@ -96,6 +96,25 @@ export function createAudio() {
         for (const p of pitches) buffer(Math.round(p)); // Build all buffers now, so that the first pluck has no delay.
       }
       if (ctx.state === 'suspended') ctx.resume();
+    },
+    // Sample rate of the context, 0 before unlock.
+    get sampleRate() { return ctx?.sampleRate ?? 0; },
+    // Sends the sound of the valiha (the output of the body filter: not the metronome) to onBlock(block, first) in
+    // Float32Array blocks of 1024 samples with no gap (mic-worklet.js). first: the index of the first sample of the
+    // block on the audio clock (first / sampleRate is a time of `now`). Call after unlock. Resolves with stop(),
+    // rejects when the browser has no AudioWorklet.
+    async capture(onBlock) {
+      worklet ??= ctx.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
+      await worklet;
+      const node = new AudioWorkletNode(ctx, 'mic-blocks', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+      // A silent source keeps the input of the node alive: with no string sounding, the body filter gives no channel,
+      // and the worklet would send no block (a gap in the take).
+      const hold = new ConstantSourceNode(ctx, { offset: 0 });
+      node.port.onmessage = (e) => onBlock(e.data.block, e.data.first);
+      body.connect(node);
+      hold.connect(node);
+      hold.start();
+      return () => { body.disconnect(node); hold.stop(); hold.disconnect(); node.port.onmessage = null; };
     },
     // pitch: MIDI number, a fraction gives the cents. velocity: MIDI velocity 1 to 127. Touch and computer keys use 100.
     // when: audio time, 0 means now.

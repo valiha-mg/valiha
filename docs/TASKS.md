@@ -351,3 +351,15 @@ Done:
     less, no scroll (it scrolled by 29 px before).
 11. "Valiha chromatique": a press in a pair zone plays the missing note, a
     slide from the inside outwards still plays the two strings.
+12. "Enregistrer" on the floor, left of "Mode attente" (Maj+R; R alone is a
+    string): records the microphone, else the sound of the app, with a
+    clock under the button, 10 minutes at most.
+13. Dialog of the take: listen, trim (two handles over the waveform),
+    share, download (WAV), keep in Mes disques with its notes, delete
+    with "Annuler".
+14. Setting "Décompte avant l'enregistrement" (tab "Son et jeu"): 3, 2, 1
+    with a click before the take.
+15. Dialog of the take, tab "Vidéo": a square video of the ring that moves
+    with the take (MP4 or WebM, made in real time, to share on WhatsApp).
+    With no video format the tab is "Image", a PNG card shared with the WAV.
+    Toasts now show over an open modal dialog.

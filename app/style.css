@@ -16,6 +16,7 @@ html { font-size: 62.5%; }
   --wall: #e4d9c4; --bg: #ece3d0; --surface: #f7efdc; --surface-2: #e9dcc2; --line: #cdbd9e;
   --fg: #2a2119; --muted: #5a4a38; --hover: rgba(120, 90, 50, .12);
   --floor: #6a4a32; --on-floor: #f3e4c8; --hover-floor: rgba(255, 236, 200, .14); --disc: #ead7b2; --on-disc: #2a1c10;
+  --rec: #ff6f5c; /* "Enregistrer" on the floor: 3:1 at least on --floor in each theme. */
   /* Paper (the sheet, the overview strip, the labels): the same in both themes, the paper stays light. */
   --pulp: #efe3c6; --paper-ink: #2b2118; --paper-dim: #5a4a38; --rule: rgba(43, 33, 24, .22); --wash: rgba(110, 80, 40, .08); --paper-act: rgba(110, 80, 40, .16);
   --label: #ebe3cf; --label-ink: #2a241e; --label-edge: rgba(70, 50, 30, .4);
@@ -64,7 +65,7 @@ html { font-size: 62.5%; }
   :root:not([data-theme="light"]) {
     --bg: #1f1711; --surface: #2b2119; --surface-2: #3a2d22; --line: #4d3d2e;
     --fg: #f3e9d6; --muted: #cdb99a; --hover: rgba(255, 230, 190, .12);
-    --floor: #3f2c1e; --disc: #e7cf9f;
+    --floor: #3f2c1e; --disc: #e7cf9f; --rec: #f2654f;
     --bamboo: #e2b866; --tube: #8a6a36; --tube-deep: #4f3a1c; --hollow: #1f1711;
     --left: #86b791; --right: #e8907a; --on-accent: #1f1711; --hand-skin: #4a3827; --hand-line: #a8875a; --lane: #f0d9b0;
     --note-do: #e2735f; --note-sol: #e89c58; --note-re: #dcbd52; --note-la: #8fc07a; --note-mi: #82aadb; --note-si: #a3a2e0; --note-fa: #c98fc6;
@@ -80,7 +81,7 @@ html { font-size: 62.5%; }
 :root[data-theme="dark"] {
   --bg: #1f1711; --surface: #2b2119; --surface-2: #3a2d22; --line: #4d3d2e;
   --fg: #f3e9d6; --muted: #cdb99a; --hover: rgba(255, 230, 190, .12);
-  --floor: #3f2c1e; --disc: #e7cf9f;
+  --floor: #3f2c1e; --disc: #e7cf9f; --rec: #f2654f;
   --bamboo: #e2b866; --tube: #8a6a36; --tube-deep: #4f3a1c; --hollow: #1f1711;
   --left: #86b791; --right: #e8907a; --on-accent: #1f1711; --hand-skin: #4a3827; --hand-line: #a8875a; --lane: #f0d9b0;
   --note-do: #e2735f; --note-sol: #e89c58; --note-re: #dcbd52; --note-la: #8fc07a; --note-mi: #82aadb; --note-si: #a3a2e0; --note-fa: #c98fc6;
@@ -634,6 +635,16 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .floor .ibtn svg.i { width: 2rem; height: 2rem; stroke-width: 1.75; }
 .floor .ibtn.play { width: 7rem; height: 7rem; }
 .floor .ibtn.play svg.i { width: 3.2rem; height: 3.2rem; }
+/* "Enregistrer": out of the flow, so that "Jouer" stays at the centre of the bar. Its containing block is the grid
+   area of the play buttons (grid-row, grid-column): the button sits left of "Mode attente" with the gap of the play
+   buttons. The clock goes under the button, in the free height of the row. The arrival of the notes keeps the room. */
+.floor .recbox { position: absolute; grid-row: 2; grid-column: 2; top: 0; bottom: 0; right: calc(100% + .6rem); display: grid; place-items: center; }
+.floor .arrival { margin-right: 3.6rem; }
+.floor #rec[aria-pressed="false"] { color: var(--rec); }
+.recclock { position: absolute; top: calc(50% + 2.2rem); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: .4rem;
+  font: 700 max(10px, 1.2rem)/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recclock[data-on]::before { content: ''; width: .7rem; height: .7rem; border-radius: 50%; background: var(--rec); animation: recpulse 1.6s ease-in-out infinite; }
+@keyframes recpulse { 50% { opacity: .3; } }
 .bpm { min-width: 7.4rem; height: 4.2rem; padding: 0 .4rem; border: 0; border-radius: .4rem; background: none; color: var(--on-floor); font: 700 1.5rem/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .bpm b { font-weight: 700; }
 .bpm:hover { background: var(--hover-floor); }
@@ -855,7 +866,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .seclab .chip { padding: 0 .3rem; }
   .ribbon { height: 4rem; }
   #clock { font-size: 1.3rem; }
-  .floor .arrival { grid-row: 2; grid-column: 1 / 3; justify-self: start; }
+  .floor .arrival { grid-row: 2; grid-column: 1 / 3; justify-self: start; margin-right: 0; }
   .arrival { gap: .2rem; }
   .arrival button { height: 2.6rem; padding: 0 .5rem; font-size: 1.1rem; letter-spacing: .02em; }
   .mixer { display: contents; }
@@ -867,7 +878,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   #metro { grid-row: 3; grid-column: 3; justify-self: start; }
   #tap { grid-row: 3; grid-column: 3; justify-self: start; margin-left: 4rem; } /* Right of the metronome. */
   .top .keepbtn { display: none; }
-  .floor .keepbtn { display: grid; grid-row: 3; grid-column: 1; justify-self: end; }
+  /* "Enregistrer" at the end of column 1 of row 3, "Garder" on its left (the gap of "Taper le tempo"). */
+  .floor .recbox { grid-row: 3; right: calc(100% + .4rem); }
+  .recclock { top: calc(50% + 1.9rem); font-size: max(10px, 1rem); }
+  .floor .keepbtn { display: grid; grid-row: 3; grid-column: 1; justify-self: end; margin-right: 4rem; }
   #sound { display: none; }
   .floor .ibtn { width: 3.6rem; height: 3.6rem; }
   .floor .ibtn.play { width: 6rem; height: 6rem; }
@@ -890,7 +904,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* No "bpm" unit where the tempo has no room: phone portrait under 390 px, phone landscape under 700 px (with "Taper le tempo"). */
 @media (max-width: 389px), (max-width: 699px) and (orientation: landscape) and (max-height: 500px) { .bpm .unit { display: none; } }
 /* Under 380 px the buttons of the floor are smaller: the metronome and "Taper le tempo" fit in a side column of 58 px. */
-@media (max-width: 379px) { .floor .ibtn { width: 3.2rem; height: 3.2rem; } #tap { margin-left: 3.4rem; } }
+@media (max-width: 379px) { .floor .ibtn { width: 3.2rem; height: 3.2rem; } #tap { margin-left: 3.4rem; } .floor .keepbtn { margin-right: 3.4rem; } }
 /* Phone portrait, arrival modes "out" and "in": the sheet takes the height of its content, the ring takes the rest
    (at least 24 % of the height). */
 @media (max-width: 960px) and (orientation: portrait), (max-width: 960px) and (min-height: 501px) {
@@ -899,7 +913,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-arrival] .app:not([data-mode]) .tube svg#ring { flex: 1 1 0; min-height: 0; width: 100%; height: auto; }
 }
 /* Phone landscape: ring on the left, sheet on the right. Floor: the track, then the bottom bar on one row, play at the
-   centre. Widths (px) at 640: 189 and 181 in side columns of 198, 212 at the centre. */
+   centre. Widths (px) at 720: 189 and "Enregistrer" (36 + 4 + 4) and 181 in side columns of 238, 212 at the centre. */
 @media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
   :root { --band: 4.8rem; }
   .top { flex-wrap: nowrap; padding: .2rem 1.2rem; }
@@ -912,7 +926,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .cons { display: none; }
   .floor { padding: .4rem 1.2rem calc(.4rem + env(safe-area-inset-bottom, 0px)); }
   .ribbon { height: 3.6rem; }
-  .floor .arrival { grid-row: 2; grid-column: 1; justify-self: end; }
+  .floor .arrival { grid-row: 2; grid-column: 1; justify-self: end; margin-right: 4.4rem; }
+  .floor .recbox { grid-row: 2; }
   .arrival button { padding: 0 .4rem; font-size: 1rem; }
   .mixer { display: flex; grid-row: 2; grid-column: 3; gap: .4rem; }
   #tap { margin-left: 0; }
@@ -924,10 +939,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .app[data-mode="tune"] .desk { flex: 1; }
   .app[data-mode="tune"] .sheet { flex: 1; }
 }
-/* Landscape narrower than 640 px: the arrival of the notes on its own row, over the play buttons. */
-@media (max-width: 639px) and (orientation: landscape) and (max-height: 500px) {
-  .floor .arrival { grid-column: 1 / -1; justify-self: center; }
-  .transport, .mixer { grid-row: 3; }
+/* Landscape narrower than 720 px: the arrival of the notes on its own row, over the play buttons. */
+@media (max-width: 719px) and (orientation: landscape) and (max-height: 500px) {
+  .floor .arrival { grid-column: 1 / -1; justify-self: center; margin-right: 0; }
+  .transport, .mixer, .floor .recbox { grid-row: 3; }
 }
 
 /* ---------- Focus mode (setting `focus`, root data-focus): the valiha alone. Not on the tuner screen. ---------- */
@@ -944,6 +959,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 :root:is([data-focus][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) :is(.panel, .toast) { pointer-events: auto; }
 @media (min-width: 961px) {
   :root[data-focus] .app:not([data-mode="tune"]) .path { display: none; }
+  /* Focus total: no track, the play buttons are on row 1: "Enregistrer" goes with them. */
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .floor .recbox { grid-row: 1; }
   /* The lanes go out to 340 units of a ring of 600: a ring of 88 % of the room height keeps them in the room. */
   :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube { width: auto; }
   :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); height: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); }

@@ -2,12 +2,12 @@
 // its note. A tap falls by itself. A string heard on the microphone falls with its real sound.
 const NS = 'http://www.w3.org/2000/svg';
 const CX = 300, CY = 300;
-const REST = 222, RISE = 44; // Rest radius, and the rise of a bump at strength 1.
-const ATTACK = 0.04; // s. Time to the top of a bump.
+export const REST = 222, RISE = 44; // Rest radius, and the rise of a bump at strength 1.
+export const ATTACK = 0.04; // s. Time to the top of a bump.
 const TAU = 0.45; // s. Decay of a tap: under 5 % after 1.5 s, close to the sound of the app.
 const UP = 0.02, DOWN = 0.15; // s. Smoothing of a height that follows the microphone.
 const STALE = 0.25; // s. With no microphone block for this long, the height falls to 0.
-const END = 0.04; // A bump goes when its level is under this, after the attack.
+export const END = 0.04; // A bump goes when its level is under this, after the attack.
 const SIZE = 4096; // Samples kept for the microphone measure.
 const BASE_POINTS = 160, LOBE_POINTS = 48;
 
