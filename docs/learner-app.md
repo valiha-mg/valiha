@@ -1757,8 +1757,8 @@ From the mockup D.
   Cliquez pour saisir."
 - "Taper le tempo" (`#tap`, icon button with a hand, tooltip "Taper le
   tempo (T)"): right of the tempo; on a phone in portrait, right of the
-  metronome on the row of the play buttons (under 380 px the floor buttons
-  are 3.2 rem so that both fit). The first tap (click or key T) starts a
+  play buttons, face to face with "Garder ce que je viens de jouer" on their
+  left (under 380 px the floor buttons are 3.2 rem so that all fit). The first tap (click or key T) starts a
   session: the lesson pauses, the count-in and listen stop, the button is
   pressed, the value reads "Tapez" (no unit) until the second tap, then the
   measured tempo (`tapBpm`). A tap: the key T, Space (it does not start the
@@ -2147,8 +2147,8 @@ in the studio. Not in the studio preview.
   text in `aria-label` and tooltip). It shows from 4 notes (`MIN_NOTES`).
   Two buttons for one action, as "Plein écran": in the header just before the
   MIDI and microphone buttons (a computer, a phone in landscape), and on the
-  floor in row 3, left of the play buttons (a phone in portrait: the header
-  has no room there). It never covers the lanes or the ring. When it hides
+  floor in row 3, left of the play buttons, face to face with "Taper le
+  tempo" on their right (a phone in portrait: the header has no room there). It never covers the lanes or the ring. When it hides
   with the focus on it, the focus goes to "Jouer". Hidden, the header button
   keeps its place (`visibility: hidden`): the other buttons and "Précision"
   do not move when it shows.
@@ -2190,19 +2190,16 @@ in the studio. Not in the studio preview.
 The learner records what they play, to listen to it, share it or keep it.
 One button of the floor, a clock, then the dialog of the take.
 
-- Button "Enregistrer" (`#rec`, `.ibtn` of the floor, in `.recbox`): left of
-  "Mode attente", with the gap of the play buttons. It is out of the flow:
-  its containing block is the grid area of the play buttons (`position:
-  absolute`, `grid-row`, `grid-column: 2`), so "Jouer" stays at the centre of
-  the bar. The arrival of the notes keeps its room (`margin-right`). Phone
-  portrait: row 3, at the end of column 1; "Garder ce que je viens de jouer"
-  goes on its left (`margin-right` of `.floor .keepbtn`, the gap of "Taper le
-  tempo"). Phone landscape: row 2 next to the arrival of the notes; under
-  720 px wide the arrival of the notes goes on its own row (was 640 px).
-  Focus total on a computer: row 1 with the play buttons.
+- Button "Enregistrer" (`#rec`, `.ibtn` of the floor, in `.recbox`): the
+  first of the play buttons (`.transport`). The play buttons are in balance,
+  3 on each side of "Jouer": "Enregistrer", "Mode attente", "Reprendre au
+  début", then "Jouer", then "Boucle", "Écouter la leçon", "Métronome". The
+  same order in all layouts; "Jouer" stays at the centre of the bar. Under
+  720 px wide in phone landscape the arrival of the notes goes on its own
+  row.
   - `aria-label` and tooltip: "Enregistrer (Maj+R)" at rest, "Arrêter
     l'enregistrement (Maj+R)" during the count-in and the take.
-    `aria-pressed` follows. Icon: a full disc in `--rec` at rest (a token,
+    `aria-pressed` follows. Icon: a ring in the colour of the other icons around a full disc in `--rec` at rest (a token,
     light and dark, 3:1 at least on `--floor`), a square on the pressed disc
     during the take.
   - Clock (`#recclock`, `aria-live="off"`): under the button, in the free
