@@ -2140,7 +2140,8 @@ $('sound').onclick = (e) => {
 holdStep('slower', -4);
 holdStep('faster', 4);
 $('again').onclick = () => { rewind(); play(); };
-on('next', () => openLesson(path[lessonIndex() + 1]));
+// "Leçon suivante" plays the next lesson at once (count-in first): no click on "Jouer".
+on('next', async () => { await openLesson(path[lessonIndex() + 1]); togglePlay(); });
 
 // Overview: a click moves the playhead, a drag of 4 px or more selects a custom range (whole beats),
 // a double-click clears the range.
