@@ -491,6 +491,10 @@ Pure module, no DOM. The lyrics of format 1.5 (`FORMAT.md`, section
 - `lyricAt(aligned, t)` returns `{ line, syllable }`: the index of the line
   that holds `t` (`start <= t < end`) and the index of its syllable that
   holds `t`, else `-1`. A syllable with no time never holds `t`.
+- `bandAt(aligned, t)` returns `{ first, line, syllable }`: `line` and
+  `syllable` of `lyricAt`, and `first`, the first line of the band over the
+  ring: the line that holds `t`, else the next line to come, else `-1`. The
+  band shows `first` and `first + 1`. The video of a take uses it.
 - `syllableNotes(aligned, notes)`: for each line, for each syllable, the
   notes of layer 1 of its onset (from its start to `CHORD` after it), `[]`
   for a syllable with no time. `notes`: the notes on the valiha of the
@@ -673,7 +677,7 @@ cabinet" and section "Repertoire").
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
-| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `guide`, `pics`, `duration` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
+| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `guide`, `pics`, `duration`, `lyrics` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
 | `recCount` | boolean | "Décompte avant l'enregistrement" (2026-12-11), tab "Son et jeu", group "Jeu", next to "Accélérer à chaque boucle réussie" (two check boxes on one row, so that the tab keeps its height), default false. On: 3, 2, 1 before a take (section "Record what I play") |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
@@ -2392,7 +2396,8 @@ One button of the floor, a clock, then the dialog of the take.
     its attack sample, on the same clock as the first sample (exact to the
     sample). Sound of the app: the audio time `now` of the pluck minus the
     audio time of the first sample (the clock of the captured samples).
-  - a lesson that plays (also in listen mode) gives the take its title.
+  - a lesson that plays (also in listen mode) gives the take its title
+    (`rec.lesson`: `{ id, title, artist }`).
     `scored`: it played out of listen mode; at the stop, its accuracy when
     notes were judged (`scorer.stats()`). `listened`: it played in listen
     mode.
@@ -2405,7 +2410,10 @@ One button of the floor, a clock, then the dialog of the take.
     reference to the notes of the lesson, when they change), `waiting` (the
     held note ids, when they change), `grade` (`[note id, grade]`, when the
     grade of a note that the radial lanes can draw changes; a grade of
-    before the take gets a time 10 s earlier). Each frame adds its song time
+    before the take gets a time 10 s earlier), `lyrics` (`[lesson.lyrics,
+    lesson.notes]`, the aligned lyrics and the notes of the lesson, when the
+    lesson object changes; `[]` for a lesson with no lyrics; `rec.song`
+    holds the last one). Each frame adds its song time
     drawn (`frames`: time, song time). At the start the guide on the screen
     is the first entry. The time is the time of the sound in the take: the
     attack of a string heard on the microphone (`viewAt`), else now; in
@@ -2430,7 +2438,8 @@ One button of the floor, a clock, then the dialog of the take.
   1. Title "Prise du 11 déc. à 21 h 30" (`takeTitle`, the format of
      `keepTitle`), and the cross "Fermer".
   2. Field "Titre" (tab "Textes"): the title of the lesson that played, in
-     listen mode too, else "Jeu libre du 11 déc. à 21 h 30". It names the
+     listen mode too, and its artist after a comma when the lesson has one
+     ("Frère Jacques, Traditionnel"), else "Jeu libre du 11 déc. à 21 h 30". It names the
      files, the kept draft and the video.
   3. The lesson that played: "<title> : précision 92 %" when notes were
      judged, else "<title> : écoute de la leçon" after listen mode. No line
@@ -2521,7 +2530,8 @@ One button of the floor, a clock, then the dialog of the take.
        `'out'`, `in` gives `'in'`, `'none'`: no radial lanes), `theme` (the
        theme of the screen; `system` follows the system), `format`
        (`'square'` 1080 x 1080, `'vertical'` 1080 x 1920), `by` ("Joué par
-       <name>", empty: no line), `duration` (true), `lang` (`'fr'` | `'en'`,
+       <name>", empty: no line), `duration` (true), `lyrics` (true: the band
+       of the lyrics for a take of a lesson with lyrics), `lang` (`'fr'` | `'en'`,
        the interface language). Never kept: `title` (the field "Titre") and
        `subtitle` (null: the default subtitle of `videoWords` in the language
        of the video, "Précision 92 %" when notes were judged, else "Écoute de
@@ -2536,7 +2546,25 @@ One button of the floor, a clock, then the dialog of the take.
        from the top, the text under it, the line of the length and the
        signature at the bottom. Vertical: 92 % of the width, bigger text, the
        ring and the text in the middle of the height above the bottom line.
-       The radial lanes are never cut.
+       The radial lanes are never cut. With lyrics (`layout(format, true)`,
+       option `lyrics` and a `lyrics` entry with lines in the trim) the band
+       (`BAND` = 3.1 times its font size, 36 px square, 56 px vertical) goes
+       over the box of the scene: in the square format the scene is smaller
+       by its height and the text under it stays at its place; in the
+       vertical format the band joins the block in the middle. The band
+       never covers the ring or the title.
+     - Band of the lyrics (`band`, as `.lyrband` on the screen): at the song
+       time of the frame (`songTime` of `frames`, the time at base tempo of
+       the lesson), `bandAt` gives the lines. The line with its chords
+       (`--font-mono`, `--muted`) over the syllables, the syllable of that
+       time underlined, then the next line in `--fg` at 60 % (as `.lyrband .nx`) with no chord. The
+       syllables that started take the colour of their note (the
+       `--note-*` token of the highest string of their onset, `syllableNotes`),
+       as in listen mode: no grade in a video. The others are in `--fg`. A
+       line too wide gets a smaller font, never an ellipsis. The lyrics are
+       never translated. A take with lessons one after the other shows the
+       lyrics of the lesson of each frame. An old take (no `lyrics` entry)
+       or a lesson with no lyrics: no band, the same layout as before.
      - Text at the bottom: the title on one line (ellipsis), the subtitle,
        "Joué par <name>", the length "0:42" when `duration`, and always the
        signature: the emblem and "valiha.mg".
@@ -2580,8 +2608,10 @@ One button of the floor, a clock, then the dialog of the take.
      options.
   10. Tab "Textes": "Titre" (point 2), "Sous-titre" (the default subtitle of
       the video until the learner writes in it; a new language changes it
-      while it is the default), "Joué par" (60 characters at most), check box
-      "Durée", and the fixed line "Signature", the emblem and "valiha.mg".
+      while it is the default), "Joué par" (60 characters at most), check
+      boxes "Durée" and "Paroles" side by side (`.set-pair.set-checks`, so
+      that the tab keeps its height; "Paroles", `#reclyrics`, shows only
+      for a take with a `lyrics` entry with lines), and the fixed line "Signature", the emblem and "valiha.mg".
   A change in "Contenu" or "Textes" goes to the options of the take, to the
   setting `video` (not the subtitle), drops the video and draws the preview
   again (after 0.15 s).

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLine, alignLyrics, lyricAt, syllableNotes, syllableGrade, LYRIC_MAX, CHORD_MAX } from '../app/src/lyrics.js';
+import { parseLine, alignLyrics, lyricAt, bandAt, syllableNotes, syllableGrade, LYRIC_MAX, CHORD_MAX } from '../app/src/lyrics.js';
 
 const shown = (text) => parseLine(text).map((s) => [s.text, s.chord, s.space, s.extend]);
 
@@ -94,6 +94,15 @@ test('lyricAt: the line and the syllable that hold t', () => {
   assert.deepEqual(lyricAt(al, 6), { line: 1, syllable: 2 }); // "cinq" holds 5 to 7, "six" has no onset.
   assert.deepEqual(lyricAt(al, 7), { line: -1, syllable: -1 });
   assert.deepEqual(lyricAt([], 1), { line: -1, syllable: -1 });
+});
+
+test('bandAt: the line that holds t, else the line to come, -1 after the last one', () => {
+  const al = alignLyrics([{ startBeat: 1, text: 'un deux' }, { startBeat: 3, text: 'trois' }], notes, beat, 4);
+  assert.deepEqual(bandAt(al, 0), { first: 0, line: -1, syllable: -1 }); // Before the first line: the first line.
+  assert.deepEqual(bandAt(al, 2), { first: 0, line: 0, syllable: 1 });
+  assert.deepEqual(bandAt(al, 3.5), { first: 1, line: 1, syllable: 0 });
+  assert.equal(bandAt(al, 4).first, -1);
+  assert.equal(bandAt([], 1).first, -1);
 });
 
 test('syllableNotes: the notes of layer 1 of the onset of each syllable', () => {

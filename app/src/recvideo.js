@@ -14,6 +14,7 @@ import { createRadial } from './radial.js';
 import { clockText } from './record.js';
 import { noteName } from './tuning.js';
 import { t, lang } from './i18n.js';
+import { bandAt, syllableNotes } from './lyrics.js';
 
 const FPS = 30;
 // H.264 first: WhatsApp and the iPhone play it. A plain 'video/mp4' comes last: Chromium with no H.264 puts VP9 in it,
@@ -23,7 +24,7 @@ const LEAD = 0.1, TAIL = 0.5; // s. Silence before the sound starts, and after i
 const NS = 'http://www.w3.org/2000/svg';
 const BOX = 700; // Units of ring.js (viewBox 600) in the scene: the radial lanes go 350 units out from the centre.
 export const PRE = 2000; // ms. A light, a bump or a finger this long before the trim still shows at its start.
-const STATE = new Set(['guide', 'mark', 'notes', 'waiting']); // Journal entries that set a state (the last one counts).
+const STATE = new Set(['guide', 'mark', 'notes', 'waiting', 'lyrics']); // Journal entries that set a state (the last one counts).
 const DEBUG = () => globalThis.localStorage?.getItem('valiha.debug') === 'video';
 
 // { mime, ext } of the first format that the browser can record, else null.
@@ -42,13 +43,14 @@ export function videoFormat(win = globalThis) {
 // the flash of the strings. guide: the palms and the finger markers on the ring. pics: the hand pictures. arrival: 'out' | 'in' | 'none'
 // (no radial lanes). theme: 'light' | 'dark'. format: 'square' | 'vertical'. subtitle: null gives the default
 // subtitle in the language of the video (videoWords), "" no line. by: "Joué par" (empty: no line). duration: the
-// length of the take at the bottom. lang: 'fr' | 'en', the language of the note names and of the fixed words of the
+// length of the take at the bottom. lyrics: the band of the lyrics over the ring, for a take of a lesson with lyrics.
+// lang: 'fr' | 'en', the language of the note names and of the fixed words of the
 // video (never of the title and of a subtitle that the learner wrote).
 export function videoOptions(s, { dark = false, l = lang, acc = null, listened = false } = {}) {
   return {
     names: true, centre: true, membrane: s.effects, lights: s.effects, guide: s.handGuide, pics: s.handPictures,
     arrival: s.arrival === 'in' ? 'in' : 'out', theme: s.theme === 'system' ? (dark ? 'dark' : 'light') : s.theme,
-    format: 'square', by: '', duration: true, lang: l, ...s.video, title: '', subtitle: null, acc, listened,
+    format: 'square', by: '', duration: true, lyrics: true, lang: l, ...s.video, title: '', subtitle: null, acc, listened,
   };
 }
 
@@ -56,16 +58,19 @@ export function videoOptions(s, { dark = false, l = lang, acc = null, listened =
 // the ring and its radial lanes) takes 80 % of the width in the square format, 92 % in the vertical one. title: the
 // baseline and the font size of the title, under the scene. sub, by: the font size of the subtitle and of "Joué par",
 // each LINE times its size under the line before. foot: the line of the duration and the signature, at the bottom.
-// Vertical: the scene and the text are in the middle of the height above the foot line.
-export const LINE = 1.45;
-export function layout(format = 'square') {
-  const v = format === 'vertical', W = 1080, H = v ? 1920 : 1080, unit = ((v ? 0.92 : 0.8) * W) / BOX;
+// Vertical: the scene and the text are in the middle of the height above the foot line. lyrics: the band of the lyrics
+// (band: its top and the font size of its line, BAND times this size high) goes over the scene; in the square format
+// the scene is smaller by its height, so that the text under it stays at its place. With no lyrics, band is null.
+export const LINE = 1.45, BAND = 3.1;
+export function layout(format = 'square', lyrics = false) {
+  const v = format === 'vertical', W = 1080, H = v ? 1920 : 1080, size = v ? 56 : 36, b = lyrics ? BAND * size : 0;
+  const unit = ((v ? 0.92 : 0.8) * W - (v ? 0 : b)) / BOX;
   const title = v ? 68 : 40, sub = v ? 46 : 26, by = v ? 40 : 24, foot = { y: H - (v ? 100 : 28), size: v ? 36 : 24 };
-  const gap = 1.3 * title, block = BOX * unit + gap + LINE * (sub + by);
+  const gap = 1.3 * title, block = b + BOX * unit + gap + LINE * (sub + by);
   const top = v ? (foot.y - 2 * foot.size - block) / 2 : 20;
   return {
-    W, H, unit, cx: W / 2, cy: top + (BOX / 2) * unit, margin: v ? 90 : 64,
-    title: { y: top + BOX * unit + gap, size: title }, sub: { size: sub }, by: { size: by }, foot,
+    W, H, unit, cx: W / 2, cy: top + b + (BOX / 2) * unit, margin: v ? 90 : 64, band: lyrics ? { y: top, size } : null,
+    title: { y: top + b + BOX * unit + gap, size: title }, sub: { size: sub }, by: { size: by }, foot,
   };
 }
 
@@ -270,17 +275,19 @@ async function createStage(scene) {
 }
 // The stage in the loaded iframe frame.
 async function replay(frame, { tuning, view, events, samples, rate, durationS, options: o }) {
-  const L = layout(o.format), px = Math.round(BOX * L.unit);
+  const sung = o.lyrics && view.entries.some(([, k, a]) => k === 'lyrics' && a[0].length);
+  const L = layout(o.format, sung), px = Math.round(BOX * L.unit);
   const win = frame.contentWindow, doc = frame.contentDocument, svg = doc.getElementById('ring');
   let clock = 0; // ms of the replay: the time of the entry that applies, then the time of the frame.
   const ring = createRing(svg, tuning, { name: [], hand: [] }, o.lang, () => clock);
   const membrane = o.membrane ? createMembrane(svg, tuning, () => clock / 1000) : null;
   const cs = win.getComputedStyle(doc.querySelector('.tube')), token = (k) => cs.getPropertyValue(`--${k}`).trim();
   const C = Object.fromEntries(['bg', 'fg', 'muted', 'lane', 'glow', ...['do', 're', 'mi', 'fa', 'sol', 'la', 'si'].map((n) => `note-${n}`)].map((k) => [k, token(k)]));
-  const font = win.getComputedStyle(doc.body).fontFamily;
+  const font = win.getComputedStyle(doc.body).fontFamily, mono = token('font-mono') || 'monospace';
   const lanes = document.createElement('canvas');
   const radial = o.arrival === 'none' ? null : createRadial(lanes, svg, tuning, C, false, px);
-  await Promise.all([emblemReady(), document.fonts?.load(`600 48px ${font}`)?.catch(() => {})]);
+  await Promise.all([emblemReady(), document.fonts?.load(`600 48px ${font}`)?.catch(() => {}),
+    sung && document.fonts?.load(`700 20px ${mono}`)?.catch(() => {})]);
 
   // The static layer (all before the membrane or the hands), drawn once, and the layer of each frame.
   const kids = [...svg.children], cut = kids.findIndex((k) => k.matches('g.membrane, g.rot'));
@@ -321,7 +328,16 @@ async function replay(frame, { tuning, view, events, samples, rate, durationS, o
   catchUp();
 
   const E = view.entries, frames = view.frames, grades = new Map(), gradeAt = new Map();
-  let next = 0, notes = [], beat = 0, waiting = new Set(), fed = 0;
+  let next = 0, notes = [], beat = 0, waiting = new Set(), fed = 0, lyrics = null;
+  // The lyrics of a lesson (journal entry 'lyrics': the aligned lines and the notes of the lesson) and the colour of
+  // each syllable: the note of the highest string of its onset, as on the screen.
+  const sing = ([aligned, all]) => {
+    const midi = (n) => tuning.strings[n.string]?.midi ?? -1;
+    lyrics = sung && aligned.length ? { aligned, colors: syllableNotes(aligned, all).map((l) => l.map((ns) => {
+      const m = Math.max(-1, ...ns.map(midi));
+      return m < 0 ? null : C[`note-${noteToken(m)}`];
+    })) } : null;
+  };
   const apply = (ms) => {
     for (; next < E.length && E[next][0] <= ms; next++) {
       const [at, k, a] = E[next];
@@ -329,6 +345,7 @@ async function replay(frame, { tuning, view, events, samples, rate, durationS, o
       if (k === 'bump') { membrane?.pluck(a[0], a[1], a[2]); ring.pulse(a[0], lift(a[1])); }
       else if (k === 'notes') [notes, beat] = a;
       else if (k === 'waiting') waiting = new Set(a);
+      else if (k === 'lyrics') sing(a);
       else if (k === 'grade') { grades.set(a[0], a[1]); gradeAt.set(a[0], at / 1000); }
       else ring[k]?.(...a);
       catchUp();
@@ -370,6 +387,7 @@ async function replay(frame, { tuning, view, events, samples, rate, durationS, o
       x.setTransform(1, 0, 0, 1, 0, 0);
       if (radial) x.drawImage(lanes, left, y0, px, px);
       if (o.centre) centre(x, L, tuning, frameAt(events, ms / 1000, tuning.strings.length).centre, C, font, o.lang);
+      if (lyrics && song !== null) band(x, L, lyrics, song, C, font, mono);
       texts(x, L, o, C, font, durationS);
     },
     close: () => { watch.disconnect(); frame.remove(); },
@@ -391,6 +409,49 @@ function centre(x, L, tuning, c, C, font, l) {
   x.font = `600 ${big}px ${font}`;
   x.fillStyle = C[`note-${noteToken(s.midi)}`];
   x.fillText(s.name, x0, y0);
+}
+
+// The band of the lyrics at the song time t, centred over the scene, as on the screen (style.css, .lyrband): the line
+// with its chords over the syllables, the syllable of t underlined, then the next line in --fg at 60 % with no chord. The
+// syllables that started take the colour of their note (as in listen mode: no grade in a video). A line too wide gets a
+// smaller font, never cut.
+function band(x, L, lyr, t, C, font, mono) {
+  const { first, line, syllable } = bandAt(lyr.aligned, t);
+  if (first < 0) return;
+  const w = L.W - 2 * L.margin, size = L.band.size, chordY = L.band.y + 0.55 * size, lineY = chordY + 0.14 * size + 0.8 * size;
+  x.textBaseline = 'alphabetic';
+  x.textAlign = 'left';
+  // The font size for a text that is `wide` px wide at size s: smaller when it is wider than w.
+  const fitted = (s, wide) => (wide > w ? (s * w) / wide : s);
+  const cur = lyr.aligned[first], parts = cur.syllables.map((s) => ({ s, text: (s.space ? ' ' : '') + s.text }));
+  x.font = `600 ${size}px ${font}`;
+  const s1 = fitted(size, x.measureText(parts.map((p) => p.text).join('')).width);
+  x.font = `600 ${s1}px ${font}`;
+  let at = L.cx - x.measureText(parts.map((p) => p.text).join('')).width / 2;
+  parts.forEach(({ s, text }, si) => {
+    const lead = s.space ? x.measureText(' ').width : 0, wide = x.measureText(text).width;
+    const color = (s.start !== null && s.start <= t && lyr.colors[first][si]) || C.fg;
+    if (s.chord) {
+      x.font = `700 ${0.55 * s1}px ${mono}`;
+      x.fillStyle = C.muted;
+      x.fillText(s.chord, at + lead, chordY);
+      x.font = `600 ${s1}px ${font}`;
+    }
+    x.fillStyle = color;
+    x.fillText(text, at, lineY);
+    if (first === line && si === syllable) x.fillRect(at + lead, lineY + 0.18 * s1, wide - lead, Math.max(2, 0.1 * s1));
+    at += wide;
+  });
+  const nx = lyr.aligned[first + 1];
+  if (!nx) return;
+  x.font = `400 ${0.7 * size}px ${font}`;
+  const s2 = fitted(0.7 * size, x.measureText(nx.text).width);
+  x.font = `400 ${s2}px ${font}`;
+  x.fillStyle = C.fg;
+  x.globalAlpha = 0.6; // As .lyrband .nx: --muted is too dark in the dark theme.
+  x.textAlign = 'center';
+  x.fillText(nx.text, L.cx, lineY + 0.3 * size + 0.95 * 0.7 * size);
+  x.globalAlpha = 1;
 }
 
 // The subtitle and the "Joué par" line of the video, in its language. The default subtitle (subtitle null): the

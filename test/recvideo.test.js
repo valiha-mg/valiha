@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { videoFormat, frameAt, videoOptions, videoWords, layout, sliceJournal, songTime, PRE, LINE } from '../app/src/recvideo.js';
+import { videoFormat, frameAt, videoOptions, videoWords, layout, sliceJournal, songTime, PRE, LINE, BAND } from '../app/src/recvideo.js';
 import { t } from '../app/src/i18n.js';
 import { noteName } from '../app/src/tuning.js';
 import { DEFAULTS } from '../app/src/settings.js';
@@ -59,7 +59,7 @@ test('videoOptions: as the screen at the stop of the take, then the choices of t
   const o = videoOptions(DEFAULTS, { acc: 0.92 });
   assert.deepEqual(o, {
     names: true, centre: true, membrane: true, lights: true, guide: true, pics: true, arrival: 'out', theme: 'light',
-    format: 'square', title: '', subtitle: null, by: '', duration: true, lang: 'fr', acc: 0.92, listened: false,
+    format: 'square', title: '', subtitle: null, by: '', duration: true, lyrics: true, lang: 'fr', acc: 0.92, listened: false,
   });
   const off = videoOptions({ ...DEFAULTS, effects: false, handGuide: false, handPictures: false, arrival: 'in', theme: 'dark' });
   assert.equal(off.membrane, false);
@@ -92,20 +92,32 @@ test('layout: the ring box at 80 % (square) or 92 % (vertical) of the width, the
   }
   const sq = layout('square'), v = layout('vertical');
   assert.ok(v.title.size > sq.title.size && v.foot.size > sq.foot.size && v.unit > sq.unit);
+  assert.equal(sq.band, null);
+});
+
+test('layout with lyrics: the band over the scene, never on the ring or on the title', () => {
+  for (const format of ['square', 'vertical']) {
+    const L = layout(format, true), plain = layout(format), half = 350 * L.unit;
+    assert.ok(L.band.y >= 0 && L.band.y + BAND * L.band.size <= L.cy - half + 1e-9, format); // Over the box of the scene.
+    assert.ok(L.title.y - L.title.size > L.cy + half, format);
+    assert.ok(L.title.y + LINE * (L.sub.size + L.by.size) < L.foot.y - L.foot.size, format);
+    if (format === 'square') assert.ok(L.unit < plain.unit && Math.abs(L.title.y - plain.title.y) < 1e-9); // A smaller ring, the text in place.
+    else assert.equal(L.unit, plain.unit);
+  }
 });
 
 test('sliceJournal: ms from the trim, the last state before it, recent effects only, nothing after it', () => {
   const view = {
     entries: [
       [100, 'guide', [[1], 'a']], [900, 'guide', [[2], 'b']], [800, 'grade', [7, 'perfect']], [500, 'grade', [7, 'good']],
-      [5000 - PRE - 1, 'light', [3]], [5000 - PRE + 1, 'bump', [3, 0.5, false]], [4000, 'notes', [[], 1]],
+      [5000 - PRE - 1, 'light', [3]], [200, 'lyrics', [[], []]], [5000 - PRE + 1, 'bump', [3, 0.5, false]], [4000, 'notes', [[], 1]],
       [6000, 'finger', [2]], [5500, 'light', [4, 'perfect']], [9000, 'light', [5]],
     ],
     frames: [1000, 1, 4900, 4.9, 4950, 4.95, 5010, 5.01, 8990, 8.99, 9010, 9.01, 9050, 9.05],
   };
   const { entries, frames } = sliceJournal(view, 5000, 9000);
   assert.deepEqual(entries.map(([ms, k]) => [ms, k]), [
-    [-4100, 'guide'], [-4200, 'grade'], [-1000, 'notes'], [1 - PRE, 'bump'], [500, 'light'], [1000, 'finger'],
+    [-4800, 'lyrics'], [-4100, 'guide'], [-4200, 'grade'], [-1000, 'notes'], [1 - PRE, 'bump'], [500, 'light'], [1000, 'finger'],
   ].sort((a, b) => a[0] - b[0]));
   assert.deepEqual(entries.find(([, k]) => k === 'guide')[2], [[2], 'b']);
   assert.deepEqual(entries.find(([, k]) => k === 'grade')[2], [7, 'perfect']); // The latest by time, not by order.

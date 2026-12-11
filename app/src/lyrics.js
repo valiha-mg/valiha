@@ -123,3 +123,10 @@ export function syllableGrade(onset, grade) {
   if (g.includes('miss')) return 'miss';
   return g.length && g.every(Boolean) ? 'hit' : null;
 }
+
+// The lines of the band over the ring at time t: the line that holds t, else the next line to come (-1 after the
+// last one). The band shows lines `first` and `first + 1`. line and syllable: as lyricAt.
+export function bandAt(aligned, t) {
+  const { line, syllable } = lyricAt(aligned, t);
+  return { first: line >= 0 ? line : aligned.findIndex((l) => l.start > t), line, syllable };
+}

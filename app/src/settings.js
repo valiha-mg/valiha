@@ -25,7 +25,7 @@ const num = (lo, hi, whole = false) => (v) => (Number.isFinite(v) ? Math.min(hi,
 const VIDEO = {
   names: bool, centre: bool, membrane: bool, lights: bool, guide: bool, pics: bool, arrival: oneOf('out', 'in', 'none'),
   theme: oneOf('light', 'dark'), format: oneOf('square', 'vertical'), lang: oneOf('fr', 'en'),
-  by: (v) => (typeof v === 'string' ? v.slice(0, 60) : undefined), duration: bool,
+  by: (v) => (typeof v === 'string' ? v.slice(0, 60) : undefined), duration: bool, lyrics: bool,
 };
 const video = (v) => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.keys(VIDEO).map((k) => [k, VIDEO[k](v[k])]).filter(([, x]) => x !== undefined)) : undefined);

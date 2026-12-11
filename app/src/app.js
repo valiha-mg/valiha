@@ -1187,7 +1187,7 @@ function frame(ts) {
       advance(dt);
     }
     if (rec?.state === 'on' && playing) {
-      rec.lesson = { id: lesson.id, title: lesson.title };
+      rec.lesson = { id: lesson.id, title: lesson.title, artist: lesson.artist };
       if (listen) rec.listened = true; else rec.scored = true;
     }
     frameAt = { perf: ts, song: songAt };
@@ -2169,7 +2169,7 @@ for (const b of keepBtns) b.onclick = keepPlay;
 // first block), perf0: the performance.now() time of the first sample, blocks: [Int16Array], length: samples, events:
 // [{ string, ms, velocity, by: 'player' | 'app' }] (strings of the valiha of the learner; 'app': a note of listen mode),
 // view: the journal of the screen (recView), frames: [performance.now(), song time, ...] of each frame, notes, waitKey,
-// grades: the last journal values (recFrame), date, lesson: { id, title } of a lesson that played during the take
+// grades, song: the last journal values (recFrame), date, lesson: { id, title, artist } of a lesson that played during the take
 // (also in listen mode), scored and listened: it played out of and in listen mode, timer, stop }.
 const REC_LABEL = t('Enregistrer (Maj+R)'), REC_STOP = t("Arrêter l'enregistrement (Maj+R)");
 const MIN_TAKE = 0.5; // s. A shorter take opens nothing.
@@ -2196,7 +2196,7 @@ function startRec() {
     }
   }
   rec = { state: 'count', source, rate: 0, first: null, perf0: null, blocks: [], length: 0, events: [], view: [], frames: [], notes: null,
-    waitKey: null, grades: new Map(), lesson: null, timer: 0, stop: null };
+    waitKey: null, grades: new Map(), song: null, lesson: null, timer: 0, stop: null };
   showRec();
   if (settings.recCount) countRec(3); else beginRec();
 }
@@ -2257,7 +2257,8 @@ function recNote(i, velocity, real, by = 'player') {
 }
 // The journal of the screen during a take, for the video (recvideo.js): [performance.now(), kind, args]. kind: a call
 // of the ring ('light', 'wrong', 'guide', 'finger', 'mark'), 'bump' (the membrane and the pulse of the note name),
-// 'notes' ([the notes drawn, the beat]), 'waiting' ([note ids]), 'grade' ([note id, grade]). The time is the time of the
+// 'notes' ([the notes drawn, the beat]), 'waiting' ([note ids]), 'grade' ([note id, grade]), 'lyrics' ([the aligned
+// lyrics, the notes of the lesson]). The time is the time of the
 // sound: viewAt (the attack of a string heard on the microphone), else now minus recLag.
 let viewAt = null, lastGuide = null;
 // Listen mode shows each note when the speakers give it; the sound of the app is in the take when it plays.
@@ -2286,6 +2287,7 @@ function recFrame(at, waiting) {
   const r = rec, now = performance.now() - recLag(), graded = r.frames.length ? now : now - 1e4;
   r.frames.push(now, at);
   if (r.notes !== drawn) { r.notes = drawn; r.view.push([now, 'notes', [drawn, lesson.beat]]); }
+  if (r.song !== lesson) { r.song = lesson; r.view.push([now, 'lyrics', [lesson.lyrics ?? [], lesson.notes]]); }
   const key = [...waiting].join();
   if (key !== r.waitKey) { r.waitKey = key; r.view.push([now, 'waiting', [...waiting]]); }
   for (const n of drawn) {
@@ -2317,7 +2319,9 @@ function stopRec(later = false) {
   // The journal in ms of the take. ponytail: one offset for the whole take; the audio clock may drift some ms in 10 min.
   for (const e of r.view) e[0] -= r.perf0;
   for (let j = 0; j < r.frames.length; j += 2) r.frames[j] -= r.perf0;
-  const tk = { samples, rate: r.rate, events: r.events, date: r.date, line: line || '', title: r.lesson?.title ?? keepTitle(r.date),
+  // The default title: the lesson, and its artist when it has one ("Frère Jacques, Traditionnel").
+  const title = r.lesson ? [r.lesson.title, r.lesson.artist].filter(Boolean).join(', ') : keepTitle(r.date);
+  const tk = { samples, rate: r.rate, events: r.events, date: r.date, line: line || '', title,
     view: { entries: r.view, frames: r.frames }, options: videoOptions(settings, { dark: dark.matches, acc, listened }), ...trimBounds(samples, r.rate) };
   if (later) recLater = tk; else openTake(tk);
 }
@@ -2422,6 +2426,8 @@ function openTake(tk) {
   const dur = tk.samples.length / tk.rate;
   $('recdlgtitle').textContent = takeTitle(tk.date);
   $('rectitle').value = tk.title;
+  // "Paroles": only for a take of a lesson with lyrics (an old take has no 'lyrics' entry).
+  $('reclyrics').hidden = !tk.view.entries.some(([, k, a]) => k === 'lyrics' && a[0].length);
   showRecOptions(tk.options);
   $('reclesson').hidden = !tk.line;
   $('reclesson').textContent = $('reclesson').title = tk.line;
