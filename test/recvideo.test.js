@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { videoFormat, frameAt, videoOptions, videoWords, layout, sliceJournal, songTime, PRE, LINE, BAND } from '../app/src/recvideo.js';
+import { videoFormat, frameAt, videoOptions, videoWords, layout, sliceJournal, songTime, reachedAt, PRE, LINE, BAND } from '../app/src/recvideo.js';
 import { t } from '../app/src/i18n.js';
 import { noteName } from '../app/src/tuning.js';
 import { DEFAULTS } from '../app/src/settings.js';
@@ -133,6 +133,21 @@ test('songTime: null with no frame, a line between near frames, the time held ov
   assert.equal(songTime(f, 40), 1.04);
   assert.equal(songTime(f, 1000), 1.04); // 40 to 2000 ms: a pause.
   assert.equal(songTime(f, 3000), 1.05);
+});
+
+test('reachedAt: the ms when the song time came to a start, on the clock of the video', () => {
+  const f = [0, 1, 20, 1.02, 40, 1.04, 2000, 1.05, 2020, 1.07, 2040, 3, 2060, 3.02];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  near(reachedAt(f, 40, 1.01, 500), 10); // In a line between two near frames.
+  near(reachedAt(f, 40, 1.04, 500), 40);
+  assert.equal(reachedAt(f, 30, 1.04, 500), -Infinity); // Not there yet.
+  assert.equal(reachedAt(f, 30, 1, 500), -Infinity); // Before the first frame.
+  near(reachedAt(f, 2000, 1.045, 5000), 2000); // After a pause the time steps at the next frame, as songTime.
+  near(reachedAt(f, 2010, 1.06, 500), 2010);
+  assert.equal(reachedAt(f, 1000, 1.01, 500), -Infinity); // Longer ago than `within`.
+  assert.equal(reachedAt(f, 2050, 2, 500), -Infinity); // A jump of the song time (a seek): no animation.
+  near(reachedAt(f, 2060, 3.01, 500), 2050);
+  assert.equal(reachedAt([], 10, 1, 500), -Infinity);
 });
 
 test('language of the video: fixed words and note names in French or English, the texts of the learner as they are', () => {

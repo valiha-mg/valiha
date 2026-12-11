@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { depth } from '../app/src/radial.js';
+import { depth, zapAt, sparks, ZAP, ZAP_PEAK, ZAP_TOP, ZAP_REST, SPARK } from '../app/src/radial.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 const ps = Array.from({ length: 11 }, (_, i) => i / 10);
@@ -39,4 +39,67 @@ test('depth: the note goes away from the string point in both modes, faster when
 test('depth: a missed note goes on through the string point', () => {
   assert.ok(depth(-0.1, false).r > DOT); // From the centre: out of the ring.
   assert.ok(depth(-0.1, true).r < DOT); // From the outside: to the centre.
+});
+
+test('zapAt: the syllable grows to its top in 80 ms, then goes down to a little over its rest size', () => {
+  near(zapAt(0).scale, 1);
+  near(zapAt(ZAP_PEAK).scale, ZAP_TOP);
+  near(ZAP_TOP, 1.35);
+  near(ZAP_REST, 1.08);
+  for (const age of [ZAP, ZAP + 1, Infinity]) assert.deepEqual(zapAt(age), { scale: ZAP_REST, glow: 0, jolt: [0, 0], spark: -1 });
+  let before = Infinity;
+  for (let age = ZAP_PEAK; age < ZAP; age += 0.01) { // It goes down with no step back.
+    const { scale } = zapAt(age);
+    assert.ok(scale <= before + 1e-12 && scale >= ZAP_REST - 1e-12, `${age}`);
+    before = scale;
+  }
+  near(zapAt(ZAP - 1e-9).scale, ZAP_REST);
+});
+
+test('zapAt: the glow is full at the top and gone at the end, the bolts and the shake last SPARK s', () => {
+  near(zapAt(0).glow, 0);
+  near(zapAt(ZAP_PEAK).glow, 1);
+  assert.ok(zapAt(ZAP - 0.001).glow < 0.001);
+  near(SPARK, 0.25);
+  near(zapAt(0).spark, 0);
+  near(zapAt(SPARK / 2).spark, 0.5);
+  assert.equal(zapAt(SPARK).spark, -1);
+  assert.deepEqual(zapAt(SPARK).jolt, [0, 0]);
+});
+
+test('zapAt: the shake is 1 px at most, new 16 times per second, the same for the same age and seed', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 20; seed++) {
+    for (let age = 0; age < SPARK; age += 0.005) {
+      const { jolt } = zapAt(age, seed);
+      for (const v of jolt) assert.ok([-1, 0, 1].includes(v));
+      assert.deepEqual(zapAt(age, seed).jolt, jolt); // Pure: the video gives the same image at each render.
+      assert.deepEqual(zapAt(Math.floor(age * 16) / 16, seed).jolt, jolt); // One value per 1/16 s.
+      seen.add(jolt.join());
+    }
+  }
+  assert.ok(seen.size > 3); // It moves.
+});
+
+test('sparks: 3 to 5 bolts, each with a coloured line and a white core, nothing out of the spark time', () => {
+  const ctx = () => {
+    const c = { strokes: [], save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {} };
+    c.stroke = () => c.strokes.push(c.strokeStyle);
+    return c;
+  };
+  const counts = new Set();
+  for (let seed = 0; seed < 40; seed++) {
+    const c = ctx();
+    sparks(c, 50, 20, 30, 23, '#336699', 0.3, seed, false);
+    assert.equal(c.strokes.length % 2, 0);
+    counts.add(c.strokes.length / 2);
+    assert.equal(c.strokes[0], '#336699');
+    assert.match(c.strokes[1], /^rgba\(/);
+  }
+  assert.deepEqual([...counts].sort(), [3, 4, 5]);
+  for (const q of [-1, 1]) {
+    const c = ctx();
+    sparks(c, 50, 20, 30, 23, '#336699', q, 1, false);
+    assert.equal(c.strokes.length, 0);
+  }
 });

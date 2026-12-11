@@ -92,6 +92,68 @@ export function depth(p, out) {
 }
 
 
+// A smooth line through the points [x, y] (px): curves through the middle of each segment.
+function smooth(ctx, pts) {
+  ctx.beginPath(); ctx.moveTo(...pts[0]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    ctx.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+  }
+  ctx.lineTo(...pts.at(-1)); ctx.stroke();
+}
+// A small electric bolt on ctx from (x, y) px in direction dir (radians, 0 is up, clockwise), from ra to rb units of
+// u px, in segs segments. seed: the shape. The line width of ctx, the colour, a glow of 6 units in the colour.
+export function bolt(ctx, u, x, y, dir, ra, rb, segs, seed, colour) {
+  const sx = Math.sin(dir), sy = -Math.cos(dir), pts = [];
+  for (let j = 0; j <= segs; j++) {
+    const r = ra + ((rb - ra) * j) / segs, w = j && j < segs ? (hash(seed + j) - 0.5) * 8 : 0;
+    pts.push([x + (r * sx - w * sy) * u, y + (r * sy + w * sx) * u]);
+  }
+  ctx.strokeStyle = colour; ctx.shadowColor = colour; ctx.shadowBlur = 6 * u;
+  smooth(ctx, pts);
+  ctx.shadowBlur = 0;
+}
+
+// The hit animation of a syllable of the lyrics, age seconds after its start (the band over the ring in app.js, and the
+// video of a take in recvideo.js: the same numbers on both). Returns { scale, glow, jolt, spark }. scale: from 1 up to
+// ZAP_TOP in ZAP_PEAK s, then down to ZAP_REST at ZAP s, then ZAP_REST. glow: 0 to 1 at the peak, then down to 0 at
+// ZAP s. jolt: [dx, dy], each -1, 0 or 1 (about 1 px on the screen), new 16 times per second for SPARK s (it
+// crackles), then [0, 0]. spark: the progress of the bolts (sparks), 0 to 1 during SPARK s, then -1. seed: the shake of
+// this syllable.
+export const ZAP = 0.48, ZAP_PEAK = 0.08, ZAP_TOP = 1.35, ZAP_REST = 1.08, SPARK = 0.25;
+export function zapAt(age, seed = 0) {
+  if (!(age < ZAP)) return { scale: ZAP_REST, glow: 0, jolt: [0, 0], spark: -1 };
+  const a = Math.max(0, age), up = a < ZAP_PEAK, q = up ? a / ZAP_PEAK : (a - ZAP_PEAK) / (ZAP - ZAP_PEAK);
+  const ease = 1 - (1 - q) ** 2, k = Math.floor(a * 16);
+  const shake = (j) => Math.max(-1, Math.min(1, Math.round((hash(seed * 7 + k * 3 + j) - 0.5) * 2.4)));
+  return {
+    scale: up ? 1 + (ZAP_TOP - 1) * ease : ZAP_TOP - (ZAP_TOP - ZAP_REST) * ease,
+    glow: up ? q : (1 - q) ** 2,
+    jolt: a < SPARK ? [shake(0), shake(1)] : [0, 0],
+    spark: a < SPARK ? a / SPARK : -1,
+  };
+}
+// The bolts of the hit animation of a syllable on ctx: 3 to 5 small electric bolts jump out of the box of the syllable
+// (centre x, y, size w x h px) and fade, in the colour of its note (#rrggbb) with a white core. q: spark of zapAt.
+// dark: the dark theme, the bolts add their light. seed: the number and the shape of the bolts.
+export function sparks(ctx, x, y, w, h, colour, q, seed, dark) {
+  if (!(q >= 0 && q < 1)) return;
+  const u = h / 24, n = 3 + Math.floor(hash(seed) * 3), flick = Math.floor(q * SPARK * 16) * 101;
+  ctx.save();
+  ctx.globalAlpha = 1 - q;
+  ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let i = 0; i < n; i++) {
+    const g = seed * 13 + i, dir = (2 * Math.PI * (i + 0.7 * hash(g))) / n;
+    const d = 16 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2), l = 8 * (1 - q);
+    const x0 = x + (Math.sin(dir) * w) / 2, y0 = y - (Math.cos(dir) * h) / 2; // On the edge of the box.
+    for (const [lw, c] of [[1.6, colour], [0.6, rgba(colour, 1, 0.9)]]) {
+      ctx.lineWidth = lw * u;
+      bolt(ctx, u, x0, y0, dir, Math.max(0, d - l), d, 3, g + flick, c);
+    }
+  }
+  ctx.restore();
+}
+
 // reduce: true when the system asks for reduced motion (no fade of the hit notes, no fade of the lanes, no effects).
 // size: px. With it the canvas gets this fixed size and no place on the screen (the video of a take, recvideo.js).
 export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
@@ -131,25 +193,6 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
       const flick = Math.floor(now * 16) * 101; // The electric arcs change 16 times per second: they crackle.
       const dark = blend === 'lighter';
       const hotOf = (col) => (dark ? rgba(col, 1, 0.7) : col); // Colour of an arc: light in the dark theme.
-      // A smooth line through the points [x, y] (px): curves through the middle of each segment.
-      const smooth = (pts) => {
-        ctx.beginPath(); ctx.moveTo(...pts[0]);
-        for (let i = 1; i < pts.length - 1; i++) {
-          ctx.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
-        }
-        ctx.lineTo(...pts.at(-1)); ctx.stroke();
-      };
-      // A small electric bolt from (x, y) px in direction dir (radians), from ra to rb units, in segs segments.
-      const bolt = (x, y, dir, ra, rb, segs, seed, colour) => {
-        const sx = Math.sin(dir), sy = -Math.cos(dir), pts = [];
-        for (let j = 0; j <= segs; j++) {
-          const r = ra + ((rb - ra) * j) / segs, w = j && j < segs ? (hash(seed + j) - 0.5) * 8 : 0;
-          pts.push([x + (r * sx - w * sy) * u, y + (r * sy + w * sx) * u]);
-        }
-        ctx.strokeStyle = colour; ctx.shadowColor = colour; ctx.shadowBlur = 6 * u;
-        smooth(pts);
-        ctx.shadowBlur = 0;
-      };
       const A = Math.min(FALL, opts.beat > 0 ? opts.beat : 0.5); // Song seconds of an approach circle.
       const half = opts.beat > 0 ? opts.beat / 2 : 0.25; // Song seconds of the heat of a flame.
 
@@ -232,7 +275,7 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
         for (let i = 0; i < h.embers; i++) {
           const g = n.id * 13 + i, dir = a + (hash(g) - 0.5) * Math.PI * 0.9;
           const d = DOT_R + 50 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2), l = 14 * (1 - q);
-          bolt(px, py, dir, Math.max(DOT_R, d - l), d, 3, g + flick, i % 2 ? hotOf(col) : col);
+          bolt(ctx, u, px, py, dir, Math.max(DOT_R, d - l), d, 3, g + flick, i % 2 ? hotOf(col) : col);
         }
         ctx.globalCompositeOperation = 'source-over';
       }

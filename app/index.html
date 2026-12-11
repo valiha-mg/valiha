@@ -198,8 +198,9 @@ try {
            its place during the lesson the judgement, the next string, the next notes and the series (app.js). The
            sheet keeps the next string and the judgement for screen readers. -->
       <!-- The lyrics over the ring (setting `lyrics`, app.js, showLyrics): the current line with its chords, then the
-           next line. For the eyes only: the tab "Paroles" of the sheet gives the text. -->
-      <div class="lyrband" id="lyrband" aria-hidden="true" hidden><p></p><p class="nx"></p></div>
+           next line, and the canvas of the hit animation of a syllable (zapBand). For the eyes only: the tab
+           "Paroles" of the sheet gives the text. -->
+      <div class="lyrband" id="lyrband" aria-hidden="true" hidden><p></p><p class="nx"></p><canvas class="lyrfx" id="lyrfx"></canvas></div>
       <canvas class="radial" id="radial" aria-hidden="true"></canvas>
       <div class="countin ringcount" aria-live="polite"></div>
       <div class="ringhud" aria-hidden="true">

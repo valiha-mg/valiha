@@ -10,7 +10,7 @@
 // image has no web font). The part of the svg that never changes (tube, rosette, pair zones) is drawn once.
 import { createMembrane, noteToken, lift, tapLevel, ATTACK, END } from './membrane.js';
 import { createRing } from './ring.js';
-import { createRadial } from './radial.js';
+import { createRadial, zapAt, sparks, rgb, ZAP } from './radial.js';
 import { clockText } from './record.js';
 import { noteName } from './tuning.js';
 import { t, lang } from './i18n.js';
@@ -106,12 +106,33 @@ export function sliceJournal(view, fromMs, toMs) {
 export function songTime(frames, ms) {
   const n = frames.length / 2;
   if (!n) return null;
-  let lo = 0, hi = n - 1;
   if (ms < frames[0]) return frames[1];
-  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (frames[2 * mid] <= ms) lo = mid; else hi = mid - 1; }
-  const m0 = frames[2 * lo], t0 = frames[2 * lo + 1];
+  const lo = frameBefore(frames, ms), m0 = frames[2 * lo], t0 = frames[2 * lo + 1];
   if (lo + 1 >= n || frames[2 * lo + 2] - m0 >= 100) return t0;
   return t0 + ((ms - m0) / (frames[2 * lo + 2] - m0)) * (frames[2 * lo + 3] - t0);
+}
+// The index of the last frame at or before ms (0 when ms is before the first frame).
+function frameBefore(frames, ms) {
+  let lo = 0, hi = frames.length / 2 - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (frames[2 * mid] <= ms) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
+// The ms of the trim when the song time (songTime) last came to `start` (s), at or before ms: the start of the hit
+// animation of a syllable in the video, on the clock of the video. -Infinity when the song time at ms is before start,
+// when it came there before the first frame, by a jump, or more than `within` ms before ms (the search stops there).
+export function reachedAt(frames, ms, start, within) {
+  const now = songTime(frames, ms);
+  if (now === null || now < start || ms < frames[0]) return -Infinity;
+  let b = ms, sb = now;
+  for (let i = frameBefore(frames, ms); i >= 0 && b >= ms - within; i--) {
+    const a = frames[2 * i], sa = frames[2 * i + 1];
+    // Between frame i and the point after it: a line, or a step at the next frame after a pause (as songTime). A jump
+    // of the song time (a seek, more than 0.5 s) starts no animation, as on the screen.
+    if (sa < start) return sb - sa > 0.5 ? -Infinity : frames[2 * i + 2] - a < 100 ? a + ((start - sa) / (sb - sa)) * (b - a) : b;
+    b = a; sb = sa;
+  }
+  return -Infinity;
 }
 
 // The scene at t seconds: the last note that started and still sounds, and its scale (1 to 1.35), for the note at the
@@ -387,7 +408,7 @@ async function replay(frame, { tuning, view, events, samples, rate, durationS, o
       x.setTransform(1, 0, 0, 1, 0, 0);
       if (radial) x.drawImage(lanes, left, y0, px, px);
       if (o.centre) centre(x, L, tuning, frameAt(events, ms / 1000, tuning.strings.length).centre, C, font, o.lang);
-      if (lyrics && song !== null) band(x, L, lyrics, song, C, font, mono);
+      if (lyrics && song !== null) band(x, L, lyrics, song, C, font, mono, o.lights ? (start) => (ms - reachedAt(frames, ms, start, ZAP * 1000)) / 1000 : null);
       texts(x, L, o, C, font, durationS);
     },
     close: () => { watch.disconnect(); frame.remove(); },
@@ -414,8 +435,9 @@ function centre(x, L, tuning, c, C, font, l) {
 // The band of the lyrics at the song time t, centred over the scene, as on the screen (style.css, .lyrband): the line
 // with its chords over the syllables, the syllable of t underlined, then the next line in --fg at 60 % with no chord. The
 // syllables that started take the colour of their note (as in listen mode: no grade in a video). A line too wide gets a
-// smaller font, never cut.
-function band(x, L, lyr, t, C, font, mono) {
+// smaller font, never cut. ageOf(start): the seconds of video since the song time came to start, for the hit animation
+// of a syllable that started (zapAt and sparks, as on the screen); null: no animation (option "Lumières" off).
+function band(x, L, lyr, t, C, font, mono, ageOf) {
   const { first, line, syllable } = bandAt(lyr.aligned, t);
   if (first < 0) return;
   const w = L.W - 2 * L.margin, size = L.band.size, chordY = L.band.y + 0.55 * size, lineY = chordY + 0.14 * size + 0.8 * size;
@@ -423,6 +445,7 @@ function band(x, L, lyr, t, C, font, mono) {
   x.textAlign = 'left';
   // The font size for a text that is `wide` px wide at size s: smaller when it is wider than w.
   const fitted = (s, wide) => (wide > w ? (s * w) / wide : s);
+  const dark = rgb(C.fg).reduce((m, v) => m + v, 0) / 3 > 128; // As radial.js: light text, dark theme.
   const cur = lyr.aligned[first], parts = cur.syllables.map((s) => ({ s, text: (s.space ? ' ' : '') + s.text }));
   x.font = `600 ${size}px ${font}`;
   const s1 = fitted(size, x.measureText(parts.map((p) => p.text).join('')).width);
@@ -430,16 +453,30 @@ function band(x, L, lyr, t, C, font, mono) {
   let at = L.cx - x.measureText(parts.map((p) => p.text).join('')).width / 2;
   parts.forEach(({ s, text }, si) => {
     const lead = s.space ? x.measureText(' ').width : 0, wide = x.measureText(text).width;
-    const color = (s.start !== null && s.start <= t && lyr.colors[first][si]) || C.fg;
+    const hit = s.start !== null && s.start <= t && lyr.colors[first][si], color = hit || C.fg;
     if (s.chord) {
       x.font = `700 ${0.55 * s1}px ${mono}`;
       x.fillStyle = C.muted;
       x.fillText(s.chord, at + lead, chordY);
       x.font = `600 ${s1}px ${font}`;
     }
+    // The hit animation: the text grows from its centre, glows and shakes (1 px at 20 px), bolts jump out of it.
+    const seed = first * 101 + si, z = hit && ageOf ? zapAt(ageOf(s.start), seed) : null;
+    const cx = at + (lead + wide) / 2, cy = lineY - 0.35 * s1;
+    x.save();
+    if (z) {
+      x.translate(cx + (z.jolt[0] * s1) / 20, cy + (z.jolt[1] * s1) / 20);
+      x.scale(z.scale, z.scale);
+      x.translate(-cx, -cy);
+      x.shadowColor = color;
+      x.shadowBlur = 0.7 * z.glow * s1;
+    }
     x.fillStyle = color;
-    x.fillText(text, at, lineY);
+    x.fillText(s.text, at + lead, lineY);
+    x.shadowBlur = 0;
     if (first === line && si === syllable) x.fillRect(at + lead, lineY + 0.18 * s1, wide - lead, Math.max(2, 0.1 * s1));
+    x.restore();
+    if (z) sparks(x, cx, cy, wide - lead, 1.15 * s1, color, z.spark, seed, dark);
     at += wide;
   });
   const nx = lyr.aligned[first + 1];

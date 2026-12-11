@@ -1278,6 +1278,25 @@ l'intérieur".
 - A ghost note (`ghost: true`, see `lanes.js`): an orb at alpha 0.3 with
   no glow, no trail, no approach circle and no hit or miss effect. It
   fades on the string point as a hit note.
+- `bolt(ctx, u, x, y, dir, ra, rb, segs, seed, colour)`: one small electric
+  bolt from (x, y) px in direction `dir` (radians, 0 is up, clockwise), from
+  `ra` to `rb` units of `u` px, in `segs` segments, with a glow of 6 units in
+  its colour. The sparks of a hit on a string point use it.
+- The hit animation of a syllable of the lyrics (the band over the ring and
+  the video of a take, section "Lyrics and song card"):
+  - `zapAt(age, seed)`: pure. `age`: seconds since the start of the
+    animation. Returns `{ scale, glow, jolt, spark }`. `scale`: 1 up to
+    `ZAP_TOP` (1.35) in `ZAP_PEAK` (0.08 s), then down to `ZAP_REST` (1.08)
+    at `ZAP` (0.48 s), then `ZAP_REST`. `glow`: 0 to 1 at the peak, then 0
+    at `ZAP`. `jolt`: `[dx, dy]`, each -1, 0 or 1, new 16 times per second
+    during `SPARK` (0.25 s), then `[0, 0]`; the same for the same age and
+    seed. `spark`: 0 to 1 during `SPARK`, then -1.
+  - `sparks(ctx, x, y, w, h, colour, q, seed, dark)`: 3 to 5 bolts (`seed`)
+    jump out of the box of the syllable (centre x, y, size w x h px) and
+    fade, `q` = `spark`. Each bolt: a line in the colour of the note (a
+    `#rrggbb`) with a white core over it. `dark`: the bolts add their
+    light. The seed of a syllable is `line * 101 + syllable`, on the screen
+    and in the video.
 
 ### `app/src/hands.js`
 
@@ -1865,8 +1884,13 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
   - phone in portrait: in the flow over the ring, the sheet gives it its
     height (the ring keeps its size, except in the radial modes where the
     ring fills the rest of the height);
-  - hidden in phone landscape, in focus mode with the miniature valiha, in
-    focus total and on the tuner screen.
+  - focus total (section "Focus mode"): at the top of the room, centred,
+    with the next line;
+  - hidden in phone landscape, in focus mode with the miniature valiha and
+    on the tuner screen.
+  - A long line is cut on the sides only (`overflow-x: clip`, with the
+    ellipsis): the chords over it and the hit animation are never cut at
+    the top.
 - The syllables live (`showLyrics`, each frame, at the drawn song time):
   - the current syllable (`lyricAt`) is underlined;
   - in a run of the learner, a syllable whose layer 1 notes of its onset
@@ -1879,6 +1903,19 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
   - in listen mode the syllables before the play time take the colour of
     their note, with no judgement, so that the learner can sing;
   - the colour changes in 0.25 s; reduced motion: no transition.
+  - Hit animation, in the band only (`zapBand`), with the setting "Effets
+    à l'impact" and no reduced motion (else only the colour changes): when a
+    syllable of the band becomes hit (its notes hit in a run, its start in
+    listen mode), its text grows to 1.35 in 0.08 s, then goes down to 1.08 in
+    0.4 s and stays at 1.08 (`zapAt` of `radial.js`, `scale` and `translate`
+    on the span of its text, so the line and the chord do not move). It
+    glows in the colour of its note (`text-shadow`), it shakes by 1 px, 16
+    times per second, for 0.25 s, and 3 to 5 small bolts jump out of it for
+    0.25 s (`sparks`, on the canvas `#lyrfx` over the band, no pointer
+    events, drawn only during an animation, at the place of the span from
+    `getBoundingClientRect`). Once per change to hit: a syllable new in the
+    band, or a jump of the song time (a seek, a new run, a rewind, more than
+    0.5 s), starts no animation and stops the running ones.
 - The lyrics stay on the times of layer 1 at the base tempo: the version,
   the tempo and `fitNotes` change no time (`fitNotes` only removes the notes
   that the valiha has not: a syllable with no note left never takes a
@@ -2562,7 +2599,16 @@ One button of the floor, a clock, then the dialog of the take.
        syllables that started take the colour of their note (the
        `--note-*` token of the highest string of their onset, `syllableNotes`),
        as in listen mode: no grade in a video. The others are in `--fg`. A
-       line too wide gets a smaller font, never an ellipsis. The lyrics are
+       line too wide gets a smaller font, never an ellipsis. With the
+       option `lights` ("Lumières"), each syllable plays the hit animation
+       of the screen at its start (`zapAt`, `sparks`): it grows from its
+       centre, glows (`shadowBlur`), shakes (1 px at a 20 px font) and its
+       bolts jump out; then it stays at 1.08. The age of the animation is on
+       the clock of the video: `reachedAt(frames, ms, start, within)` gives
+       the ms of the trim when the song time came to the start of the
+       syllable (as `songTime`; `-Infinity` before the first frame, after a
+       jump of the song time of more than 0.5 s, or more than `within` ms
+       ago), so each render gives the same image. The chords do not move. The lyrics are
        never translated. A take with lessons one after the other shows the
        lyrics of the lesson of each frame. An old take (no `lyrics` entry)
        or a lesson with no lyrics: no band, the same layout as before.
@@ -2762,6 +2808,13 @@ ends the mode, and the ring goes back to its normal role.
   is hidden): it is at its default place.
 - Focus total (root `data-focus="full"`, never on the tuner screen), all
   arrival modes, computer and phone:
+  - The band of the lyrics (section "Lyrics and song card") at the top of
+    the room, centred, with the next line. The tube gives it its height
+    (`--lyrh`, a padding at its top): the ring and its radial lanes (their
+    size comes from the container units of the content box) stay under it.
+    Computer: 4.8 rem from each side, clear of the focus button. Phone
+    portrait: under the focus button, the width of the room. Phone
+    landscape: hidden (no free place over the ring).
   - Shown: the ring section (ring, hand pictures, membrane, radial lanes,
     centre HUD), the play controls of the floor (`.transport` and
     `.mixer`), and the `#focus` button at the top right to leave.
@@ -2778,7 +2831,9 @@ ends the mode, and the ring goes back to its normal role.
 - Phone portrait (2026-12-11): in focus in the radial modes and in focus
   total, the ring is at the bottom of the room, near the thumbs, with the
   same size. A margin of 6 % of the ring box under it keeps the radial
-  lanes in the room.
+  lanes in the room. In the radial modes the ring of focus total has the
+  rule of focus (`min(100cqw, 100cqh * .94)`, not 88 % of the room): 366 px
+  at 390 x 844 in both levels, also with the band of the lyrics.
 
 ### Reduced motion
 
@@ -2789,7 +2844,8 @@ does not turn, the bookmark does not move, a disc turns to face the learner
 with no transition. Notes still move (they are the content), also on the
 radial lanes; there a hit note goes at once and the dimmed lanes change at
 once. The judgement at the centre of the ring shows with no motion; the
-series does not pulse.
+series does not pulse. A hit syllable of the band of the lyrics only takes
+its colour: no growth, glow, shake or bolts.
 
 ### Phone layout (960 px wide or less)
 

@@ -379,19 +379,26 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 @container (max-width: 110px) { .rh, .rq { display: none; } }
 /* The lyrics over the ring (app.js, showLyrics): the current line with its chords, then the next line, muted. On a
    computer it lies in the free place over the ring (5.7 rem in a room of 68.4 rem): it never moves the ring. Over the
-   radial lanes, so that the text stays clear. */
+   radial lanes, so that the text stays clear. A long line is cut on the sides only (clip): the chords over it and the
+   hit animation of a syllable stay whole. */
 .lyrband { position: absolute; z-index: 1; left: 0; right: 0; bottom: 100%; color: var(--fg); text-align: center; pointer-events: none; }
-.lyrband p { margin: 0; min-height: 1.15em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 2rem/1.15 var(--font-text); }
+.lyrband p { margin: 0; min-height: 1.15em; overflow-x: clip; white-space: nowrap; text-overflow: ellipsis; font: 600 2rem/1.15 var(--font-text); }
 .lyrband p:first-child { padding-top: max(1.3rem, 11.5px); } /* The place of the chords, also for a line with no chord. */
 .lyrband .nx { padding-top: .2rem; color: var(--fg); opacity: .6; font-size: max(10px, 1.4rem); font-weight: 400; } /* --muted is too dark on the room in the dark theme. */
 .lyrband .nx b { display: none; }
 .app[data-mode="tune"] .lyrband { display: none; }
+/* Hit animation of a syllable of the band (app.js, zapBand): the text of the syllable grows, glows and shakes (inline
+   style), small bolts jump out of it on a canvas over the band, drawn only during an animation. Then the text stays a
+   little larger. Only with the effects and with no reduced motion: else only the colour changes. */
+.lyrfx { position: absolute; left: -2.4rem; top: -2.4rem; width: calc(100% + 4.8rem); height: calc(100% + 4.8rem); pointer-events: none; }
+.lyrband .sy > span { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) { .app:not(.no-fx) .lyrband .sy.hit > span { scale: 1.08; } }
 /* A syllable of the lyrics (the band and the tab "Paroles"): its chord over it, underlined at the play time. Played
    right, it takes the colour of its note (--c); missed, it is muted. In listen mode the syllables already sung take
    the colour of their note. */
 .sy { position: relative; transition: color .25s; }
 .sy b { position: absolute; left: 0; bottom: 100%; margin-bottom: .1rem; color: var(--muted); font: 700 max(10px, 1.1rem)/1 var(--font-mono); white-space: nowrap; }
-.sy.now { text-decoration: underline .2rem; text-underline-offset: .25em; }
+.sy.now > span { text-decoration: underline .2rem; text-underline-offset: .25em; }
 .sy.hit { color: var(--c); }
 .sy.miss { color: var(--muted); }
 
@@ -882,7 +889,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .tube { order: 2; width: 100%; }
   /* The band of the lyrics in the flow over the ring, the current line only: the ring gives it its height, the lanes
      keep theirs. */
-  .lyrband { position: static; order: -1; width: 100%; }
+  .lyrband { position: relative; bottom: auto; order: -1; width: 100%; }
   .lyrband p { font-size: 1.7rem; }
   .lyrband p:first-child { padding-top: 1.2rem; }
   .lyrband .nx { display: none; }
@@ -1034,8 +1041,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube { align-self: flex-end; height: 40%; }
   :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: 100%; height: 100%; }
 }
-/* Focus with the miniature valiha, and focus total: no band of the lyrics (no free place over the ring). */
-:root:is([data-focus=""]:not([data-arrival]), [data-focus="full"]) .lyrband { display: none; }
+/* Focus with the miniature valiha: no band of the lyrics (no free place over the ring). */
+:root[data-focus=""]:not([data-arrival]) .lyrband { display: none; }
 /* Focus total: only the valiha and the play controls, in all arrival modes. The lanes of the sheet are hidden: the next
    string and the count-in go to the centre of the ring (.ringhud, .ringcount). The header keeps only the focus button,
    out of the flow at the top right. The floor keeps the play buttons at the centre of the screen, the sound and the tempo. */
@@ -1052,6 +1059,14 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 :root[data-focus="full"] .app:not([data-mode="tune"]) .tube svg#ring { position: static; flex: none; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
 /* The radial lanes go out to 340 units of a ring of 600: a ring of 88 % keeps them in the room. */
 :root[data-focus="full"][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: calc(min(100cqw, 100cqh) * .88); height: calc(min(100cqw, 100cqh) * .88); }
+/* The band of the lyrics at the top of the room, centred, with its next line. The tube gives it its height (--lyrh,
+   padding): the ring and its lanes (container units of the content box) stay under it. The side insets keep it clear
+   of the focus button at the top right. */
+:root[data-focus="full"] .app:not([data-mode="tune"]) { --lyrh: calc(5.5rem + max(1.3rem, 11.5px)); }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.lyrband:not([hidden])) { padding-top: var(--lyrh); }
+:root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband { position: absolute; top: 1.2rem; bottom: auto; left: 4.8rem; right: 4.8rem; width: auto; }
+/* Phone landscape: no band (no free place over the ring), so no place for it. */
+@media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) { :root[data-focus="full"] .app:not([data-mode="tune"]) { --lyrh: 0px; } }
 /* Floor: the play buttons in the middle column (the side columns have the same width). Phone portrait: the tempo alone
    on the row over them. */
 :root[data-focus="full"] .app:not([data-mode="tune"]) .transport { grid-column: 2; }
@@ -1061,8 +1076,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
    The radial lanes go out 6 % of the ring box under it: the margin keeps them in the room. */
 @media (max-width: 960px) and (orientation: portrait) {
   :root:is([data-focus=""][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) .tube { justify-content: flex-end; container-type: size; }
-  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { flex: none; width: min(100cqw, 100cqh * .94); height: min(100cqw, 100cqh * .94); }
-  :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { margin-bottom: calc(min(100cqw, 100cqh) * .06); }
+  :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { flex: none; width: min(100cqw, 100cqh * .94); height: min(100cqw, 100cqh * .94); margin-bottom: calc(min(100cqw, 100cqh) * .06); }
+  /* Focus total: the band of the lyrics under the focus button (4.2 rem into the tube), the width of the room. */
+  :root[data-focus="full"] .app:not([data-mode="tune"]) { --lyrh: calc(9.6rem + env(safe-area-inset-top, 0px)); }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband { top: calc(4.4rem + env(safe-area-inset-top, 0px)); left: 0; right: 0; }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband .nx { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

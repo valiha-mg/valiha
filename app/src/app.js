@@ -19,9 +19,9 @@ import { loadSettings, saveSettings, applySettings, openSettings } from './setti
 import { tourSeen, startTour, setTourDemo } from './tour.js';
 import { norm, matches, session, keyName, daysSince } from './repertoire.js';
 import { createRing } from './ring.js';
-import { createMembrane, lift, noteColor } from './membrane.js';
+import { createMembrane, lift, noteColor, noteToken } from './membrane.js';
 import { createLanes, createOverview, FALL } from './lanes.js';
-import { createRadial } from './radial.js';
+import { createRadial, zapAt, sparks, rgb, ZAP } from './radial.js';
 import { createAudio } from './audio.js';
 import { buildInstrument, KEYS, keyOf as tuningKey, transposeOf, semitoneBetween } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument, shiftWhy } from './retune.js';
@@ -1208,7 +1208,7 @@ function frame(ts) {
     } else radial.draw(at, drawn, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
     overview.draw(Math.max(range.start, songAt), map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     showRemark(commentAt(remarks, at));
-    showLyrics(at);
+    showLyrics(at, now);
     $('clock').textContent = `${mmss(Math.max(range.start, songAt))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
@@ -1255,28 +1255,30 @@ function renderSong() {
   $('songrec').hidden = !l.recording;
   if (l.recording) $('songrec').href = l.recording; else $('songrec').removeAttribute('href');
 }
-// Fills p with line li of the lyrics: one span per syllable with its chord over it (b), a space before a new word.
-// Returns the spans.
+// Fills p with line li of the lyrics: one span per syllable with its chord over it (b) and its text in a span (the
+// hit animation of the band moves the text, not the chord), a space before a new word. Returns the spans.
 function fillLine(p, li) {
   const spans = lesson.lyrics[li].syllables.map((s, si) => {
     const el = document.createElement('span');
     el.className = 'sy';
-    if (lyr.colors[li][si]) el.style.setProperty('--c', lyr.colors[li][si]);
+    if (lyr.keys[li][si]) el.style.setProperty('--c', `var(--${lyr.keys[li][si]})`);
     if (s.chord) el.append(Object.assign(document.createElement('b'), { textContent: s.chord }));
-    el.append(s.text);
+    el.append(Object.assign(document.createElement('span'), { textContent: s.text }));
     p.append(...(s.space ? [' ', el] : [el]));
     return el;
   });
   p.classList.toggle('chords', lesson.lyrics[li].syllables.some((s) => s.chord));
   return spans;
 }
-// lyr: the lesson, the layer 1 notes of the onset of each syllable and their colour (the note of the highest string
-// on the valiha of the learner), the lines of the tab "Paroles" ({ box, spans }), the current line there, and the
-// band ({ at: its first line, spans: [[line, syllable, span]] }).
+// lyr: the lesson, the layer 1 notes of the onset of each syllable and the token of their colour (the note of the
+// highest string on the valiha of the learner), the lines of the tab "Paroles" ({ box, spans }), the current line
+// there, and the band ({ at: its first line, spans: [[line, syllable, span]] }). The hit animation of the band:
+// was (key "line:syllable" of each syllable of the band at the last frame -> it was hit), zaps (key -> frame time of
+// the start of its animation), last (the song time of the last frame).
 function buildLyrics() {
   const onsets = syllableNotes(lesson.lyrics, lesson.notes), midi = (n) => tuning.strings[n.string].midi;
-  lyr = { lesson, onsets, line: null, band: { at: null, spans: [] },
-    colors: onsets.map((l) => l.map((ns) => (ns.length ? noteColor(Math.max(...ns.map(midi))) : null))) };
+  lyr = { lesson, onsets, line: null, band: { at: null, spans: [] }, was: new Map(), zaps: new Map(), last: null,
+    keys: onsets.map((l) => l.map((ns) => (ns.length ? `note-${noteToken(Math.max(...ns.map(midi)))}` : null))) };
   lyr.lines = lesson.lyrics.map((line, li) => {
     const box = document.createElement('div'), p = document.createElement('p'), sr = document.createElement('p');
     box.className = 'lyl';
@@ -1295,8 +1297,8 @@ function buildLyrics() {
 // Each frame, at the song time `at`: the current line and syllable, and the state of each syllable. In a run of the
 // learner a syllable is hit when all the layer 1 notes of its onset are hit (or passed by the chord tolerance), and
 // missed when one is missed: the state comes from the scorer, so a new run starts with no state. In listen mode the
-// syllables before `at` take the colour of their note.
-function showLyrics(at) {
+// syllables before `at` take the colour of their note. now: the frame clock (s), for the hit animation of the band.
+function showLyrics(at, now) {
   const L = lesson.lyrics ?? [], panel = !$('lyrpanel').hidden, band = !$('lyrband').hidden;
   if (!L.length || (!panel && !band)) return;
   if (lyr?.lesson !== lesson) buildLyrics();
@@ -1306,18 +1308,19 @@ function showLyrics(at) {
     const s = L[li].syllables[si], g = listen ? (s.start !== null && s.start <= at ? 'hit' : null) : syllableGrade(lyr.onsets[li][si], grade);
     const c = `sy${li === line && si === syllable ? ' now' : ''}${g ? ` ${g}` : ''}`;
     if (el.className !== c) el.className = c;
+    return g;
   };
   if (band) {
     const first = line >= 0 ? line : L.findIndex((l) => l.start > at); // Before a line: the line to come.
     if (first !== lyr.band.at) {
       lyr.band.at = first;
       lyr.band.spans = [];
-      [...$('lyrband').children].forEach((p, k) => {
+      $('lyrband').querySelectorAll('p').forEach((p, k) => {
         p.replaceChildren();
         if (first >= 0 && L[first + k]) fillLine(p, first + k).forEach((el, si) => lyr.band.spans.push([first + k, si, el]));
       });
     }
-    for (const [li, si, el] of lyr.band.spans) paint(el, li, si);
+    zapBand(at, now, lyr.band.spans.map(([li, si, el]) => [li, si, el, paint(el, li, si) === 'hit']));
   }
   if (panel) {
     lyr.lines.forEach((x, li) => {
@@ -1328,6 +1331,44 @@ function showLyrics(at) {
       lyr.line = line;
       if (line >= 0) lyr.lines[line].box.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
     }
+  }
+}
+
+// The hit animation of the band (zapAt, sparks of radial.js): a syllable that becomes hit grows, glows and shakes, and
+// small bolts jump out of it on the canvas #lyrfx. Once per change to hit: a syllable new in the band, or a jump of the
+// song time (a seek, a new run, a rewind), starts no animation and stops the running ones. Only with the effects and
+// with no reduced motion; else only the colour changes. The canvas is drawn only while an animation runs.
+// spans: [[line, syllable, span, hit]] of the band. The seed of a syllable (its shape) is the same in the video.
+function zapBand(at, now, spans) {
+  const fx = settings.effects && !reduce, jump = lyr.last === null || at < lyr.last - 1e-6 || at - lyr.last > 0.5;
+  lyr.last = at;
+  if (jump || !fx) lyr.zaps.clear();
+  const cv = $('lyrfx'), drawn = cv.dataset.drawn === '1', live = [];
+  for (const [li, si, el, hit] of spans) {
+    const key = `${li}:${si}`, text = el.lastChild;
+    if (!hit) lyr.zaps.delete(key);
+    else if (fx && !jump && lyr.was.get(key) === false && !lyr.zaps.has(key)) lyr.zaps.set(key, now);
+    const start = lyr.zaps.get(key);
+    if (start !== undefined && now - start < ZAP) live.push([text, R[lyr.keys[li][si]], li * 101 + si, zapAt(now - start, li * 101 + si)]);
+    else if (text.style.length) text.removeAttribute('style');
+  }
+  lyr.was = new Map(spans.map(([li, si, , hit]) => [`${li}:${si}`, hit]));
+  for (const [key, start] of lyr.zaps) if (now - start >= ZAP) lyr.zaps.delete(key);
+  if (!live.length && !drawn) return;
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1, x = cv.getContext('2d');
+  if (cv.width !== Math.round(r.width * d) || cv.height !== Math.round(r.height * d)) {
+    cv.width = Math.round(r.width * d);
+    cv.height = Math.round(r.height * d);
+  }
+  x.setTransform(d, 0, 0, d, 0, 0);
+  x.clearRect(0, 0, r.width, r.height);
+  cv.dataset.drawn = live.length ? '1' : '';
+  const darkRoom = rgb(R.fg).reduce((m, v) => m + v, 0) / 3 > 128; // As radial.js: light text, dark theme.
+  for (const [text, colour, seed, z] of live) {
+    Object.assign(text.style, { scale: String(z.scale), translate: `${z.jolt[0]}px ${z.jolt[1]}px`,
+      textShadow: z.glow > 0 ? `0 0 ${0.25 * z.glow}em var(--c), 0 0 ${0.7 * z.glow}em var(--c)` : '' });
+    const b = text.getBoundingClientRect();
+    if (b.width && colour) sparks(x, b.left + b.width / 2 - r.left, b.top + b.height / 2 - r.top, b.width, b.height, colour, z.spark, seed, darkRoom);
   }
 }
 
