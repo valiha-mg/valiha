@@ -105,3 +105,21 @@ export function lyricAt(aligned, t) {
   const syllable = line < 0 ? -1 : aligned[line].syllables.findIndex((s) => s.start != null && s.start <= t + 1e-9 && t < s.end);
   return { line, syllable };
 }
+
+// The notes of layer 1 at the onset of each syllable: one list per line, one list of notes per syllable ([] for a
+// syllable with no time). An onset holds the notes from the start of the syllable to CHORD after it.
+// notes: the notes of the lesson on the valiha of the learner (a note that fitNotes removed is not there).
+export function syllableNotes(aligned, notes) {
+  const one = (notes ?? []).filter((n) => (n.layer ?? 1) === 1);
+  return aligned.map((l) => l.syllables.map((s) => (s.start == null ? []
+    : one.filter((n) => n.time >= s.start - EPS && n.time <= s.start + CHORD + EPS))));
+}
+
+// The state of a syllable from the grades of its onset notes. grade(note): 'perfect', 'good', 'miss', 'passed' (the
+// chord tolerance of wait mode let the note pass) or null (still to play). Returns 'hit' when all the notes are
+// perfect, good or passed, 'miss' when one note is a miss, else null (still to play, or no note).
+export function syllableGrade(onset, grade) {
+  const g = onset.map(grade);
+  if (g.includes('miss')) return 'miss';
+  return g.length && g.every(Boolean) ? 'hit' : null;
+}

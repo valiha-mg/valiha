@@ -53,6 +53,8 @@ test('norm and matches: no accents, no case, chips OR inside a family and AND be
   assert.ok(matches(item, 'jacques', ['replay', 'Do']));
   assert.ok(!matches(item, 'jacques', ['replay', 'Sol']));
   assert.ok(!matches(item, 'souris', ['replay', 'Do']));
+  assert.ok(matches({ ...item, artist: 'Mme Razafindriantsoa' }, 'razafindriantsoa'));
+  assert.ok(!matches({ ...item, artist: null }, 'razafindriantsoa'));
 });
 
 test('keyName and daysSince', () => {

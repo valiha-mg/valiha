@@ -13,7 +13,7 @@ test('key and defaults', () => {
   assert.equal(SETTINGS_KEY, 'valiha.settings.v1');
   assert.deepEqual(DEFAULTS, {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
-    metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
+    metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true, lyrics: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
     membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false, recCount: false,
     video: {},
@@ -29,6 +29,11 @@ test('video: only the valid choices of the learner, the others follow the screen
   assert.deepEqual(loadSettings(saved({ video: { arrival: 'fall', theme: 'system', format: 'round', lang: 'de', by: 3 } })).video, {});
   assert.equal(loadSettings(saved({ video: { by: 'x'.repeat(100) } })).video.by.length, 60);
   for (const bad of [null, 'video', [1], 2]) assert.deepEqual(loadSettings(saved({ video: bad })).video, {});
+});
+
+test('lyrics: a boolean, else true', () => {
+  assert.equal(loadSettings(saved({ lyrics: false })).lyrics, false);
+  for (const lyrics of ['non', 0, null]) assert.equal(loadSettings(saved({ lyrics })).lyrics, true);
 });
 
 test('lang: auto, fr or en, else auto', () => {

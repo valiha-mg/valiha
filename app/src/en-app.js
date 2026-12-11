@@ -403,4 +403,12 @@ export default {
   "Écoute de la leçon": "Listening to the lesson",
   "{title} : écoute de la leçon": "{title}: listening to the lesson",
   'Créé par <a href="https://donovan-ratefison.mg/" target="_blank" rel="noopener">Donovan Ratefison</a>': 'Made by <a href="https://donovan-ratefison.mg/en/" target="_blank" rel="noopener">Donovan Ratefison</a>',
+  "Chanson": "Song",
+  "Paroles": "Lyrics",
+  "Artiste": "Artist",
+  "Origine": "Origin",
+  "Écouter l'original": "Listen to the original",
+  "Paroles : {source}": "Lyrics: {source}",
+  "Paroles au-dessus de l'anneau": "Lyrics above the ring",
+  "Une chanson ajoute les onglets « Paroles » et « Chanson » à la feuille. Les paroles s'affichent aussi au-dessus de l'anneau. Une syllabe jouée juste prend la couleur de sa note.": "A song adds the tabs “Lyrics” and “Song” to the sheet. The lyrics also show above the ring. A syllable played right takes the colour of its note.",
 };

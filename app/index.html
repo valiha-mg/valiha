@@ -197,6 +197,9 @@ try {
       <!-- Arrival modes "out" and "in": the radial lanes (radial.js), the count-in at the centre of the ring, and in
            its place during the lesson the judgement, the next string, the next notes and the series (app.js). The
            sheet keeps the next string and the judgement for screen readers. -->
+      <!-- The lyrics over the ring (setting `lyrics`, app.js, showLyrics): the current line with its chords, then the
+           next line. For the eyes only: the tab "Paroles" of the sheet gives the text. -->
+      <div class="lyrband" id="lyrband" aria-hidden="true" hidden><p></p><p class="nx"></p></div>
       <canvas class="radial" id="radial" aria-hidden="true"></canvas>
       <div class="countin ringcount" aria-live="polite"></div>
       <div class="ringhud" aria-hidden="true">
@@ -219,17 +222,36 @@ try {
           <h2 id="ltitle">Chargement de la leçon</h2>
           <p class="cons" id="cons"></p>
         </div>
+        <!-- A lesson with a song card or lyrics (app.js, renderSong): the tabs "Notes" (the lanes or the ledger, and the
+             next string), "Paroles" and "Chanson". Hidden for the other lessons. A new lesson opens on "Notes". -->
+        <div class="set-tabs sheettabs" id="sheettabs" role="tablist" aria-labelledby="ltitle" hidden>
+          <button type="button" role="tab" id="sheettab-notes" aria-controls="lanebox" aria-selected="true" tabindex="0" data-tab="notes">Notes</button>
+          <button type="button" role="tab" id="sheettab-lyrics" aria-controls="lyrpanel" aria-selected="false" tabindex="-1" data-tab="lyrics">Paroles</button>
+          <button type="button" role="tab" id="sheettab-song" aria-controls="songpanel" aria-selected="false" tabindex="-1" data-tab="song">Chanson</button>
+        </div>
         <!-- The comment at the playhead: from the lesson ("Commentaire") or from the learner ("Mon commentaire"). A typed
              note under the instruction, over the top of the lanes: it never moves the lanes or the next string. -->
         <!-- The key of the lesson is not the key of the valiha of the learner (app.js, showKeyHint): one line and a button,
              first in the same place. The comment then goes under it. -->
         <div class="remarkat"><div class="keyhint" id="keyhint" role="note" hidden><p id="keyhinttxt"></p><button class="btn" id="keyhintbtn" type="button"></button></div><div class="remark" id="remark" role="note" hidden><p class="k" id="remarkk"></p><p class="t" id="remarktxt"></p></div></div>
-        <section class="lanes" aria-label="Cordes déroulées, les notes tombent vers les chevalets">
+        <section class="lanes" id="lanebox" aria-label="Cordes déroulées, les notes tombent vers les chevalets">
           <canvas id="lanes"></canvas>
           <div class="judge" id="judge"></div>
           <div class="countin" aria-live="polite"></div>
           <div class="toast" id="toast" role="status" hidden><b id="toasttxt"></b><button class="btn" id="toastbtn" type="button" data-i18n="Annuler|défaire" hidden>Annuler</button></div>
         </section>
+        <!-- Tab "Paroles": all the lines, the chords over their syllables, the current line and syllable marked
+             (app.js, showLyrics). The list scrolls to keep the current line in view. -->
+        <div class="lyrpanel" id="lyrpanel" role="tabpanel" aria-labelledby="sheettab-lyrics" hidden>
+          <div class="lyrlines" id="lyrlines"></div>
+          <label class="set-check lyrcheck"><input type="checkbox" id="lyrbandon">Paroles au-dessus de l'anneau</label>
+        </div>
+        <!-- Tab "Chanson": the song card. -->
+        <div class="songpanel" id="songpanel" role="tabpanel" aria-labelledby="sheettab-song" hidden>
+          <dl class="songcard" id="songcard"></dl>
+          <p class="songlyr" id="songlyr" hidden></p>
+          <a class="btn songrec" id="songrec" target="_blank" rel="noopener" hidden><svg class="i"><use href="#i-listen"/></svg>Écouter l'original</a>
+        </div>
         <div class="next">
           <p><span class="k">Prochaine corde</span><b id="nextname"></b></p>
           <p class="h" id="nexthand"></p>
@@ -381,6 +403,7 @@ try {
     <p>Dans la barre du bas, à gauche, choisissez d'où arrivent les notes. « Tombent » : elles tombent sur la feuille du pupitre. « Extérieur » ou « Intérieur » : elles avancent sur le cercle jusqu'à leur corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et le nombre de notes réussies d'affilée.</p>
     <p>Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.</p>
     <p>Pour changer le son du valiha : Réglages, onglet Son et jeu. « Écouter » fait entendre le son choisi.</p>
+    <p>Une chanson ajoute les onglets « Paroles » et « Chanson » à la feuille. Les paroles s'affichent aussi au-dessus de l'anneau. Une syllabe jouée juste prend la couleur de sa note.</p>
     <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature. Un second appui garde seulement le valiha et les commandes de lecture ; un troisième quitte le mode focus.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>

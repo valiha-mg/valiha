@@ -377,6 +377,23 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .rs.beat { animation: beat .4s ease-out; }
 @keyframes beat { 30% { scale: 1.25; } }
 @container (max-width: 110px) { .rh, .rq { display: none; } }
+/* The lyrics over the ring (app.js, showLyrics): the current line with its chords, then the next line, muted. On a
+   computer it lies in the free place over the ring (5.7 rem in a room of 68.4 rem): it never moves the ring. Over the
+   radial lanes, so that the text stays clear. */
+.lyrband { position: absolute; z-index: 1; left: 0; right: 0; bottom: 100%; color: var(--fg); text-align: center; pointer-events: none; }
+.lyrband p { margin: 0; min-height: 1.15em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 2rem/1.15 var(--font-text); }
+.lyrband p:first-child { padding-top: max(1.3rem, 11.5px); } /* The place of the chords, also for a line with no chord. */
+.lyrband .nx { padding-top: .2rem; color: var(--muted); font-size: max(10px, 1.4rem); font-weight: 400; }
+.lyrband .nx b { display: none; }
+.app[data-mode="tune"] .lyrband { display: none; }
+/* A syllable of the lyrics (the band and the tab "Paroles"): its chord over it, underlined at the play time. Played
+   right, it takes the colour of its note (--c); missed, it is muted. In listen mode the syllables already sung take
+   the colour of their note. */
+.sy { position: relative; transition: color .25s; }
+.sy b { position: absolute; left: 0; bottom: 100%; margin-bottom: .1rem; color: var(--muted); font: 700 max(10px, 1.1rem)/1 var(--font-mono); white-space: nowrap; }
+.sy.now { text-decoration: underline .2rem; text-underline-offset: .25em; }
+.sy.hit { color: var(--c); }
+.sy.miss { color: var(--muted); }
 
 /* Hand pictures (hands.js) in the bottom corners of the ring. The fingers to play take the hand colour. The finger
    that plays takes the colour of its note for 0.2 s, then fades in 0.45 s. Effects off: no flash. */
@@ -538,6 +555,35 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .best .k { white-space: nowrap; }
 .best b { font-size: 3.4rem; line-height: 1; }
 .best b.none { font-size: 2rem; font-style: italic; font-weight: 400; } /* "À découvrir": no record yet. */
+/* The tabs of a song (app.js, renderSong): the tab component of the settings, on the paper. "Paroles" and "Chanson"
+   take the place of the comment, the lanes, the next string and the ledger. The box of the lanes stays under the tabs
+   with no height, for the toast; the count-in goes to the centre of the ring. Not in focus mode: there the sheet
+   shows the notes. */
+.sheet .sheettabs { flex: none; margin: 1.2rem 0 0; } /* Over .set-tabs of settings.css. */
+:root[data-focus] :is(.sheettabs, .lyrpanel, .songpanel) { display: none; }
+:root:not([data-focus]) .sheet[data-tab] :is(.remarkat, .next, .ledger, .judge, .lanes canvas, .lanes .countin) { display: none; }
+:root:not([data-focus]) .sheet[data-tab] .lanes { order: 0; flex: none; height: 0; min-height: 0; margin: 0; }
+:root:not([data-focus]) .app:not([data-mode="tune"]):has(.sheet[data-tab]) .tube .ringcount { display: block; }
+.lyrpanel, .songpanel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.2rem; margin-top: 1.2rem; }
+/* Tab "Paroles": all the lines; the list scrolls to keep the current line in view. A translation in italics under its
+   line. */
+.lyrlines { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.lyl { padding: .3rem .8rem; border-radius: .3rem; }
+.lyl.now { background: var(--wash); }
+.lyl p { margin: 0; }
+.ly { font: 400 1.8rem/1.4 var(--font-text); }
+.ly.chords { line-height: 2.6; } /* Room for the chords over the syllables, also on a line that wraps. */
+.lyl .tr { margin-top: -.2rem; color: var(--paper-dim); font-style: italic; font-size: 1.4rem; line-height: 1.3; }
+.lyrcheck { flex: none; }
+.lyrcheck input { margin: 0; accent-color: var(--bamboo); }
+/* Tab "Chanson": the song card, typed labels and their values. */
+.songcard { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 1rem 1.6rem; margin: 0; }
+.songcard > div { display: contents; }
+.songcard dt { color: var(--paper-dim); font: 700 max(10px, 1.2rem)/1.3 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.songcard dd { margin: 0; overflow-wrap: anywhere; font-size: 1.7rem; line-height: 1.3; }
+.songlyr { margin: 0; color: var(--paper-dim); font-style: italic; font-size: 1.5rem; line-height: 1.35; }
+.songrec { align-self: start; }
+.songpanel { overflow-y: auto; } /* A short phone only: the card is taller than the sheet. */
 /* Tuner screen: the tuner panel (settings.css) takes the place of the content of the sheet, the overview is inactive.
    On a computer the sheet grows to the top of the room and over the ledge; on a short window the panel is smaller. */
 .app[data-mode="tune"] .sheet > :not(.tuner) { display: none; }
@@ -834,6 +880,14 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .ledge { position: relative; left: auto; right: auto; bottom: auto; flex: none; height: 1.4rem; margin: -.2rem -.4rem 0; }
   .ledge .lash { display: none; }
   .tube { order: 2; width: 100%; }
+  /* The band of the lyrics in the flow over the ring: the sheet gives it its height. */
+  .lyrband { position: static; order: -1; width: 100%; }
+  .lyrband p { font-size: 1.7rem; }
+  .lyrband p:first-child { padding-top: 1.2rem; }
+  .lyrband .nx { font-size: 1.3rem; }
+  .sheet .sheettabs { margin-top: .6rem; }
+  .lyrpanel, .songpanel { gap: .8rem; margin-top: .6rem; }
+  .ly { font-size: 1.6rem; }
   .tube svg#ring { width: min(88vw, 33dvh - 3rem); height: min(88vw, 33dvh - 3rem); } /* The sheet takes the rest. */
   /* Note names larger in the small ring. */
   #ring .str text { font-size: 18px; }
@@ -919,6 +973,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .room { flex-direction: row; align-items: stretch; gap: 1.2rem; padding: .4rem 1.2rem 0; }
   .tube { order: -1; flex: none; align-self: stretch; width: auto; max-width: 46vw; aspect-ratio: 1; }
   .tube svg#ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lyrband { display: none; } /* No free place over the ring: the tab "Paroles" shows the lyrics. */
   .ledge { display: none; }
   .cons { display: none; }
   .floor { padding: .4rem 1.2rem calc(.4rem + env(safe-area-inset-bottom, 0px)); }
@@ -957,6 +1012,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-focus] .app:not([data-mode="tune"]) .path { display: none; }
   /* The lanes go out to 340 units of a ring of 600: a ring of 88 % of the room height keeps them in the room. */
   :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube { width: auto; }
+  /* The ring takes 88 % of the room: 4.1 rem over it. The band goes down on the free edge of the svg (no string there). */
+  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .lyrband { bottom: calc(100% - 1.4rem); }
   :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); height: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); }
   /* "Tombent": the sheet is the main view, wide and tall. The valiha is a miniature (40 %) on its left, about at the
      level of the bridges. */
@@ -975,6 +1032,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube { align-self: flex-end; height: 40%; }
   :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .tube svg#ring { width: 100%; height: 100%; }
 }
+/* Focus with the miniature valiha, and focus total: no band of the lyrics (no free place over the ring). */
+:root:is([data-focus=""]:not([data-arrival]), [data-focus="full"]) .lyrband { display: none; }
 /* Focus total: only the valiha and the play controls, in all arrival modes. The lanes of the sheet are hidden: the next
    string and the count-in go to the centre of the ring (.ringhud, .ringcount). The header keeps only the focus button,
    out of the flow at the top right. The floor keeps the play buttons at the centre of the screen, the sound and the tempo. */

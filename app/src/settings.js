@@ -10,7 +10,7 @@ import { t, tn } from './i18n.js';
 export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
-  metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true,
+  metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true, lyrics: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
   membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false,
   recCount: false, video: {},
@@ -40,6 +40,7 @@ const RULES = {
   effects: bool,
   handGuide: bool,
   handPictures: bool,
+  lyrics: bool, // The band of the lyrics over the ring.
   latencyMs: num(-200, 200, true),
   midiOctave: num(-2, 2, true),
   trainer: bool,
@@ -119,7 +120,8 @@ const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
       <option value="fr" lang="fr">${t('Français')}</option><option value="en" lang="en">${t('English')}</option></select></div>
     <fieldset><legend>${t('Thème')}</legend><div class="set-choices">${radios('theme', [['system', t('Système')], ['light', t('Clair')], ['dark', t('Sombre')]])}</div></fieldset>
     <fieldset><legend>${t('Texte sur les notes')}</legend><div class="set-choices">${radios('labels', [['solfege', t('Nom de la note')], ['keys', t('Touche du clavier')], ['hand', t('Main (G ou D)')], ['none', t('Aucun')]])}</div></fieldset>
-    <div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">${t('Position des mains sur le cercle')}</label></div>
+    <div class="set-pair set-checks"><div class="set-field"><label class="set-check"><input type="checkbox" name="handGuide">${t('Position des mains sur le cercle')}</label></div>
+    <div class="set-field"><label class="set-check"><input type="checkbox" name="lyrics">${t("Paroles au-dessus de l'anneau")}</label></div></div>
     <div class="set-field"><label class="set-check"><input type="checkbox" name="handPictures">${t('Illustration des mains')}</label></div>
     <div class="set-field"><label class="set-check"><input type="checkbox" name="effects">${t("Effets à l'impact")}</label>
       <p class="set-help" data-motion hidden>${t('Inactifs si votre système réduit les animations.')}</p></div>

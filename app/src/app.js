@@ -35,6 +35,7 @@ import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes } from './
 import { videoFormat, videoOptions, videoWords, sliceJournal, drawPoster, makePoster, makeVideo } from './recvideo.js';
 import { getTake, putTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
+import { lyricAt, syllableNotes, syllableGrade } from './lyrics.js';
 
 // The static text of the page in the interface language, before any code reads it.
 translatePage();
@@ -147,6 +148,8 @@ function useSettings() {
   app.classList.toggle('no-fx', !settings.effects);
   app.classList.toggle('no-hands', !settings.handGuide);
   app.classList.toggle('no-handpics', !settings.handPictures);
+  $('lyrbandon').checked = settings.lyrics;
+  showBand();
   showArrival();
   // The label is the action of the next click.
   setIcon($('focus'), 'focus', settings.focus === 'full' ? t('Quitter le mode focus')
@@ -519,8 +522,8 @@ const on = (id, fn) => $(id).addEventListener('click', (e) => { if (!disabled(e.
 function restartAnim(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 const modalOpen = () => document.querySelector('dialog[open]') !== null;
 const helpOpen = () => { try { return $('keyhelp').matches(':popover-open'); } catch { return false; } };
-// Tabs of the help popover and the repertoire (as in the settings dialog): a click, or Left, Right, Home and End on a
-// tab. select(tab) shows the tab; the roving tabindex is set here.
+// Tabs of the help popover, the repertoire and the sheet (as in the settings dialog): a click, or Left, Right, Home and
+// End on a tab (a hidden tab is skipped). select(tab) shows the tab; the roving tabindex is set here.
 function bindTabs(list, select) {
   const pick = (tab) => {
     for (const x of list.children) { x.setAttribute('aria-selected', x === tab); x.tabIndex = x === tab ? 0 : -1; }
@@ -528,7 +531,7 @@ function bindTabs(list, select) {
   };
   list.addEventListener('click', (e) => { const x = e.target.closest('[role="tab"]'); if (x) pick(x); });
   list.addEventListener('keydown', (e) => {
-    const tabs = [...list.children], i = tabs.indexOf(document.activeElement);
+    const tabs = [...list.children].filter((x) => !x.hidden), i = tabs.indexOf(document.activeElement);
     const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (i < 0 || j === undefined) return;
     e.preventDefault();
@@ -1205,11 +1208,130 @@ function frame(ts) {
     } else radial.draw(at, drawn, shownGrade, now, { mode: settings.arrival, waiting, beat: lesson.beat, effects: settings.effects });
     overview.draw(Math.max(range.start, songAt), map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     showRemark(commentAt(remarks, at));
+    showLyrics(at);
     $('clock').textContent = `${mmss(Math.max(range.start, songAt))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
   hearing?.expect(lesson && playing && !listen && !runClosed ? scorer.expect(songAt, wait, (EXPECT_AHEAD * bpm) / lesson.bpm) : []);
   requestAnimationFrame(frame);
+}
+
+/* ---------- Song card and lyrics: the tabs of the sheet and the band over the ring ---------- */
+// "Notes": the lanes (or the ledger) and the next string. "Paroles" and "Chanson" take their place (style.css,
+// .sheet[data-tab]). The lesson and its keys go on.
+const sheet = document.querySelector('.sheet');
+let lyr = null; // The lyrics on screen, made again for each new lesson object (buildLyrics).
+const pickSheetTab = bindTabs($('sheettabs'), (tab) => {
+  const id = tab.dataset.tab;
+  $('lyrpanel').hidden = id !== 'lyrics';
+  $('songpanel').hidden = id !== 'song';
+  if (id === 'notes') delete sheet.dataset.tab; else sheet.dataset.tab = id;
+  if (lyr) lyr.line = null; // The current line comes into view at the next frame.
+});
+$('lyrbandon').onchange = (e) => setSetting('lyrics', e.target.checked);
+// The band over the ring: a lesson with lyrics, and the setting on.
+function showBand() {
+  $('lyrband').hidden = !(lesson?.lyrics?.length && settings.lyrics);
+}
+// lesson.json of a lesson of the path, or the source of a disc of Mes disques (its draft or its lesson.json).
+const metaOf = (id) => { const d = mineOf(id); return (d ? d.draft ?? d.entry?.meta : meta[id]) ?? {}; };
+// The tabs of a song: "Chanson" with a song card (artist, origin, recording or lyrics), "Paroles" with lyrics. With
+// neither, no tabs: the sheet stays as before. A new lesson opens on "Notes".
+function renderSong() {
+  const l = lesson, lyrics = l?.lyrics ?? [], song = Boolean(l && (l.artist || l.origin || l.recording || lyrics.length));
+  $('sheettabs').hidden = !song;
+  $('sheettab-lyrics').hidden = !lyrics.length;
+  pickSheetTab($('sheettab-notes'));
+  showBand();
+  if (!song) return;
+  const m = metaOf(l.id), text = (v) => (typeof v === 'string' ? v.trim() : '');
+  const rows = [[t('Artiste'), l.artist], [t('Origine'), l.origin], [t('Source'), text(m.source)], [t('Licence'), text(m.licence)]];
+  $('songcard').replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) => {
+    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k;
+    dd.textContent = v;
+    row.append(dt, dd);
+    return row;
+  }));
+  $('songlyr').hidden = !l.lyricsSource;
+  $('songlyr').textContent = l.lyricsSource ? t('Paroles : {source}', { source: l.lyricsSource }) : '';
+  $('songrec').hidden = !l.recording;
+  if (l.recording) $('songrec').href = l.recording; else $('songrec').removeAttribute('href');
+}
+// Fills p with line li of the lyrics: one span per syllable with its chord over it (b), a space before a new word.
+// Returns the spans.
+function fillLine(p, li) {
+  const spans = lesson.lyrics[li].syllables.map((s, si) => {
+    const el = document.createElement('span');
+    el.className = 'sy';
+    if (lyr.colors[li][si]) el.style.setProperty('--c', lyr.colors[li][si]);
+    if (s.chord) el.append(Object.assign(document.createElement('b'), { textContent: s.chord }));
+    el.append(s.text);
+    p.append(...(s.space ? [' ', el] : [el]));
+    return el;
+  });
+  p.classList.toggle('chords', lesson.lyrics[li].syllables.some((s) => s.chord));
+  return spans;
+}
+// lyr: the lesson, the layer 1 notes of the onset of each syllable and their colour (the note of the highest string
+// on the valiha of the learner), the lines of the tab "Paroles" ({ box, spans }), the current line there, and the
+// band ({ at: its first line, spans: [[line, syllable, span]] }).
+function buildLyrics() {
+  const onsets = syllableNotes(lesson.lyrics, lesson.notes), midi = (n) => tuning.strings[n.string].midi;
+  lyr = { lesson, onsets, line: null, band: { at: null, spans: [] },
+    colors: onsets.map((l) => l.map((ns) => (ns.length ? noteColor(Math.max(...ns.map(midi))) : null))) };
+  lyr.lines = lesson.lyrics.map((line, li) => {
+    const box = document.createElement('div'), p = document.createElement('p'), sr = document.createElement('p');
+    box.className = 'lyl';
+    sr.className = 'sr';
+    sr.textContent = line.text; // The spans cut the words: screen readers get the line.
+    p.className = 'ly';
+    p.setAttribute('aria-hidden', 'true');
+    box.append(sr, p);
+    const spans = fillLine(p, li);
+    if (line.translation) box.append(Object.assign(document.createElement('p'), { className: 'tr', textContent: line.translation }));
+    return { box, spans };
+  });
+  $('lyrlines').replaceChildren(...lyr.lines.map((x) => x.box));
+  $('lyrlines').scrollTop = 0;
+}
+// Each frame, at the song time `at`: the current line and syllable, and the state of each syllable. In a run of the
+// learner a syllable is hit when all the layer 1 notes of its onset are hit (or passed by the chord tolerance), and
+// missed when one is missed: the state comes from the scorer, so a new run starts with no state. In listen mode the
+// syllables before `at` take the colour of their note.
+function showLyrics(at) {
+  const L = lesson.lyrics ?? [], panel = !$('lyrpanel').hidden, band = !$('lyrband').hidden;
+  if (!L.length || (!panel && !band)) return;
+  if (lyr?.lesson !== lesson) buildLyrics();
+  const { line, syllable } = lyricAt(L, at);
+  const grade = (n) => scorer.grade(n.id) ?? (scorer.isOpen(n.id) ? null : 'passed');
+  const paint = (el, li, si) => {
+    const s = L[li].syllables[si], g = listen ? (s.start !== null && s.start <= at ? 'hit' : null) : syllableGrade(lyr.onsets[li][si], grade);
+    const c = `sy${li === line && si === syllable ? ' now' : ''}${g ? ` ${g}` : ''}`;
+    if (el.className !== c) el.className = c;
+  };
+  if (band) {
+    const first = line >= 0 ? line : L.findIndex((l) => l.start > at); // Before a line: the line to come.
+    if (first !== lyr.band.at) {
+      lyr.band.at = first;
+      lyr.band.spans = [];
+      [...$('lyrband').children].forEach((p, k) => {
+        p.replaceChildren();
+        if (first >= 0 && L[first + k]) fillLine(p, first + k).forEach((el, si) => lyr.band.spans.push([first + k, si, el]));
+      });
+    }
+    for (const [li, si, el] of lyr.band.spans) paint(el, li, si);
+  }
+  if (panel) {
+    lyr.lines.forEach((x, li) => {
+      x.box.classList.toggle('now', li === line);
+      x.spans.forEach((el, si) => paint(el, li, si));
+    });
+    if (line !== lyr.line) {
+      lyr.line = line;
+      if (line >= 0) lyr.lines[line].box.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    }
+  }
 }
 
 /* ---------- Header accuracy and path ---------- */
@@ -1270,7 +1392,7 @@ function itemOf(id, day) {
   const d = mineOf(id), k = path.indexOf(id), m = d?.lesson ?? meta[id] ?? {}, rec = preview ? null : progress.lessons[id];
   return {
     id, n: k + 1, kind: d?.kind, title: d?.title ?? m.title ?? t('Leçon {n}', { n: k + 1 }), instruction: m.instruction, group: m.group,
-    source: d ? d.draft?.source ?? d.entry.meta.source : m.source, key: keyName(m.tuning), bpm: m.bpm, rec,
+    source: d ? d.draft?.source ?? d.entry.meta.source : m.source, artist: m.artist, key: keyName(m.tuning), bpm: m.bpm, rec,
     replay: toReplay(rec, day), fresh: !recordOf(rec),
   };
 }
@@ -1826,6 +1948,7 @@ function showLesson() {
   renderChips();
   renderRemarks();
   setReady(true);
+  renderSong();
   renderPath();
   selectRange(-1);
   readDiskTake();
@@ -1843,6 +1966,7 @@ async function openLesson(id) {
     showKeyHint();
     renderPath();
     setReady(false);
+    renderSong();
     showState('lesson', () => openLesson(id));
     return;
   } finally {

@@ -491,6 +491,13 @@ Pure module, no DOM. The lyrics of format 1.5 (`FORMAT.md`, section
 - `lyricAt(aligned, t)` returns `{ line, syllable }`: the index of the line
   that holds `t` (`start <= t < end`) and the index of its syllable that
   holds `t`, else `-1`. A syllable with no time never holds `t`.
+- `syllableNotes(aligned, notes)`: for each line, for each syllable, the
+  notes of layer 1 of its onset (from its start to `CHORD` after it), `[]`
+  for a syllable with no time. `notes`: the notes on the valiha of the
+  learner (after `fitNotes`).
+- `syllableGrade(onset, grade)`: `'hit'` when `grade(note)` gives
+  `'perfect'`, `'good'` or `'passed'` for all the notes of the onset,
+  `'miss'` when one is `'miss'`, else `null` (still to play, or no note).
 
 ### `app/src/score.js`
 
@@ -619,8 +626,8 @@ cabinet" and section "Repertoire").
 - `norm(text)`: the text in lower case with no accents. The search and the
   typed letter of the list compare `norm` texts.
 - `matches(item, query, chips)`: `true` when the item passes the search and
-  the chips. The search looks in the title, the instruction, the source and
-  the group. Chips: OR inside a family (status: "À rejouer", "À découvrir";
+  the chips. The search looks in the title, the instruction, the source,
+  the group and the artist. Chips: OR inside a family (status: "À rejouer", "À découvrir";
   key: "Do", "Sol"), AND between the families and with the search. No chip
   in a family: the family lets all the items pass.
 - `session({ path, mine, progress, current, day })`: the slots of the
@@ -636,7 +643,8 @@ cabinet" and section "Repertoire").
 - `SETTINGS_KEY = 'valiha.settings.v1'`.
 - `DEFAULTS = { theme: 'system', labels: 'solfege', hands: 'default',
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
-  effects: true, latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
+  effects: true, handGuide: true, handPictures: true, lyrics: true,
+  latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
   micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall',
   focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto',
   chromatic: false, recCount: false }`.
@@ -654,6 +662,7 @@ cabinet" and section "Repertoire").
 | `effects` | boolean | Hit effects |
 | `handGuide` | boolean | Palms and finger markers on the ring ("Position des mains sur le cercle"), default true. Off: the class `no-hands` hides them; the sheet still names the finger |
 | `handPictures` | boolean | Hand pictures in the bottom corners of the ring ("Illustration des mains"), default true. Off: the class `no-handpics` hides them |
+| `lyrics` | boolean | "Paroles au-dessus de l'anneau" (2026-12-11), tab "Affichage", on one row with "Position des mains sur le cercle" (`.set-pair`, so that the tab keeps its height), and the check box of the tab "Paroles" of the sheet. Default true. On: the band of the lyrics over the ring, for a lesson with lyrics (section "Lyrics and song card") |
 | `latencyMs` | integer -200 to 200 | Latency offset in ms |
 | `midiOctave` | integer -2 to 2 | Octave shift of the MIDI keyboard |
 | `trainer` | boolean | Tempo trainer: speed up after each good loop |
@@ -696,7 +705,8 @@ cabinet" and section "Repertoire").
     "Français", "English"; a change saves the setting `lang` and reloads the
     page; "Rétablir les réglages par défaut" and its undo keep the language),
     Thème, Texte sur les notes, Position des mains sur le
-    cercle, Effets à l'impact, Sensibilité de la membrane with the help
+    cercle and Paroles au-dessus de l'anneau (one row), Illustration des
+    mains, Effets à l'impact, Sensibilité de la membrane with the help
     "Plus haut : la membrane monte pour des cordes plus douces.".
   - "Valiha": group "Mains" (Couleurs des mains, Doigté with the help
     "Courante : pouces en haut, un doigt par corde en bas. Trois doigts :
@@ -1624,8 +1634,8 @@ From the mockup D.
   component as the settings and the help (`set-tabs`, `role="tablist"`,
   arrows, Home, End).
 - Search field with an icon, placeholder "Chercher une leçon". It looks in
-  the title, the instruction, the source and the group, with no accents and
-  no case (`norm`, `matches`).
+  the title, the instruction, the source, the group and the artist (format
+  1.5), with no accents and no case (`norm`, `matches`).
 - Filter chips (`aria-pressed`): "À rejouer", "À découvrir", "Do", "Sol".
   OR inside a family (status: "À rejouer", "À découvrir"; key: "Do",
   "Sol"), AND between the families and with the search.
@@ -1802,6 +1812,74 @@ From the mockup D.
 - On the sheet, the next string and the judgement stay for screen readers
   only (the rules of `.sr`): the next string keeps its text, the judgement
   stays as before (no live region).
+
+### Lyrics and song card
+
+Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
+
+- Tabs of the sheet (`#sheettabs`, under the head of the sheet): the tab
+  component of the settings (`set-tabs`, `role="tablist"`, roving
+  `tabindex`, Left and Right in a loop, Home, End; `bindTabs` of app.js
+  skips a hidden tab). "Notes": the content of before (the comment, the
+  lanes or the ledger, the next string). "Paroles": only for a lesson with
+  lyrics. "Chanson": for a lesson with `artist`, `origin`, `recording` or
+  lyrics. A lesson with none of them has no tabs: its sheet does not change.
+  Each new lesson opens on "Notes" (`renderSong`, from `showLesson`). The
+  lesson, the clock and the keys go on in all the tabs.
+- In "Paroles" and "Chanson" (root not in focus mode, `.sheet[data-tab]`)
+  the panel takes the place of the comment, the lanes, the next string and
+  the ledger. The box of the lanes stays under the tabs with no height, for
+  the toast. The count-in shows at the centre of the ring, also in the mode
+  "Tombent". In focus mode the tabs are hidden and the sheet shows the
+  notes.
+- Tab "Chanson" (the song card): a list of typed labels and values,
+  "Artiste", "Origine", "Source", "Licence" (only the fields that the lesson
+  has; `source` and `licence` come from lesson.json, or from the draft or the
+  lesson.json of a disc), then "Paroles : {source}" in italics when
+  `lyricsSource` is set, then the button link "Écouter l'original"
+  (`target="_blank"`, `rel="noopener"`) when `recording` is set. No title:
+  the head of the sheet shows it just over the tabs.
+- Tab "Paroles": all the lines. Over each syllable its chord (typed font,
+  10 px at least), the translation in italics under its line. The current
+  line has a light wash, the current syllable is underlined. The list
+  scrolls (its own scroll, in the sheet): when the current line changes, it
+  comes into view (`scrollIntoView`, `block: 'nearest'`, no smooth scroll
+  with reduced motion). A screen reader reads the text of each line (`.sr`),
+  not the syllables. Under the list the check box "Paroles au-dessus de
+  l'anneau" (setting `lyrics`).
+- The band over the ring (`#lyrband`, `aria-hidden`), with the setting
+  `lyrics` and a lesson with lyrics: the current line with its chords, and
+  under it the next line, smaller and muted, with no chords. Before a line,
+  the line to come. One line each, a long line ends with an ellipsis. It
+  does not move or shrink the ring:
+  - computer: out of the flow, over the top of the tube, in the free place
+    over the ring (5.7 rem in a room of 68.4 rem; the band is about 5.4 rem
+    high, over the radial lanes);
+    in focus mode with the radial lanes (ring of 88 %) it goes down 1.4 rem
+    on the free edge of the ring svg;
+  - phone in portrait: in the flow over the ring, the sheet gives it its
+    height (the ring keeps its size, except in the radial modes where the
+    ring fills the rest of the height);
+  - hidden in phone landscape, in focus mode with the miniature valiha, in
+    focus total and on the tuner screen.
+- The syllables live (`showLyrics`, each frame, at the drawn song time):
+  - the current syllable (`lyricAt`) is underlined;
+  - in a run of the learner, a syllable whose layer 1 notes of its onset
+    (`syllableNotes`) are all hit (perfect, good, or passed by the chord
+    tolerance of wait mode) takes the colour of its note: `noteColor` of the
+    highest string of the onset on the valiha of the learner. A missed
+    syllable is muted (`syllableGrade`). The state comes from the scorer of
+    the run: a new run (play from the start, a section, a loop, a seek)
+    starts with no state;
+  - in listen mode the syllables before the play time take the colour of
+    their note, with no judgement, so that the learner can sing;
+  - the colour changes in 0.25 s; reduced motion: no transition.
+- The lyrics stay on the times of layer 1 at the base tempo: the version,
+  the tempo and `fitNotes` change no time (`fitNotes` only removes the notes
+  that the valiha has not: a syllable with no note left never takes a
+  colour).
+- Help, tab "Lecture": one paragraph on the tabs "Paroles" and "Chanson",
+  the band and the colour of a syllable.
 
 ### Transport
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLine, alignLyrics, lyricAt, LYRIC_MAX, CHORD_MAX } from '../app/src/lyrics.js';
+import { parseLine, alignLyrics, lyricAt, syllableNotes, syllableGrade, LYRIC_MAX, CHORD_MAX } from '../app/src/lyrics.js';
 
 const shown = (text) => parseLine(text).map((s) => [s.text, s.chord, s.space, s.extend]);
 
@@ -94,4 +94,23 @@ test('lyricAt: the line and the syllable that hold t', () => {
   assert.deepEqual(lyricAt(al, 6), { line: 1, syllable: 2 }); // "cinq" holds 5 to 7, "six" has no onset.
   assert.deepEqual(lyricAt(al, 7), { line: -1, syllable: -1 });
   assert.deepEqual(lyricAt([], 1), { line: -1, syllable: -1 });
+});
+
+test('syllableNotes: the notes of layer 1 of the onset of each syllable', () => {
+  const ids = notes.map((n, id) => ({ ...n, id }));
+  const al = alignLyrics([{ startBeat: 0, text: 'un deux' }, { startBeat: 2, text: 'trois quatre cinq six' }], ids, beat, 7);
+  const on = syllableNotes(al, ids).map((l) => l.map((s) => s.map((n) => n.id)));
+  assert.deepEqual(on, [[[0], [1, 2]], [[4], [5], [6], []]]); // The note of layer 2 at 1.5 s is out.
+  assert.deepEqual(syllableNotes([], ids), []);
+});
+
+test('syllableGrade: hit when all the notes are hit or passed, miss when one is a miss', () => {
+  const g = (map) => (n) => map[n.id] ?? null;
+  const two = [{ id: 1 }, { id: 2 }];
+  assert.equal(syllableGrade(two, g({ 1: 'perfect', 2: 'good' })), 'hit');
+  assert.equal(syllableGrade(two, g({ 1: 'perfect', 2: 'passed' })), 'hit');
+  assert.equal(syllableGrade(two, g({ 1: 'perfect' })), null);
+  assert.equal(syllableGrade(two, g({ 2: 'miss' })), 'miss');
+  assert.equal(syllableGrade(two, g({ 1: 'good', 2: 'miss' })), 'miss');
+  assert.equal(syllableGrade([], g({})), null);
 });
