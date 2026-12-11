@@ -5,25 +5,28 @@ import { t } from './i18n.js';
 export const FINGERINGS = ['courante', 'trois'];
 export const FINGER_NAMES = [t('pouce'), t('index'), t('majeur'), t('annulaire'), t('auriculaire')];
 export const FINGER_LETTERS = ['P', 'I', 'M', 'A', 'Au'];
-const BOTTOM = 71; // si 4: the strings from this note are the bottom zone.
+// The strings of one hand from the top of the ring down (angle from the top), whatever their pitch: the same rule for
+// all the valihas, also with other tunings, other numbers of strings or a transposition.
+const fromTop = (a, b) => Math.abs(a.angle) - Math.abs(b.angle) || a.index - b.index;
 
-// Wanted finger of each string of one hand, the strings in pitch order.
-// courante: thumb in the top zone, then index, majeur, annulaire, auriculaire in the bottom zone.
+// Wanted finger of each string of one hand, the strings from the top down.
+// courante: the thumb in the top half of the ring (angle under 90 degrees), then index, majeur, annulaire, auriculaire
+// in the bottom half (90 degrees and more). On valiha-16 the bottom half starts at si 4.
 // trois: thumb, and index on the last 2 strings (the thumb cannot reach them).
 function wanted(list, method) {
   if (method === 'trois') return list.map((s, k) => (k >= list.length - 2 ? 2 : 1));
   let f = 1;
-  return list.map((s) => (s.midi < BOTTOM ? 1 : Math.min(5, ++f)));
+  return list.map((s) => (Math.abs(s.angle) < 90 ? 1 : Math.min(5, ++f)));
 }
 
 // strings: string indices of one group, both hands mixed. Returns a Map string index -> finger 1..5.
-// The strings of one hand get strictly increasing fingers in pitch order, at most 5 (3 for 'trois').
+// The strings of one hand get strictly increasing fingers from the top down, at most 5 (3 for 'trois').
 // Strings over the number of fingers keep the last finger.
 export function fingersFor(strings, tuning, method = 'courante') {
   const top = method === 'trois' ? 3 : 5;
   const out = new Map();
   for (const h of ['left', 'right']) {
-    const list = tuning.strings.filter((s) => s.hand === h).sort((a, b) => a.midi - b.midi);
+    const list = tuning.strings.filter((s) => s.hand === h).sort(fromTop);
     const want = wanted(list, method);
     const mine = list.filter((s) => strings.includes(s.index));
     const f = mine.map((s) => want[list.indexOf(s)]);

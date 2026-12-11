@@ -69,12 +69,19 @@ test('more strings than fingers keep the last finger', () => {
   assert.deepEqual(fingers(left, 'courante'), [1, 2, 3, 4, 5, 5, 5, 5]);
 });
 
-test('valiha of 24 strings: after the 4th bottom string of a hand, auriculaire', () => {
-  const t = buildInstrument({ id: 'x', name: 'x', strings: defaultStrings(24) });
-  for (const h of ['left', 'right']) {
-    const bottom = t.strings.filter((s) => s.hand === h && s.midi >= 71).sort((a, b) => a.midi - b.midi);
-    assert.ok(bottom.length > 4);
-    bottom.forEach((s, k) => assert.equal(fingersFor([s.index], t).get(s.index), Math.min(5, k + 2), `${h} midi ${s.midi}`));
-    for (const s of t.strings.filter((s) => s.hand === h && s.midi < 71)) assert.equal(fingersFor([s.index], t).get(s.index), 1);
+test('courante: the same rule on every valiha, thumbs in the top half of the ring, other fingers in the bottom half', () => {
+  for (const n of [8, 12, 16, 24]) {
+    for (const d of [0, 12, -7]) { // A transposition changes no finger.
+      const t = buildInstrument({ id: 'x', name: 'x', strings: defaultStrings(n).map((s) => ({ ...s, pitch: s.pitch + d })) });
+      for (const s of t.strings) {
+        const f = fingersFor([s.index], t, 'courante').get(s.index);
+        if (Math.abs(s.angle) < 90) assert.equal(f, 1, `${n} strings, ${d}, string ${s.index + 1}`);
+        else assert.ok(f >= 2, `${n} strings, ${d}, string ${s.index + 1}`);
+      }
+    }
   }
+  // 24 strings: the bottom half of each hand goes index, majeur, annulaire, auriculaire from the equator down.
+  const t = buildInstrument({ id: 'x', name: 'x', strings: defaultStrings(24) });
+  const right = t.strings.filter((s) => s.hand === 'right' && Math.abs(s.angle) >= 90).sort((a, b) => a.angle - b.angle);
+  assert.deepEqual(right.map((s) => fingersFor([s.index], t).get(s.index)), [2, 3, 4, 5, 5, 5, 5]);
 });
