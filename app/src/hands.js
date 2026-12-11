@@ -1,6 +1,7 @@
 // Hand pictures in the bottom corners of the ring: the left hand on the left, the right hand on the right.
 // The fingers to play take the hand colour. The finger that plays flashes in the colour of its note.
 import { fingersFor } from './fingers.js';
+import { CHORD } from './score.js';
 import { t, lang } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -13,9 +14,20 @@ export function guideFingers(targets, tuning, method = 'courante') {
   return { map, left: targets.left.map((i) => map.get(i)), right: targets.right.map((i) => map.get(i)) };
 }
 
-// Pure. The finger that plays string i: its finger in the guide map when the string is a next string,
-// else the finger of the string alone.
-export const playedFinger = (i, map, tuning, method = 'courante') => map.get(i) ?? fingersFor([i], tuning, method).get(i);
+// Pure. Strings struck together. groups: { left, right }, the last group { t, list } of each hand (t: the time of its
+// first string, in seconds). String i of hand h struck at time t joins the group of its hand when t is at most CHORD
+// after its first string, else it starts a new group. Returns the new groups.
+export function strike(groups, i, h, t) {
+  const g = groups[h], join = g && t - g.t <= CHORD;
+  return { ...groups, [h]: join ? { t: g.t, list: g.list.includes(i) ? g.list : [...g.list, i] } : { t, list: [i] } };
+}
+
+// Pure. The fingers that play the strings of one group (strike): a next string keeps its finger in the guide map,
+// the other strings get their fingers in the group (fingersFor). Returns a Map string index -> finger.
+export function playedFingers(group, map, tuning, method = 'courante') {
+  const own = fingersFor(group, tuning, method);
+  return new Map(group.map((i) => [i, map.get(i) ?? own.get(i)]));
+}
 
 // Left hand seen from the back, fingers up, thumb on the right. Local units: 100 wide, 130 high, wrist at y 130.
 // [finger, base x, base y, angle from vertical (degrees, + to the right), length, width at the base].

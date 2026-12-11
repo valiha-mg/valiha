@@ -1116,8 +1116,10 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 
 - Both take a tuning of 8 to 24 strings. The app makes them again when the
   valiha changes. `lanes.js` keeps one size watcher per canvas.
-- `createRing(svg, tuning, sheet, lang = lang of i18n.js)` (`lang`: the
-  language of the note names on the ring, for the video of a take) returns `{ guide(group, targets, strum, method),
+- `createRing(svg, tuning, sheet, lang = lang of i18n.js, now =
+  performance.now)` (`lang`: the language of the note names on the ring, for
+  the video of a take; `now`: the clock in ms that groups the strings struck
+  together, the video of a take gives the time of the take) returns `{ guide(group, targets, strum, method),
   light(i, grade), wrong(i), mark(i) }`. `sheet: { name: [element], hand:
   [element] }` are the HTML elements of the next string: on the sheet
   (`#nextname`, `#nexthand`) and at the centre of the ring (`#hudname`,
@@ -1226,9 +1228,22 @@ left, the right hand on the right. They replace the old text legend.
   has no finger to play (its ring markers stay, its picture shows none).
   A hand with more than 3 targets shows all their fingers (the ring shows
   3 markers).
-- `playedFinger(i, map, tuning, method = 'courante')` (pure): the finger
-  that plays string `i`: `map.get(i)` when the string is a target, else
-  `fingersFor([i], tuning, method)`.
+- `strike(groups, i, hand, t)` (pure): the strings of one hand struck
+  together. `groups` is `{ left, right }`, the last group `{ t, list }` of
+  each hand (`t`: time of its first string, in seconds). String `i` joins
+  the group of its hand when `t` is at most `CHORD` (`score.js`, 0.03 s)
+  after the first string, else it starts a new group. The two hands never
+  group. Returns the new groups.
+- `playedFingers(group, map, tuning, method = 'courante')` (pure): the
+  fingers that play the strings of one group: `map.get(i)` when the string
+  is a target, else its finger in `fingersFor(group, tuning, method)`. So
+  two strings of the thumb zone struck together are thumb and index, three
+  are thumb, index and majeur, from the top of the ring down (valiha in Do,
+  left hand: la 4, do 5, mi 5 give P, I, M), also in free play or out of
+  the guide. `ring.js` calls both for each string that sounds (`finger(i)`)
+  and flashes all the fingers of the group again: a new string can change
+  the finger of a string already lit (fa 4 then ré 4: ré 4 is the thumb,
+  fa 4 becomes the index).
 - `drawHands(svg)`: appends the two pictures at the end of the ring svg
   (on top of the membrane, the palms and the strings), class `handpic left`
   and `handpic right`, no pointer events. Each picture is a left hand seen
@@ -1926,8 +1941,11 @@ in the studio, no scroll):
   - Buttons "Rejouer" and "Leçon suivante" (always active; hidden at the
     last lesson, in the preview and for a disc of "Mes disques"). "Leçon suivante" has the focus when it
     shows. It opens the next lesson and plays it at once, as a click on
-    "Jouer" (count-in first). Escape closes the summary and moves the playhead to the start of
-    the range.
+    "Jouer" (count-in first). A cross "Fermer" in the top right corner (`#sumx`) and Escape close
+    the summary (`closeSummary`): the playhead goes to the start of the
+    range, the lesson does not play and the focus goes to "Jouer". The
+    learner can then play freely on the ring; "Jouer" plays the lesson
+    again.
 
 ### Versions and ghost notes
 

@@ -575,6 +575,9 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .panel h2:empty { display: none; }
 .panel p { margin: 0; }
 #statetext { color: var(--muted); }
+/* The cross in the top right corner. The title keeps clear of it. */
+.summary .sumx { position: absolute; top: 8px; right: 8px; }
+.summary h2 { padding: 0 28px; }
 .summary dl { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
 .summary dt { color: var(--muted); font: 400 10px/1.2 var(--font-mono); text-transform: uppercase; }
 .summary dd { margin: 2px 0 0; font: 700 18px/1.2 var(--font-text); font-variant-numeric: tabular-nums; }

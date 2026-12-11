@@ -2639,7 +2639,13 @@ function escape() {
   else if (helpOpen()) return; // The browser closes the popover.
   else if (tapping) endTap(true);
   else if (playing) setPlaying(false);
-  else if (lesson && !$('summary').hidden) rewind();
+  else if (lesson && !$('summary').hidden) closeSummary();
+}
+// The cross of the summary and Escape: back to the start of the range, no play. The learner plays freely on the ring,
+// "Jouer" plays the lesson again.
+function closeSummary() {
+  rewind();
+  $('play').focus();
 }
 addEventListener('keydown', (e) => {
   if (isTextField(e.target) || e.ctrlKey || e.metaKey || e.altKey || modalOpen()) return;
@@ -2716,6 +2722,7 @@ $('sound').onclick = (e) => {
 holdStep('slower', -4);
 holdStep('faster', 4);
 $('again').onclick = () => { rewind(); play(); };
+on('sumx', closeSummary);
 // "Leçon suivante" plays the next lesson at once (count-in first): no click on "Jouer".
 on('next', async () => { await openLesson(path[lessonIndex() + 1]); togglePlay(); });
 

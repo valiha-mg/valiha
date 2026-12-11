@@ -273,7 +273,7 @@ async function replay(frame, { tuning, view, events, samples, rate, durationS, o
   const L = layout(o.format), px = Math.round(BOX * L.unit);
   const win = frame.contentWindow, doc = frame.contentDocument, svg = doc.getElementById('ring');
   let clock = 0; // ms of the replay: the time of the entry that applies, then the time of the frame.
-  const ring = createRing(svg, tuning, { name: [], hand: [] }, o.lang);
+  const ring = createRing(svg, tuning, { name: [], hand: [] }, o.lang, () => clock);
   const membrane = o.membrane ? createMembrane(svg, tuning, () => clock / 1000) : null;
   const cs = win.getComputedStyle(doc.querySelector('.tube')), token = (k) => cs.getPropertyValue(`--${k}`).trim();
   const C = Object.fromEntries(['bg', 'fg', 'muted', 'lane', 'glow', ...['do', 're', 'mi', 'fa', 'sol', 'la', 'si'].map((n) => `note-${n}`)].map((k) => [k, token(k)]));

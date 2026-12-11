@@ -1,6 +1,6 @@
 // Ring view: the cross-section of the tube in SVG, one point per string, the hands and the guide.
 import { fingersFor, FINGER_NAMES } from './fingers.js';
-import { guideFingers, playedFinger, drawHands } from './hands.js';
+import { guideFingers, strike, playedFingers, drawHands } from './hands.js';
 import { noteColor } from './membrane.js';
 import { noteLabel, noteName, semitoneBetween } from './tuning.js';
 import { t, lang } from './i18n.js';
@@ -30,7 +30,8 @@ function el(parent, tag, attrs) {
 
 // sheet: { name: [element], hand: [element] }, the HTML elements that name the next string, its hand and its finger
 // (on the sheet, at the centre of the ring). l: the language of the note names on the ring (the video of a take).
-export function createRing(svg, tuning, sheet, l = lang) {
+// now: the clock in ms that groups the strings struck together (the video of a take gives the time of the take).
+export function createRing(svg, tuning, sheet, l = lang, now = () => performance.now()) {
   svg.replaceChildren();
   const strings = tuning.strings;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -120,8 +121,16 @@ export function createRing(svg, tuning, sheet, l = lang) {
 
   // fingers: string index -> finger of the current guide. method: the last fingering method of the guide.
   let fingers = new Map(), method = 'courante';
-  // The finger of string i flashes on its hand picture, in the colour of the note.
-  const finger = (i) => pics.play(strings[i].hand, playedFinger(i, fingers, tuning, method), noteColor(strings[i].midi));
+  // groups: the last strings struck together by each hand (strike).
+  let groups = {};
+  // The finger of string i flashes on its hand picture, in the colour of the note. Strings of one hand struck together
+  // share the fingers (fingersFor): all the strings of the group flash again, a new string can change their fingers.
+  const finger = (i) => {
+    const h = strings[i].hand;
+    groups = strike(groups, i, h, now() / 1000);
+    const list = groups[h].list, f = playedFingers(list, fingers, tuning, method);
+    for (const j of list) pics.play(h, f.get(j), noteColor(strings[j].midi));
+  };
   // A string sounds: its point flashes, and its finger on the hand picture flashes in the colour of its note.
   const flash = (i, cls, perfect = false) => {
     const g = strEls[i];

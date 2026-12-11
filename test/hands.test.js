@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildTuning, stringForMidi } from '../app/src/tuning.js';
-import { guideFingers, playedFinger } from '../app/src/hands.js';
+import { guideFingers, strike, playedFingers } from '../app/src/hands.js';
 
 const tuning = buildTuning(JSON.parse(fs.readFileSync(new URL('../app/tunings/valiha-16.json', import.meta.url))));
 const at = (midi) => stringForMidi(tuning, midi);
@@ -27,14 +27,35 @@ test('guideFingers: a hand with no next string has no finger to play', () => {
   assert.deepEqual(guideFingers({ left: [], right: [] }, tuning), { map: new Map(), left: [], right: [] });
 });
 
-test('playedFinger: the finger of the guide for a next string, else the finger of the string alone', () => {
+test('playedFingers: the finger of the guide for a next string, else the finger in the group', () => {
   const { map } = guideFingers({ left: [at(62), at(65)], right: [] }, tuning, 'courante');
-  assert.equal(playedFinger(at(65), map, tuning, 'courante'), 2); // In the group: I, as the marker.
-  assert.equal(playedFinger(at(62), map, tuning, 'courante'), 1);
-  // Out of the group: fa 4 alone is the thumb, si 4 alone the index.
-  assert.equal(playedFinger(at(65), new Map(), tuning, 'courante'), 1);
-  assert.equal(playedFinger(at(71), map, tuning, 'courante'), 2);
+  const one = (i, m, method) => playedFingers([i], m, tuning, method).get(i);
+  assert.equal(one(at(65), map, 'courante'), 2); // In the guide: I, as the marker.
+  assert.equal(one(at(62), map, 'courante'), 1);
+  // Out of the guide: fa 4 alone is the thumb, si 4 alone the index.
+  assert.equal(one(at(65), new Map(), 'courante'), 1);
+  assert.equal(one(at(71), map, 'courante'), 2);
   // trois: do 7, last string of the right hand, is the index; do 4 is the thumb.
-  assert.equal(playedFinger(at(84), map, tuning, 'trois'), 2);
-  assert.equal(playedFinger(at(60), map, tuning, 'trois'), 1);
+  assert.equal(one(at(84), map, 'trois'), 2);
+  assert.equal(one(at(60), map, 'trois'), 1);
+  // Struck together out of the guide: ré 4 + fa 4 are P, I; la 4 + do 5 + mi 5 are P, I, M.
+  assert.deepEqual([...playedFingers([4, 2], new Map(), tuning).entries()], [[4, 2], [2, 1]]);
+  assert.deepEqual([...playedFingers([6, 8, 10], new Map(), tuning).values()], [1, 2, 3]);
+});
+
+test('strike: the strings of one hand struck at most CHORD after the first one are a group', () => {
+  // fa 4, then ré 4 20 ms later: one group, ré 4 becomes the thumb and fa 4 the index.
+  let g = strike({}, 4, 'left', 10);
+  g = strike(g, 2, 'left', 10.02);
+  assert.deepEqual(g.left, { t: 10, list: [4, 2] });
+  assert.deepEqual([...playedFingers(g.left.list, new Map(), tuning).entries()], [[4, 2], [2, 1]]);
+  // la 4, do 5, mi 5 within 25 ms of the first one.
+  g = strike(strike(strike({}, 6, 'left', 1), 8, 'left', 1.01), 10, 'left', 1.025);
+  assert.deepEqual(g.left.list, [6, 8, 10]);
+  // 50 ms after the first string: a new group.
+  g = strike(strike({}, 2, 'left', 1), 4, 'left', 1.05);
+  assert.deepEqual(g.left, { t: 1.05, list: [4] });
+  // Two hands do not group: si 4 (right) at the same time as ré 4 (left).
+  g = strike(strike({}, 2, 'left', 1), 7, 'right', 1);
+  assert.deepEqual(g, { left: { t: 1, list: [2] }, right: { t: 1, list: [7] } });
 });
