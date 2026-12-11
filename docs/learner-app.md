@@ -53,7 +53,8 @@ a real valiha is often hard, so the app tunes to the valiha.
 - An instrument is `{ id, name, strings: [{ pitch, hand }] }`. The strings
   are in tube order: string 1 at the top, then right and left in turn
   (`stringAngle`). 8 to 24 strings. `pitch` is a MIDI number with a
-  fraction (60.25 is do 4 plus 25 cents), 36 to 96. Name: 1 to 40
+  fraction (60.25 is do 4 plus 25 cents), 24 to 108 (do 1 to do 8, since
+  2026-12-11; before 36 to 96). Name: 1 to 40
   characters.
 - Standard strings for n strings (`defaultStrings(n)`): the first n strings
   of `valiha-16`. Strings 17 to 23 continue the scale of do major up to
@@ -348,8 +349,8 @@ what I just played"). The studio reads it and deletes it with its draft.
   is more than 12 semitones from `midi`. `pitches` must have one value per
   string, else all strings get `midi`. `null` or no `pitches` gives the
   reference tuning.
-- `MIN_STRINGS = 8`, `MAX_STRINGS = 24`, `MIN_PITCH = 36`,
-  `MAX_PITCH = 96`.
+- `MIN_STRINGS = 8`, `MAX_STRINGS = 24`, `MIN_PITCH = 24`,
+  `MAX_PITCH = 108` (room for a transposition of 2 octaves).
 - `defaultStrings(n, key = 'do')` returns the n standard strings
   `[{ pitch, hand }]` (rule above). `defaultStrings(16)` is `valiha-16`.
   With `key` `'sol'`, each string with `pitch % 12 === 5` (fa) is one
@@ -831,9 +832,10 @@ The tuner screen. The app owns and saves the valihas.
 - `hooks.micPlay()`: "Essayer au micro" closes the tuner, then calls it in the
   same click, so that "Jouer au micro" starts in the user gesture.
 - `shiftWhy(instrument, d)`: why all the strings of `instrument` cannot
-  move by `d` semitones (the limit text of the first string out of 36 to 96
-  or more than 12 semitones from its standard pitch), or `''` when they
-  can. Used by "Tout décaler" and by "Transposer" of the header menu.
+  move by `d` semitones (the limit text of the first string out of 24 to
+  108), or `''` when they can. The strings move together, so there is no
+  limit from the standard pitch. Used by "Tout décaler" and by "Transposer"
+  and "Octave" of the header menu.
 - `expectedPitch(i, ref, heard)` (pure): the pitch that the microphone should
   hear for string `i` in the `follow` way, and the tolerance:
   `{ pitch, tol }`. `ref`: the reference pitch of each string. `heard`: a
@@ -1383,23 +1385,32 @@ Same visual identity as the mockup.
   then the row "Transposer" (below), then "Accorder…" (opens the tuner screen; inactive when it is open, with
   the reason) and "Nouveau valiha…". Arrow keys move in the menu, Escape
   closes it.
-- Transposer (2026-12-11): the row "Transposer" of the menu of the valihas
-  has the label, a "−" button, the transposition ("0", "+2", "−3") and a
-  "+" button. "−" and "+" move all the strings of the current valiha by
-  one semitone, as "Tout décaler" of the tuner (`shiftWhy` gives the
-  limits: a button that would go too far is inactive, its tooltip says
-  why). A click on the transposition goes back to 0 ("Revenir à la hauteur
-  standard"; inactive at 0, tooltip "Hauteur standard"). The menu stays
-  open for the next steps. The change is saved in the valiha. The lesson
-  pauses, the lessons keep their strings: only the sound and the names of
-  the notes change. The transposition is `transposeOf(valiha)`: the mean
-  offset of the strings from `defaultStrings(n, keyOf(valiha))`, rounded to
-  whole semitones, so a string tuned a few cents off gives 0. When it is
-  not 0, the header shows it after the name of the valiha (`#insttr`,
-  "+2"), and the label of `#instbtn` ends with "Transposé de +2
-  demi-tons". In the open tuner the valiha shows again
-  (`setTunerInstrument`). Help, tab "Repères": one sentence after the
-  valiha in Sol.
+- Transposer and Octave (2026-12-11): two rows of the menu of the
+  valihas, "Transposer" (semitones) and "Octave". Each row has the label, a
+  "−" button, its value ("0", "+2", "−1") and a "+" button. "−" and "+"
+  move all the strings of the current valiha by one semitone or by one
+  octave, as "Tout décaler" of the tuner. Example: "Octave +" two times
+  moves do 4 to do 6. `shiftWhy` gives the limits (24 to 108): a button
+  that would go too far is inactive, its tooltip says why. A click on a
+  value sets it back to 0 ("Revenir à la hauteur standard", "Revenir à
+  l'octave standard"; inactive at 0, tooltip "Hauteur standard", "Octave
+  standard"). The menu stays open for the next steps. The change is saved
+  in the valiha. The lesson pauses, the lessons keep their strings: only
+  the sound and the names of the notes change.
+  - The transposition is `transposeOf(valiha)`: the mean offset of the
+    strings from `defaultStrings(n, keyOf(valiha))`, rounded to whole
+    semitones, so a string tuned a few cents off gives 0. The app splits
+    it into octaves and semitones (`parts` in `app.js`): the octave part
+    that the learner chose last for this valiha in this page, while the
+    semitones stay in −11 to +11 (+2 semitones then "Octave −" shows −1
+    octave and +2). Else the two parts have the same sign (+14 is +1
+    octave and +2, −10 is 0 octave and −10). The chosen octave part is not
+    saved: after a reload the second rule applies.
+  - When the transposition is not 0, the header shows it after the name of
+    the valiha (`#insttr`: "+2", "+1 oct", "−1 oct +2"), and the label of
+    `#instbtn` ends with "Transposé de +1 octave et +2 demi-tons". In the
+    open tuner the valiha shows again (`setTunerInstrument`). Help, tab
+    "Repères": one sentence after the valiha in Sol.
 - Change of valiha: the lesson pauses (and the count-in stops), the notes go
   on the new strings with `fitNotes`, and the ring, the lanes, the overview,
   the computer keys and the keyboard help are made again, with no page
@@ -2204,7 +2215,8 @@ ends the mode, and the ring goes back to its normal role.
   cell, so nothing moves; inactive when the tuning is standard);
   "Terminer"; the help line "Les leçons gardent les mêmes cordes. Seul le
   son change.". A pitch stays within 12 semitones of the standard pitch of
-  its string, and in 36 to 96: a button that would go further is inactive,
+  its string plus the transposition of the valiha (`transposeOf`), and in
+  24 to 108 ("Tout décaler": 24 to 108 only): a button that would go further is inactive,
   its tooltip says why.
 - The heard pitch goes to `nearestOctave` of the expected pitch of the
   string (`expectedPitch`, `follow`) or of the target pitch (`tune`).

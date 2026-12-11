@@ -57,7 +57,7 @@ test('storage: nothing saved gives the predefined valihas, save then load', () =
 test('storage: bad instruments are dropped, current and way fall back', () => {
   const bad = [
     inst(7), inst(16, { id: 'big', strings: [...defaultStrings(24), { pitch: 60, hand: 'left' }] }), inst(16, { name: '  ' }), inst(16, { name: 'x'.repeat(41) }), inst(16, { id: '' }), null, 5,
-    inst(16, { id: 'p', strings: defaultStrings(16).map((s, i) => (i ? s : { ...s, pitch: 97 })) }),
+    inst(16, { id: 'p', strings: defaultStrings(16).map((s, i) => (i ? s : { ...s, pitch: 109 })) }),
     inst(16, { id: 'h', strings: defaultStrings(16).map((s, i) => (i ? s : { ...s, hand: 'up' })) }),
     inst(16, { id: 'n', strings: defaultStrings(16).map((s, i) => (i ? s : { hand: s.hand })) }),
   ];

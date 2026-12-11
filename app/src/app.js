@@ -243,7 +243,7 @@ function showInstrument() {
   const d = transposeOf(currentInst());
   $('instname').textContent = t(tuning.name);
   $('insttr').hidden = !d;
-  $('insttr').textContent = signed(d);
+  $('insttr').textContent = shortTransposition(d);
   b.setAttribute('aria-label', [tn(n, 'Valiha : {name}, {n} corde. Changer de valiha ou accorder',
     'Valiha : {name}, {n} cordes. Changer de valiha ou accorder', { name: t(tuning.name) }), d && transposed(d)].filter(Boolean).join('. '));
   $('tun-inst').replaceChildren(...instruments.list.map((i) => new Option(t(i.name), i.id, false, i.id === instruments.current)));
@@ -261,7 +261,24 @@ function tunerChange(next) {
 // Transposition: all the strings of the current valiha move by d semitones, as "Tout décaler" of the tuner. The lessons
 // keep their strings: only the sound and the names of the notes change.
 const signed = (d) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0');
-const transposed = (d) => tn(Math.abs(d), 'Transposé de {d} demi-ton', 'Transposé de {d} demi-tons', { d: signed(d) });
+// A transposition in octaves and semitones: +14 is +1 octave and +2 semitones. octaveOf: the octave part that the
+// learner chose last for each valiha, so that +2 semitones then −1 octave shows −1 octave and +2, not −10. Else (or
+// when the semitones would pass 11) the parts have the same sign.
+// ponytail: octaveOf is not saved; after a reload, −1 octave and +2 shows as −10. Save it with the valiha if it matters.
+const octaveOf = new Map();
+function parts(d) {
+  const h = octaveOf.get(instruments.current);
+  const o = h !== undefined && Math.abs(d - 12 * h) <= 11 ? h : Math.trunc(d / 12);
+  return [o, d - 12 * o];
+}
+const octaves = (o) => tn(Math.abs(o), '{d} octave', '{d} octaves', { d: signed(o) });
+const semitones = (s) => tn(Math.abs(s), '{d} demi-ton', '{d} demi-tons', { d: signed(s) });
+function transposed(d) {
+  const [o, s] = parts(d);
+  return o && s ? t('Transposé de {o} et {s}', { o: octaves(o), s: semitones(s) }) : t('Transposé de {o}', { o: o ? octaves(o) : semitones(s) });
+}
+// The header: "+2", "+1 oct", "+1 oct +2".
+const shortTransposition = (d) => { const [o, s] = parts(d); return [o && t('{d} oct', { d: signed(o) }), s && signed(s)].filter(Boolean).join(' '); };
 function transpose(d) {
   const inst = currentInst();
   if (!d || shiftWhy(inst, d)) return;
@@ -269,37 +286,52 @@ function transpose(d) {
   tunerChange({ ...inst, strings: inst.strings.map((s) => ({ ...s, pitch: s.pitch + d })) });
   setTunerInstrument(currentInst());
 }
-// The row "Transposer" of the menu of the valihas: −, the transposition, +. A click on the transposition goes back to
-// the standard height. The menu stays open for the next steps.
-function transposeRow() {
-  const row = document.createElement('div');
-  row.className = 'menurow';
-  row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', t('Transposer'));
-  row.innerHTML = `<span></span><button type="button" role="menuitem" data-d="-1">${icon('minus')}</button>`
-    + '<button type="button" role="menuitem" class="trval"></button>'
-    + `<button type="button" role="menuitem" data-d="1">${icon('plus')}</button>`;
-  row.querySelector('span').textContent = t('Transposer');
-  const [down, value, up] = row.querySelectorAll('button');
+// The rows "Transposer" (semitones) and "Octave" of the menu of the valihas: −, the value, +. A click on the value sets
+// it back to 0. The menu stays open for the next steps.
+function transposeRows() {
+  const rows = [
+    { label: t('Transposer'), step: 1, part: 1, down: t("Baisser toutes les cordes d'un demi-ton"), up: t("Monter toutes les cordes d'un demi-ton"),
+      zero: t('Hauteur standard'), back: t('Revenir à la hauteur standard') },
+    { label: t('Octave'), step: 12, part: 0, down: t("Baisser toutes les cordes d'une octave"), up: t("Monter toutes les cordes d'une octave"),
+      zero: t('Octave standard'), back: t("Revenir à l'octave standard") },
+  ].map((r) => {
+    const row = document.createElement('div');
+    row.className = 'menurow';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', r.label);
+    row.innerHTML = `<span></span><button type="button" role="menuitem" data-d="${-r.step}">${icon('minus')}</button>`
+      + '<button type="button" role="menuitem" class="trval"></button>'
+      + `<button type="button" role="menuitem" data-d="${r.step}">${icon('plus')}</button>`;
+    row.querySelector('span').textContent = r.label;
+    return { ...r, row, buttons: row.querySelectorAll('button') };
+  });
   const paint = () => {
     const inst = currentInst(), d = transposeOf(inst);
-    for (const [b, step, label] of [[down, -1, t("Baisser toutes les cordes d'un demi-ton")], [up, 1, t("Monter toutes les cordes d'un demi-ton")]]) {
-      setDisabled(b, Boolean(shiftWhy(inst, step)), shiftWhy(inst, step), label);
-      b.setAttribute('aria-label', b.title);
+    for (const r of rows) {
+      const [down, value, up] = r.buttons, v = parts(d)[r.part];
+      for (const [b, step, label] of [[down, -r.step, r.down], [up, r.step, r.up]]) {
+        setDisabled(b, Boolean(shiftWhy(inst, step)), shiftWhy(inst, step), label);
+        b.setAttribute('aria-label', b.title);
+      }
+      value.textContent = signed(v);
+      value.dataset.d = -v * r.step;
+      setDisabled(value, !v, r.zero, `${transposed(d)}. ${r.back}`);
+      value.setAttribute('aria-label', value.title);
     }
-    value.textContent = signed(d);
-    value.dataset.d = -d;
-    setDisabled(value, !d, t('Hauteur standard'), `${transposed(d)}. ${t('Revenir à la hauteur standard')}`);
-    value.setAttribute('aria-label', value.title);
   };
-  row.onclick = (e) => {
-    const b = e.target.closest('button');
-    if (!b || disabled(b)) return;
-    transpose(Number(b.dataset.d));
-    paint();
-  };
+  for (const r of rows) {
+    r.row.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b || disabled(b)) return;
+      const d = Number(b.dataset.d), o = parts(transposeOf(currentInst()))[0];
+      transpose(d);
+      octaveOf.set(instruments.current, r.step === 1 ? o : b.classList.contains('trval') ? 0 : o + Math.sign(d));
+      paint();
+      showInstrument();
+    };
+  }
   paint();
-  return row;
+  return rows.map((r) => r.row);
 }
 // Makes the valiha `id` current: the lesson pauses and its notes go on the new strings.
 function useInstrument(id) {
@@ -404,7 +436,7 @@ bindMenu($('instmenu'), $('instbtn'), () => {
     ...instruments.list.map((i) => menuItem(m, t(i.name), () => { if (i.id !== instruments.current) useInstrument(i.id); },
       { checked: i.id === instruments.current, note: tn(i.strings.length, '{n} corde', '{n} cordes') })),
     separator(),
-    transposeRow(),
+    ...transposeRows(),
     separator(),
     menuItem(m, t('Accorder…'), openTuning, { why: tuneOn() ? t("L'écran Accorder est déjà ouvert") : '' }),
     menuItem(m, t('Nouveau valiha…'), () => openInstDialog(false)),

@@ -85,7 +85,9 @@ test('transposeOf and shiftWhy: the transposition of a valiha and its limits', a
   assert.equal(transposeOf(inst(up(16, -3), 'valiha-16')), -3);
   assert.equal(transposeOf(inst(up(16, 0.3), 'valiha-16')), 0); // A few cents off is no transposition.
   assert.equal(transposeOf(inst(defaultStrings(16, 'sol'), 'valiha-16-sol')), 0); // Measured in the key of the valiha.
-  assert.equal(shiftWhy(inst(up(16, 11), 'valiha-16'), 1), '');
-  assert.match(shiftWhy(inst(up(16, 12), 'valiha-16'), 1), /octave/); // 12 semitones at most from the standard.
-  assert.match(shiftWhy(inst(defaultStrings(24), 'big'), 1), /aiguë/); // do 7 (96) is the highest note.
+  assert.equal(transposeOf(inst(up(16, 24), 'valiha-16')), 24);
+  assert.equal(shiftWhy(inst(defaultStrings(16), 'valiha-16'), 24), ''); // do 4 to do 6: the top string goes to do 8.
+  assert.match(shiftWhy(inst(defaultStrings(16), 'valiha-16'), 25), /aiguë/); // do 8 (108) is the highest note.
+  assert.equal(shiftWhy(inst(defaultStrings(16), 'valiha-16'), -31), ''); // sol 3 to do 1.
+  assert.match(shiftWhy(inst(defaultStrings(16), 'valiha-16'), -32), /grave/); // do 1 (24) is the lowest note.
 });

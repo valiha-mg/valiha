@@ -331,6 +331,9 @@ Done:
    valihas moves all the strings by one semitone per click. A click on the
    value goes back to 0. The header shows "+2" after the name of the
    valiha.
+4. Octave: a second row "Octave" (−, value, +) in the same menu moves all
+   the strings by one octave per click (do 4 to do 6 in two clicks). The
+   pitch range of a string is now 24 to 108 (do 1 to do 8).
 
 Open:
 

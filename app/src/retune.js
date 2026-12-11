@@ -1,6 +1,6 @@
 // The tuner screen "Accorder" of the valiha of the learner (microphone or by hand). The app owns and saves the valihas.
 // A lesson is a list of strings, not of pitches: a new pitch changes only the sound and the name of a string.
-import { noteLabel, buildInstrument, changedStrings, defaultStrings, keyOf, MIN_PITCH, MAX_PITCH } from './tuning.js';
+import { noteLabel, buildInstrument, changedStrings, defaultStrings, keyOf, transposeOf, MIN_PITCH, MAX_PITCH } from './tuning.js';
 import { detectPitch, freqToPitch, nearestOctave, createStable } from './pitch.js';
 import { openMic, encodeWav } from './mic.js';
 import { t, tn } from './i18n.js';
@@ -44,13 +44,11 @@ const pitchOf = (i) => inst.strings[i].pitch;
 const limit = (r, p) => (p > MAX_PITCH ? t('Limite atteinte : {note} est la note la plus aiguë', { note: noteLabel(MAX_PITCH) })
   : p < MIN_PITCH ? t('Limite atteinte : {note} est la note la plus grave', { note: noteLabel(MIN_PITCH) })
     : Math.abs(p - r) > 12 ? LIMIT : '');
-const limitOf = (i, p) => limit(ref[i], p);
+// One string stays within an octave of its standard pitch plus the transposition of the valiha.
+const limitOf = (i, p) => limit(ref[i] + transposeOf(inst), p);
 // Why all the strings of the valiha `instrument` cannot move by d semitones, or '' when they can ("Tout décaler",
-// "Transposer" of the menu of the valihas).
-export function shiftWhy(instrument, d) {
-  const r = defaultStrings(instrument.strings.length, keyOf(instrument));
-  return instrument.strings.map((s, i) => limit(r[i].pitch, s.pitch + d)).find(Boolean) ?? '';
-}
+// "Transposer" and "Octave" of the menu of the valihas). The strings move together: only MIN_PITCH and MAX_PITCH limit.
+export const shiftWhy = (instrument, d) => instrument.strings.map((s) => limit(s.pitch + d, s.pitch + d)).find(Boolean) ?? '';
 const firstLimit = (d) => shiftWhy(inst, d);
 
 // "follow" way: the pitch that the microphone should hear for string i, and the tolerance in semitones.
