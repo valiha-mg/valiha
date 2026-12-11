@@ -383,7 +383,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .lyrband { position: absolute; z-index: 1; left: 0; right: 0; bottom: 100%; color: var(--fg); text-align: center; pointer-events: none; }
 .lyrband p { margin: 0; min-height: 1.15em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 2rem/1.15 var(--font-text); }
 .lyrband p:first-child { padding-top: max(1.3rem, 11.5px); } /* The place of the chords, also for a line with no chord. */
-.lyrband .nx { padding-top: .2rem; color: var(--muted); font-size: max(10px, 1.4rem); font-weight: 400; }
+.lyrband .nx { padding-top: .2rem; color: var(--fg); opacity: .6; font-size: max(10px, 1.4rem); font-weight: 400; } /* --muted is too dark on the room in the dark theme. */
 .lyrband .nx b { display: none; }
 .app[data-mode="tune"] .lyrband { display: none; }
 /* A syllable of the lyrics (the band and the tab "Paroles"): its chord over it, underlined at the play time. Played
@@ -880,15 +880,17 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .ledge { position: relative; left: auto; right: auto; bottom: auto; flex: none; height: 1.4rem; margin: -.2rem -.4rem 0; }
   .ledge .lash { display: none; }
   .tube { order: 2; width: 100%; }
-  /* The band of the lyrics in the flow over the ring: the sheet gives it its height. */
+  /* The band of the lyrics in the flow over the ring, the current line only: the ring gives it its height, the lanes
+     keep theirs. */
   .lyrband { position: static; order: -1; width: 100%; }
   .lyrband p { font-size: 1.7rem; }
   .lyrband p:first-child { padding-top: 1.2rem; }
-  .lyrband .nx { font-size: 1.3rem; }
+  .lyrband .nx { display: none; }
   .sheet .sheettabs { margin-top: .6rem; }
   .lyrpanel, .songpanel { gap: .8rem; margin-top: .6rem; }
   .ly { font-size: 1.6rem; }
   .tube svg#ring { width: min(88vw, 33dvh - 3rem); height: min(88vw, 33dvh - 3rem); } /* The sheet takes the rest. */
+  .tube:has(.lyrband:not([hidden])) svg#ring { width: min(88vw, 33dvh - 6.2rem); height: min(88vw, 33dvh - 6.2rem); }
   /* Note names larger in the small ring. */
   #ring .str text { font-size: 18px; }
   #ring .str tspan { font-size: 12px; }
