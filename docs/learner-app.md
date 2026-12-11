@@ -302,6 +302,17 @@ Format 1.4 adds the optional field `group`: the heading of the lesson in the
 repertoire (section "Repertoire"). The 11 lessons have one: "Premiers pas"
 (01 to 05), "Tierces et accords" (06 to 08), "Premières chansons" (09, 10),
 "Chansons malgaches" (11).
+Format 1.5 adds the optional fields of the song card and the lyrics, after
+`comments` and before `author`: `artist`, `origin` (1 to 80 characters),
+`recording` (an `https://` URL), `lyrics` (`[{ startBeat, text,
+translation? }]`, sorted by `startBeat`) and `lyricsSource` (required with
+`lyrics`). The syntax of `text`: `-` cuts a word into syllables, `--` cuts
+and shows a hyphen, `_` extends the syllable before it over one more note,
+`[Do]` puts a chord on the syllable after it. Each syllable takes the next
+onset of layer 1 from the start of its line (a chord of notes is one onset):
+there is no time to type. Lessons 09 and 10 have the traditional French
+lyrics with chords (Do, Sol, Fa); lesson 11 has `artist`, `origin` and
+`recording`, no lyrics. The full rules are in `FORMAT.md`, section "Lyrics".
 
 `lessons/index.json`: `{ "path": ["01-cordes", "02-main-droite", ...] }`.
 
@@ -399,6 +410,10 @@ what I just played"). The studio reads it and deletes it with its draft.
   notes: [{ id, time, beat, midi, string, hand, duration, layer }], // sorted by time, then string; layer 1 to 3
   sections: [{ name, start, end }],   // seconds at base tempo
   comments: [{ start, end, text }],   // seconds at base tempo, sorted by start (readComments)
+  artist, origin,      // format 1.5: trimmed strings of 1 to 80 characters (CREDIT_MAX), else null
+  recording,           // format 1.5: an https:// URL, else null
+  lyricsSource,        // format 1.5: trimmed string, else null
+  lyrics,              // format 1.5: alignLyrics of lesson.json lyrics on the notes, [] if none (lyrics.js)
   unplayable: [midi]   // MIDI notes with no string, removed from notes
 }
 ```
@@ -442,6 +457,40 @@ what I just played"). The studio reads it and deletes it with its draft.
   `refOf`). It throws on an HTTP error.
 - `roman(n)`: `n` (1 to 399) in roman numerals, the number of a lesson on
   its sleeve and in the repertoire. `roman(0)` is `''`.
+
+### `app/src/lyrics.js`
+
+Pure module, no DOM. The lyrics of format 1.5 (`FORMAT.md`, section
+"Lyrics"). `LYRIC_MAX` (300): characters of a line text or a translation.
+`CHORD_MAX` (12): characters of a chord.
+
+- `parseLine(text)` returns `[{ text, chord, space, extend }]`, one entry
+  per syllable or `_`. `text`: the shown text (`''` for `_`; `--` gives a
+  hyphen at the end). `chord`: the chord of `[X]` before the syllable, or
+  `null`. `space`: `true` when a space comes before the syllable on screen
+  (`false` for the first syllable of the line and inside a word). `extend`:
+  `true` for `_`. A word with only punctuation (the French "?" after a space)
+  joins the syllable before it; an opening mark ("«", "(") joins the
+  syllable after it. A `[X]` over `CHORD_MAX` characters is text.
+- `alignLyrics(lines, notes, beatTime, duration)`: `lines` is `lyrics` of
+  `lesson.json`, `notes` the notes of the lesson (`time`, `layer`),
+  `beatTime(beat)` gives seconds, `duration` in seconds. Returns
+  `[{ start, end, text, translation, syllables: [{ text, chord, space,
+  start, end }] }]` sorted by start, in seconds at the base tempo. The
+  onsets: the start times of the notes of layer 1; the notes within `CHORD`
+  (`score.js`, 0.03 s) of the first one are one onset. A line ends at the
+  start of the next line, or at `duration`. Each syllable takes the next
+  onset of its line; `_` takes one onset for the syllable before it and
+  is not returned. A syllable ends at the next onset of its line, or at the
+  line end. A syllable with no onset left has `start` and `end` null.
+  Line `text`: the shown text of its syllables. `translation`: the trimmed
+  translation, or `null`. Skipped, never throws: a line with a `startBeat`
+  that is not finite, negative, not before the end of the song or equal to
+  the one of a line before it, a text out of 1 to `LYRIC_MAX` characters or
+  with no syllable.
+- `lyricAt(aligned, t)` returns `{ line, syllable }`: the index of the line
+  that holds `t` (`start <= t < end`) and the index of its syllable that
+  holds `t`, else `-1`. A syllable with no time never holds `t`.
 
 ### `app/src/score.js`
 

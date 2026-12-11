@@ -39,5 +39,26 @@ test('every lesson of the library path follows FORMAT.md', { skip }, () => {
     assert.equal(l.bpm, meta.bpm, id);
     for (const key of ['title', 'instruction', 'author', 'source', 'licence']) assert.ok(meta[key], `${id}: ${key}`);
     for (const s of l.sections) assert.ok(s.start >= 0 && s.start < s.end && s.end <= l.duration, `${id}: ${s.name}`);
+    checkSong(id, meta, l);
   }
 });
+
+// Format 1.5: the song card and the lyrics. parseLesson skips a bad value; here a bad value fails.
+const sized = (v, max) => typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= max;
+function checkSong(id, meta, l) {
+  for (const key of ['artist', 'origin']) if (key in meta) assert.ok(sized(meta[key], 80), `${id}: ${key}`);
+  if ('recording' in meta) assert.match(meta.recording, /^https:\/\/\S+$/, `${id}: recording`);
+  if (!('lyrics' in meta)) return assert.ok(!('lyricsSource' in meta), `${id}: lyricsSource with no lyrics`);
+  assert.ok(sized(meta.lyricsSource, Infinity), `${id}: lyricsSource`);
+  assert.ok(Array.isArray(meta.lyrics) && meta.lyrics.length > 0, `${id}: lyrics`);
+  meta.lyrics.forEach((line, i) => {
+    assert.ok(Number.isFinite(line.startBeat) && line.startBeat >= 0, `${id}: lyrics[${i}].startBeat`);
+    if (i) assert.ok(line.startBeat > meta.lyrics[i - 1].startBeat, `${id}: lyrics[${i}] not sorted`);
+    assert.ok(sized(line.text, 300), `${id}: lyrics[${i}].text`);
+    if ('translation' in line) assert.ok(sized(line.translation, 300), `${id}: lyrics[${i}].translation`);
+  });
+  assert.equal(l.lyrics.length, meta.lyrics.length, `${id}: a lyrics line is out of the song or has no syllable`);
+  for (const line of l.lyrics) {
+    for (const s of line.syllables) assert.ok(s.start != null, `${id}: "${s.text}" in "${line.text}" has no note`);
+  }
+}

@@ -22,6 +22,35 @@
       "endBeat": 50
     }
   ],
+  "artist": "Traditionnel",
+  "origin": "France",
+  "lyrics": [
+    {
+      "startBeat": 0,
+      "text": "[Do]Ah ! vous di-rai--[Fa]je, ma-[Do]man,"
+    },
+    {
+      "startBeat": 10,
+      "text": "[Fa]Ce qui [Do]cau-se [Sol]mon tour-[Do]ment ?"
+    },
+    {
+      "startBeat": 18,
+      "text": "[Do]Pa-pa [Sol]veut que [Do]je rai-[Sol]sonne"
+    },
+    {
+      "startBeat": 26,
+      "text": "[Do]Comme u-[Sol]ne gran-[Do]de per-[Sol]sonne."
+    },
+    {
+      "startBeat": 34,
+      "text": "[Do]Moi je dis que [Fa]les bon-[Do]bons"
+    },
+    {
+      "startBeat": 42,
+      "text": "[Fa]Va-lent [Do]mieux que [Sol]la rai-[Do]son."
+    }
+  ],
+  "lyricsSource": "Paroles traditionnelles, domaine public",
   "author": "Valiha",
   "source": "Mélodie traditionnelle",
   "licence": "CC BY-SA 4.0"

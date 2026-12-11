@@ -1,10 +1,12 @@
 // Lesson loading: lesson.json plus song.mid, mapped to the strings of a tuning.
 import { buildTuning, stringForMidi } from './tuning.js';
 import { t } from './i18n.js';
+import { alignLyrics } from './lyrics.js';
 
 const DEFAULT_BPM = 120;
 export const COMMENT_MAX = 200; // Characters of a comment (FORMAT.md 1.1).
 export const COMMENTS_KEY = 'valiha.comments.v1'; // Comments of the learner: { [lessonId]: [{ start, end, text }] }.
+export const CREDIT_MAX = 80; // Characters of `artist` and `origin` (FORMAT.md 1.5).
 export const VERSIONS_KEY = 'valiha.versions.v1'; // Version of the learner: { [lessonId]: { all: n, '<section index>': n } }.
 
 // The layer of the notes of a song.mid track (FORMAT.md 1.3): 2 or 3 for a track named "Palier 2" or "Palier 3", else 1.
@@ -60,9 +62,20 @@ export function parseLesson(meta, bytes, tuning, MidiClass = globalThis.Midi) {
       end: beatTime(s.endBeat),
     })),
     comments: readComments(meta.comments, beatTime, duration),
+    artist: str(meta.artist, CREDIT_MAX),
+    origin: str(meta.origin, CREDIT_MAX),
+    recording: /^https:\/\/\S+$/.test(str(meta.recording) ?? '') ? meta.recording.trim() : null,
+    lyricsSource: str(meta.lyricsSource),
+    lyrics: alignLyrics(meta.lyrics, notes, beatTime, duration), // On the onsets of layer 1.
     unplayable: [...unplayable].sort((a, b) => a - b),
   };
 }
+
+// A string of lesson.json, trimmed: null when it is not a string, is empty or has more than `max` characters.
+const str = (v, max = Infinity) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return s && s.length <= max ? s : null;
+};
 
 // The comments of lesson.json (beats) as [{ start, end, text }] in seconds, sorted by start. beatTime: beats to
 // seconds. An entry with no text, a text over COMMENT_MAX characters, start not before end, a negative start or an end

@@ -8,7 +8,9 @@
 // '@2' or '@3' after a note puts it in layer 2 or 3 ('C4+C5@2', 'G4+G5@3:2'). With no '@', layer 1.
 // A lesson with layer 2 or 3 notes gets one track per layer, named 'Palier 1', 'Palier 2', 'Palier 3' (FORMAT.md 1.3).
 // The parts of a lesson follow each other from beat 2. Each part is a section.
-// Optional: 'group' (FORMAT.md 1.4), 'beatsPerBar' (MIDI time signature, beats/4; none gives 4).
+// Optional: 'group' (FORMAT.md 1.4), 'beatsPerBar' (MIDI time signature, beats/4; none gives 4),
+// 'artist', 'origin', 'recording', 'lyrics', 'lyricsSource' (FORMAT.md 1.5). A lyrics line is [startBeat, text]:
+// one syllable per onset of layer 1 (test/library.test.js checks it).
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -23,6 +25,7 @@ const PPQ = 480;
 const START_BEAT = 2;
 const OWN = { author: 'Valiha', source: 'Exercice original', licence: 'CC BY-SA 4.0' };
 const TRAD = { ...OWN, source: 'Mélodie traditionnelle' };
+const FRENCH = { artist: 'Traditionnel', origin: 'France', lyricsSource: 'Paroles traditionnelles, domaine public' };
 const STEPS = 'Premiers pas', CHORDS = 'Tierces et accords', SONGS = 'Premières chansons', MALAGASY = 'Chansons malgaches';
 
 const LESSONS = [
@@ -92,7 +95,7 @@ const LESSONS = [
     ],
   },
   {
-    id: '09-frere-jacques', title: 'Frère Jacques', bpm: 80, group: SONGS, ...TRAD,
+    id: '09-frere-jacques', title: 'Frère Jacques', bpm: 80, group: SONGS, ...TRAD, ...FRENCH,
     instruction: 'Jouez la mélodie de Frère Jacques, qui utilise aussi le sol grave de la corde 1.',
     parts: [
       ['Frère Jacques', 'C4 D4 E4 C4 | C4 D4 E4 C4'],
@@ -100,18 +103,35 @@ const LESSONS = [
       ['Sonnez les matines', 'G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 | G4:.5 A4:.5 G4:.5 F4:.5 E4 C4'],
       ['Ding, dang, dong', 'C4 G3 C4:2 | C4 G3 C4:2'],
     ],
+    lyrics: [
+      [0, '[Do]Frè-re Jac-ques, [Do]frè-re Jac-ques,'],
+      [10, '[Do]Dor-mez--vous ? [Do]Dor-mez--vous ?'],
+      [18, '[Do]Son-nez les ma-ti-nes, [Do]son-nez les ma-ti-nes.'],
+      [26, '[Do]Ding, [Sol]dang, [Do]dong. [Do]Ding, [Sol]dang, [Do]dong.'],
+    ],
   },
   {
-    id: '10-ah-vous-dirai-je', title: 'Ah ! vous dirai-je, maman', bpm: 80, group: SONGS, ...TRAD,
+    id: '10-ah-vous-dirai-je', title: 'Ah ! vous dirai-je, maman', bpm: 80, group: SONGS, ...TRAD, ...FRENCH,
     instruction: 'Jouez la mélodie, puis choisissez la version Enrichie ou Complète pour ajouter l\'octave.',
     parts: [
       ['Partie A', 'C4+C5@2 C4 G4+G5@3 G4 | A4+A5@2 A4 G4+G5@3:2 | F4+F5@2 F4 E4+E5@3 E4 | D4+D5@2 D4 C4+C5@3:2'],
       ['Partie B', 'G4+G5@2 G4 F4+F5@3 F4 | E4+E5@2 E4 D4+D5@3:2 | G4+G5@2 G4 F4+F5@3 F4 | E4+E5@2 E4 D4+D5@3:2'],
       ['Reprise de A', 'C4+C5@2 C4 G4+G5@3 G4 | A4+A5@2 A4 G4+G5@3:2 | F4+F5@2 F4 E4+E5@3 E4 | D4+D5@2 D4 C4+C5@3:2'],
     ],
+    // One line per two bars. "Comme", "raisonne", "personne": the last e is not sung, one syllable.
+    lyrics: [
+      [0, '[Do]Ah ! vous di-rai--[Fa]je, ma-[Do]man,'],
+      [10, '[Fa]Ce qui [Do]cau-se [Sol]mon tour-[Do]ment ?'],
+      [18, '[Do]Pa-pa [Sol]veut que [Do]je rai-[Sol]sonne'],
+      [26, '[Do]Comme u-[Sol]ne gran-[Do]de per-[Sol]sonne.'],
+      [34, '[Do]Moi je dis que [Fa]les bon-[Do]bons'],
+      [42, '[Fa]Va-lent [Do]mieux que [Sol]la rai-[Do]son.'],
+    ],
   },
   {
     id: '11-afindrafindrao', title: 'Afindrafindrao', bpm: 80, beatsPerBar: 2, group: MALAGASY, ...OWN,
+    artist: 'Mme Razafindriantsoa', origin: 'Madagascar, Hautes Terres',
+    recording: 'https://commons.wikimedia.org/wiki/File:RazafindriantsoaAfindrafindraoPiano.ogg',
     source: "Air de Mme Razafindriantsoa (règne de Ranavalona III), transcrit d'après l'enregistrement de Kaluvau, Wikimedia Commons, CC BY-SA 3.0",
     instruction: 'Jouez le thème de cette danse à deux temps de trois croches, puis choisissez la version Enrichie ou Complète pour ajouter la basse.',
     // Draft transcription of RazafindriantsoaAfindrafindraoPiano.ogg (Commons), theme A in Do, 18 bars of 6/8.
@@ -161,9 +181,10 @@ function build(lesson) {
     if (layers.some((l) => l > 1)) track.name = `Palier ${layer}`;
     for (const { midi: m, ticks: t, durationTicks } of notes.filter((n) => n.layer === layer)) track.addNote({ midi: m, ticks: t, durationTicks });
   }
-  const { id, title, instruction, bpm, group, author, source, licence } = lesson;
+  const { id, title, instruction, bpm, group, artist, origin, recording, lyricsSource, author, source, licence } = lesson;
+  const lyrics = lesson.lyrics?.map(([startBeat, text]) => ({ startBeat, text }));
   return {
-    meta: { id, title, instruction, tuning: 'valiha-16', bpm, group, sections, author, source, licence },
+    meta: { id, title, instruction, tuning: 'valiha-16', bpm, group, sections, artist, origin, recording, lyrics, lyricsSource, author, source, licence },
     bytes: Buffer.from(midi.toArray()),
   };
 }

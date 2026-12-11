@@ -27,6 +27,27 @@
       "endBeat": 34
     }
   ],
+  "artist": "Traditionnel",
+  "origin": "France",
+  "lyrics": [
+    {
+      "startBeat": 0,
+      "text": "[Do]Frè-re Jac-ques, [Do]frè-re Jac-ques,"
+    },
+    {
+      "startBeat": 10,
+      "text": "[Do]Dor-mez--vous ? [Do]Dor-mez--vous ?"
+    },
+    {
+      "startBeat": 18,
+      "text": "[Do]Son-nez les ma-ti-nes, [Do]son-nez les ma-ti-nes."
+    },
+    {
+      "startBeat": 26,
+      "text": "[Do]Ding, [Sol]dang, [Do]dong. [Do]Ding, [Sol]dang, [Do]dong."
+    }
+  ],
+  "lyricsSource": "Paroles traditionnelles, domaine public",
   "author": "Valiha",
   "source": "Mélodie traditionnelle",
   "licence": "CC BY-SA 4.0"

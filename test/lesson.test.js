@@ -257,3 +257,37 @@ test('leadIn: whole bars, the count-in, the fall of the first note', async () =>
   assert.equal(leadIn(L, 0, null, 2.6, 0), 0); // No note.
   assert.equal(leadIn(L, 0, 0.6, 2.6, 0), 2); // 2.0 s exactly: one bar.
 });
+
+test('song card and lyrics (format 1.5): trimmed strings, a bad value gives null, lyrics on layer 1', () => {
+  const midi = new Midi(); // 120 bpm: one beat is 0.5 s.
+  const track = midi.addTrack();
+  for (const b of [0, 1, 2]) track.addNote({ midi: 60, ticks: 480 * b, durationTicks: 480 });
+  const meta = {
+    id: 'x', artist: '  Traditionnel ', origin: 'France', recording: ' https://commons.wikimedia.org/wiki/File:A.ogg ',
+    lyricsSource: ' Domaine public ', lyrics: [{ startBeat: 0, text: '[Do]Frè-re Jac' }, { startBeat: 9, text: 'trop tard' }],
+  };
+  const l = parseLesson(meta, midi.toArray(), tuning, Midi);
+  assert.equal(l.artist, 'Traditionnel');
+  assert.equal(l.origin, 'France');
+  assert.equal(l.recording, 'https://commons.wikimedia.org/wiki/File:A.ogg');
+  assert.equal(l.lyricsSource, 'Domaine public');
+  assert.deepEqual(l.lyrics, [{ start: 0, end: 2.5, text: 'Frère Jac', translation: null, syllables: [
+    { text: 'Frè', chord: 'Do', space: false, start: 0, end: 0.5 },
+    { text: 're', chord: null, space: false, start: 0.5, end: 1 },
+    { text: 'Jac', chord: null, space: true, start: 1, end: 2.5 },
+  ] }]);
+
+  const bad = parseLesson({ id: 'x', artist: 'x'.repeat(81), origin: '  ', recording: 'http://a.org/b.ogg', lyricsSource: 3, lyrics: 'non' },
+    midi.toArray(), tuning, Midi);
+  assert.deepEqual([bad.artist, bad.origin, bad.recording, bad.lyricsSource, bad.lyrics], [null, null, null, null, []]);
+  assert.equal(parseLesson({ id: 'x', recording: 'https:// a' }, midi.toArray(), tuning, Midi).recording, null);
+  const none = load('01-cordes');
+  assert.deepEqual([none.artist, none.origin, none.recording, none.lyricsSource, none.lyrics], [null, null, null, null, []]);
+});
+
+test('lesson 09: every syllable of the lyrics has a time', () => {
+  const l = load('09-frere-jacques');
+  assert.equal(l.lyrics.length, 4);
+  assert.equal(l.lyrics[0].text, 'Frère Jacques, frère Jacques,');
+  assert.ok(l.lyrics.every((line) => line.syllables.every((s) => s.start != null)));
+});
