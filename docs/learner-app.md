@@ -1833,7 +1833,8 @@ in the studio, no scroll):
     ("Essayez au tempo de base (N bpm).", button "Tempo de base").
   - Buttons "Rejouer" and "Leçon suivante" (always active; hidden at the
     last lesson, in the preview and for a disc of "Mes disques"). "Leçon suivante" has the focus when it
-    shows. Escape closes the summary and moves the playhead to the start of
+    shows. It opens the next lesson and plays it at once, as a click on
+    "Jouer" (count-in first). Escape closes the summary and moves the playhead to the start of
     the range.
 
 ### Versions and ghost notes
@@ -2262,6 +2263,10 @@ ends the mode, and the ring goes back to its normal role.
     the ring (`.ringhud`, `.ringcount`).
   - The ring is as large as the room allows, at the centre, with no page
     scroll. "Jouer" (`#play`) is at the horizontal centre of the screen.
+- Phone portrait (2026-12-11): in focus in the radial modes and in focus
+  total, the ring is at the bottom of the room, near the thumbs, with the
+  same size. A margin of 6 % of the ring box under it keeps the radial
+  lanes in the room.
 
 ### Reduced motion
 

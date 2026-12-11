@@ -971,6 +971,13 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 :root[data-focus="full"] .app:not([data-mode="tune"]) .transport { grid-column: 2; }
 :root[data-focus="full"] .app:not([data-mode="tune"]) .mixer { grid-column: 3; }
 :root[data-focus="full"] .app:not([data-mode="tune"]) .tempo { grid-column: 1 / -1; justify-self: center; }
+/* Phone portrait, focus in the radial modes and focus total: the valiha at the bottom of the room, near the thumbs.
+   The radial lanes go out 6 % of the ring box under it: the margin keeps them in the room. */
+@media (max-width: 960px) and (orientation: portrait) {
+  :root:is([data-focus=""][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) .tube { justify-content: flex-end; container-type: size; }
+  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { flex: none; width: min(100cqw, 100cqh * .94); height: min(100cqw, 100cqh * .94); }
+  :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { margin-bottom: calc(min(100cqw, 100cqh) * .06); }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .judge.show, .rj.show { opacity: 1; }
