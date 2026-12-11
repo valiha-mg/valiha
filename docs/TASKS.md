@@ -319,3 +319,21 @@ Open:
    `app/brand/emblem.svg`, `horizontal.svg` and `horizontal-dark.svg`, then
    render `app/brand/og.png` again. The generator scripts are in
    `~/dev/valiha-docs/identite/outils/`.
+
+## Feedback of Donovan, 2026-12-11
+
+Done:
+
+1. Phone portrait, focus in the radial modes and focus total: the ring is
+   at the bottom of the room, near the thumbs.
+2. "Leçon suivante" plays the next lesson at once (count-in first).
+3. Transposition: the row "Transposer" (−, value, +) in the menu of the
+   valihas moves all the strings by one semitone per click. A click on the
+   value goes back to 0. The header shows "+2" after the name of the
+   valiha.
+
+Open:
+
+1. Help "Jouer les cordes" on a phone (390 x 844 and smaller): the dialog
+   scrolls (content 991 px for 810 px). It was so before 2026-12-11. The
+   memory rule says no scroll in a dialog: use shorter texts or more tabs.

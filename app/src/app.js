@@ -23,8 +23,8 @@ import { createMembrane, lift, noteColor } from './membrane.js';
 import { createLanes, createOverview, FALL } from './lanes.js';
 import { createRadial } from './radial.js';
 import { createAudio } from './audio.js';
-import { buildInstrument, KEYS, keyOf as tuningKey } from './tuning.js';
-import { openTuner, closeTuner, pickString, setTunerInstrument } from './retune.js';
+import { buildInstrument, KEYS, keyOf as tuningKey, transposeOf } from './tuning.js';
+import { openTuner, closeTuner, pickString, setTunerInstrument, shiftWhy } from './retune.js';
 import { loadInstruments, saveInstruments, makeInstrument, copyName, isPreset } from './instruments.js';
 import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
 import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.js';
@@ -240,9 +240,12 @@ function applyInstrument(announce) {
 function showInstrument() {
   const b = $('instbtn'), n = tuning.strings.length;
   // A predefined valiha has a French name ('Valiha en Do'): t() gives it in the interface language.
+  const d = transposeOf(currentInst());
   $('instname').textContent = t(tuning.name);
-  b.setAttribute('aria-label', tn(n, 'Valiha : {name}, {n} corde. Changer de valiha ou accorder',
-    'Valiha : {name}, {n} cordes. Changer de valiha ou accorder', { name: t(tuning.name) }));
+  $('insttr').hidden = !d;
+  $('insttr').textContent = signed(d);
+  b.setAttribute('aria-label', [tn(n, 'Valiha : {name}, {n} corde. Changer de valiha ou accorder',
+    'Valiha : {name}, {n} cordes. Changer de valiha ou accorder', { name: t(tuning.name) }), d && transposed(d)].filter(Boolean).join('. '));
   $('tun-inst').replaceChildren(...instruments.list.map((i) => new Option(t(i.name), i.id, false, i.id === instruments.current)));
 }
 // New strings from the tuner. A change of cents keeps the string objects (lanes, overview and input keep them).
@@ -254,6 +257,49 @@ function tunerChange(next) {
   if (shape(built.strings) !== shape(tuning.strings)) { applyInstrument(false); return; }
   built.strings.forEach((s, i) => Object.assign(tuning.strings[i], s));
   hearing = null;
+}
+// Transposition: all the strings of the current valiha move by d semitones, as "Tout décaler" of the tuner. The lessons
+// keep their strings: only the sound and the names of the notes change.
+const signed = (d) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0');
+const transposed = (d) => tn(Math.abs(d), 'Transposé de {d} demi-ton', 'Transposé de {d} demi-tons', { d: signed(d) });
+function transpose(d) {
+  const inst = currentInst();
+  if (!d || shiftWhy(inst, d)) return;
+  setPlaying(false);
+  tunerChange({ ...inst, strings: inst.strings.map((s) => ({ ...s, pitch: s.pitch + d })) });
+  setTunerInstrument(currentInst());
+}
+// The row "Transposer" of the menu of the valihas: −, the transposition, +. A click on the transposition goes back to
+// the standard height. The menu stays open for the next steps.
+function transposeRow() {
+  const row = document.createElement('div');
+  row.className = 'menurow';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', t('Transposer'));
+  row.innerHTML = `<span></span><button type="button" role="menuitem" data-d="-1">${icon('minus')}</button>`
+    + '<button type="button" role="menuitem" class="trval"></button>'
+    + `<button type="button" role="menuitem" data-d="1">${icon('plus')}</button>`;
+  row.querySelector('span').textContent = t('Transposer');
+  const [down, value, up] = row.querySelectorAll('button');
+  const paint = () => {
+    const inst = currentInst(), d = transposeOf(inst);
+    for (const [b, step, label] of [[down, -1, t("Baisser toutes les cordes d'un demi-ton")], [up, 1, t("Monter toutes les cordes d'un demi-ton")]]) {
+      setDisabled(b, Boolean(shiftWhy(inst, step)), shiftWhy(inst, step), label);
+      b.setAttribute('aria-label', b.title);
+    }
+    value.textContent = signed(d);
+    value.dataset.d = -d;
+    setDisabled(value, !d, t('Hauteur standard'), `${transposed(d)}. ${t('Revenir à la hauteur standard')}`);
+    value.setAttribute('aria-label', value.title);
+  };
+  row.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b || disabled(b)) return;
+    transpose(Number(b.dataset.d));
+    paint();
+  };
+  paint();
+  return row;
 }
 // Makes the valiha `id` current: the lesson pauses and its notes go on the new strings.
 function useInstrument(id) {
@@ -357,6 +403,8 @@ bindMenu($('instmenu'), $('instbtn'), () => {
   m.replaceChildren(
     ...instruments.list.map((i) => menuItem(m, t(i.name), () => { if (i.id !== instruments.current) useInstrument(i.id); },
       { checked: i.id === instruments.current, note: tn(i.strings.length, '{n} corde', '{n} cordes') })),
+    separator(),
+    transposeRow(),
     separator(),
     menuItem(m, t('Accorder…'), openTuning, { why: tuneOn() ? t("L'écran Accorder est déjà ouvert") : '' }),
     menuItem(m, t('Nouveau valiha…'), () => openInstDialog(false)),

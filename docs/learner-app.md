@@ -365,6 +365,9 @@ what I just played"). The studio reads it and deletes it with its draft.
   of `retune`: `{ id, name, strings: [{ index, midi, pitch, name, octave,
   cents, hand, angle }] }`, with `midi = Math.round(pitch)` and
   `angle = stringAngle(index, n)`.
+- `transposeOf(inst)` returns the transposition of an instrument in whole
+  semitones: `Math.round` of the mean of `pitch - defaultStrings(n,
+  keyOf(inst))[i].pitch`.
 - `changedStrings(tuning)` returns the number of strings with a pitch
   (`pitch`, else `midi`) or a hand that is not the one of
   `defaultStrings(n, keyOf(tuning))`. It takes an instrument or a tuning.
@@ -827,6 +830,10 @@ The tuner screen. The app owns and saves the valihas.
   `hooks.mark(-1)` and `hooks.close()`.
 - `hooks.micPlay()`: "Essayer au micro" closes the tuner, then calls it in the
   same click, so that "Jouer au micro" starts in the user gesture.
+- `shiftWhy(instrument, d)`: why all the strings of `instrument` cannot
+  move by `d` semitones (the limit text of the first string out of 36 to 96
+  or more than 12 semitones from its standard pitch), or `''` when they
+  can. Used by "Tout décaler" and by "Transposer" of the header menu.
 - `expectedPitch(i, ref, heard)` (pure): the pitch that the microphone should
   hear for string `i` in the `follow` way, and the tolerance:
   `{ pitch, tol }`. `ref`: the reference pitch of each string. `heard`: a
@@ -1373,9 +1380,26 @@ Same visual identity as the mockup.
 - Menu of the valihas: a popover under the name of the valiha, the look of
   the studio menus:
   one line per valiha (a check on the current one, "n cordes" in small),
-  then "Accorder…" (opens the tuner screen; inactive when it is open, with
+  then the row "Transposer" (below), then "Accorder…" (opens the tuner screen; inactive when it is open, with
   the reason) and "Nouveau valiha…". Arrow keys move in the menu, Escape
   closes it.
+- Transposer (2026-12-11): the row "Transposer" of the menu of the valihas
+  has the label, a "−" button, the transposition ("0", "+2", "−3") and a
+  "+" button. "−" and "+" move all the strings of the current valiha by
+  one semitone, as "Tout décaler" of the tuner (`shiftWhy` gives the
+  limits: a button that would go too far is inactive, its tooltip says
+  why). A click on the transposition goes back to 0 ("Revenir à la hauteur
+  standard"; inactive at 0, tooltip "Hauteur standard"). The menu stays
+  open for the next steps. The change is saved in the valiha. The lesson
+  pauses, the lessons keep their strings: only the sound and the names of
+  the notes change. The transposition is `transposeOf(valiha)`: the mean
+  offset of the strings from `defaultStrings(n, keyOf(valiha))`, rounded to
+  whole semitones, so a string tuned a few cents off gives 0. When it is
+  not 0, the header shows it after the name of the valiha (`#insttr`,
+  "+2"), and the label of `#instbtn` ends with "Transposé de +2
+  demi-tons". In the open tuner the valiha shows again
+  (`setTunerInstrument`). Help, tab "Repères": one sentence after the
+  valiha in Sol.
 - Change of valiha: the lesson pauses (and the count-in stops), the notes go
   on the new strings with `fitNotes`, and the ring, the lanes, the overview,
   the computer keys and the keyboard help are made again, with no page

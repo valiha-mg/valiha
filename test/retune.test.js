@@ -74,3 +74,18 @@ test('expectedPitch: a neighbour string is out of the tolerance', async () => {
   const first = expectedPitch(4, ref, new Map());
   assert.ok(Math.abs(63.8 - first.pitch) <= first.tol);
 });
+
+test('transposeOf and shiftWhy: the transposition of a valiha and its limits', async () => {
+  const { transposeOf, defaultStrings } = await import('../app/src/tuning.js');
+  const { shiftWhy } = await import('../app/src/retune.js');
+  const inst = (strings, id = 'mine') => ({ id, name: 'x', strings });
+  const up = (n, d) => defaultStrings(n).map((s) => ({ ...s, pitch: s.pitch + d }));
+  assert.equal(transposeOf(inst(defaultStrings(16), 'valiha-16')), 0);
+  assert.equal(transposeOf(inst(up(16, 2), 'valiha-16')), 2);
+  assert.equal(transposeOf(inst(up(16, -3), 'valiha-16')), -3);
+  assert.equal(transposeOf(inst(up(16, 0.3), 'valiha-16')), 0); // A few cents off is no transposition.
+  assert.equal(transposeOf(inst(defaultStrings(16, 'sol'), 'valiha-16-sol')), 0); // Measured in the key of the valiha.
+  assert.equal(shiftWhy(inst(up(16, 11), 'valiha-16'), 1), '');
+  assert.match(shiftWhy(inst(up(16, 12), 'valiha-16'), 1), /octave/); // 12 semitones at most from the standard.
+  assert.match(shiftWhy(inst(defaultStrings(24), 'big'), 1), /aiguë/); // do 7 (96) is the highest note.
+});

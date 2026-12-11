@@ -144,6 +144,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .inst span { overflow: hidden; text-overflow: ellipsis; }
 .inst:hover { color: var(--fg); background: var(--hover); }
 .inst svg.i { width: 1.6rem; height: 1.6rem; }
+/* The transposition of the valiha ("+2"), when it is not 0. */
+.inst small { flex: none; font: 600 1.2rem/1 var(--font-mono); font-style: normal; color: var(--fg); }
 .previewbar { display: flex; align-items: center; gap: 1rem; }
 .acc { margin: 0 0 0 auto; color: var(--muted); font-style: italic; font-size: 1.55rem; white-space: nowrap; }
 .acc b { margin-left: .3rem; color: var(--fg); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }

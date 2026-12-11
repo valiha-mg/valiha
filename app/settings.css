@@ -103,6 +103,11 @@ html:root[data-hands="bleu-orange"] { --left: var(--pal-bo-left); --right: var(-
 .menu svg.i { width: 16px; height: 16px; }
 .menu svg.i.off { visibility: hidden; }
 .menu hr { height: 1px; margin: 4px 0; border: 0; background: var(--line); }
+/* Row "Transposer" of the menu of the valihas: the label, then −, the transposition, + (app.js, transposeRow). */
+.menurow { display: flex; align-items: center; gap: 2px; padding-left: 10px; }
+.menurow span { flex: 1; }
+.menu .menurow button { flex: none; width: 32px; justify-content: center; padding: 0; }
+.menu .menurow .trval { width: 44px; font: 600 13px var(--font-mono); font-variant-numeric: tabular-nums; }
 
 /* Dialog "Nouveau valiha" and "Renommer le valiha": short, no scroll */
 .instdlg { width: min(400px, calc(100vw - 24px)); }

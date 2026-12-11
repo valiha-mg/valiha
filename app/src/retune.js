@@ -41,10 +41,17 @@ function setDisabled(btn, off, why, label) {
 const status = (text) => setLine($('tun-status'), text);
 const pitchOf = (i) => inst.strings[i].pitch;
 // Why string i cannot take pitch p, or '' when it can. ref[i] is the standard pitch of string i in the key of the valiha.
-const limitOf = (i, p) => (p > MAX_PITCH ? t('Limite atteinte : {note} est la note la plus aiguë', { note: noteLabel(MAX_PITCH) })
+const limit = (r, p) => (p > MAX_PITCH ? t('Limite atteinte : {note} est la note la plus aiguë', { note: noteLabel(MAX_PITCH) })
   : p < MIN_PITCH ? t('Limite atteinte : {note} est la note la plus grave', { note: noteLabel(MIN_PITCH) })
-    : Math.abs(p - ref[i]) > 12 ? LIMIT : '');
-const firstLimit = (d) => inst.strings.map((s, i) => limitOf(i, s.pitch + d)).find(Boolean) ?? '';
+    : Math.abs(p - r) > 12 ? LIMIT : '');
+const limitOf = (i, p) => limit(ref[i], p);
+// Why all the strings of the valiha `instrument` cannot move by d semitones, or '' when they can ("Tout décaler",
+// "Transposer" of the menu of the valihas).
+export function shiftWhy(instrument, d) {
+  const r = defaultStrings(instrument.strings.length, keyOf(instrument));
+  return instrument.strings.map((s, i) => limit(r[i].pitch, s.pitch + d)).find(Boolean) ?? '';
+}
+const firstLimit = (d) => shiftWhy(inst, d);
 
 // "follow" way: the pitch that the microphone should hear for string i, and the tolerance in semitones.
 // ref: the reference pitch of each string. heard: Map(string -> pitch) of the strings set with the microphone in

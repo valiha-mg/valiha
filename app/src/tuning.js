@@ -91,6 +91,13 @@ export const buildInstrument = (inst) => retune(
   inst.strings.map((s) => s.pitch),
 );
 
+// The transposition of a valiha: the mean offset of its strings from the standard strings in its key, in whole
+// semitones. A string tuned a few cents off, or one string moved, gives 0.
+export function transposeOf(inst) {
+  const d = defaultStrings(inst.strings.length, keyOf(inst));
+  return Math.round(inst.strings.reduce((sum, s, i) => sum + s.pitch - d[i].pitch, 0) / inst.strings.length) || 0;
+}
+
 // Number of strings with a pitch or a hand that is not the standard one (defaultStrings in the key of the tuning).
 export function changedStrings(tuning) {
   const d = defaultStrings(tuning.strings.length, keyOf(tuning));
