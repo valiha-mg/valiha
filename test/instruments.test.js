@@ -28,9 +28,9 @@ test('defaultStrings: 16 is valiha-16, 8 its first strings, 24 no repeated pitch
   const d = defaultStrings(24);
   assert.equal(d.length, 24);
   assert.equal(new Set(d.map((s) => s.pitch)).size, 24);
-  assert.ok(d.every((s) => s.pitch >= 36 && s.pitch <= 96));
+  assert.ok(d.every((s) => s.pitch >= 36 && s.pitch <= 98));
   d.forEach((s, i) => assert.equal(s.hand, i % 2 ? 'right' : 'left'));
-  assert.deepEqual(d.slice(16).map((s) => s.pitch), [86, 88, 89, 91, 93, 95, 96, 53]);
+  assert.deepEqual(d.slice(16).map((s) => s.pitch), [86, 88, 89, 91, 93, 95, 96, 98]);
 });
 
 test('buildInstrument: the form of retune, midi is the rounded pitch, angles for n strings', () => {

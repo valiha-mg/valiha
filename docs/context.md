@@ -11,7 +11,7 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | instrument | valiha (de l'élève) | One valiha of the learner: a name, 8 to 24 strings, the pitch and the hand of each string. The learner has one or more and changes from one to the other. UI: "Nouveau valiha", "Gérer", "Mon valiha". Key `valiha.instruments.v1`. Do not say "instrument" in the UI. |
 | learner tuning | accordage | The pitch of each string of an instrument (`pitch`, MIDI with cents). It changes only the sound and the name of a string, never the strings of a lesson. UI: "Accordage", "accordage standard". |
 | transposition | transposition, « Transposer » | All the strings of a valiha moved by the same number of semitones (`transposeOf`). It changes only the sound and the names of the notes. UI: the rows "Transposer" (semitones) and "Octave" of the menu of the valihas, "+1 oct +2" after the name of the valiha. |
-| standard strings | accordage standard | The strings of `defaultStrings(n)`: `valiha-16`, then the scale of do major up to do 7, then fa 3. |
+| standard strings | accordage standard | The strings of `defaultStrings(n)`: `valiha-16`, then the scale of do major up to ré 7 (string 24). |
 | fit | placer les notes | `fitNotes`: the notes of a lesson go on the strings of the instrument. A note with no string moves to another octave ("notes changées d'octave") or goes ("notes retirées"). |
 | tuner screen | écran Accorder | The mode of the main screen where the learner tunes: the tuner panel takes the place of the lanes, the ring stays, the lesson pauses. Header button "Accorder", root `data-mode="tune"`. |
 | follow | l'appli suit mon valiha | Way of the tuner screen: the app takes the pitch heard on the microphone as the pitch of the string. Default. `way: 'follow'`. |
@@ -21,8 +21,8 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | neighbour strings | cordes voisines | Two strings of the same hand that follow in pitch order. Example in `valiha-16`: ré 4 and fa 4, left hand. |
 | fingering | doigté | The finger of each string in the ring guide (`fingers.js`): pouce, index, majeur, annulaire, auriculaire. The sheet names it; the finger markers on the ring have no letter. |
 | fingering method | méthode de doigté | The rule that gives the fingering. Setting `fingering`, "Doigté": `courante` ("Méthode courante", default) or `trois` ("Trois doigts": pouce, index, majeur; the index on the last 2 strings of each hand). |
-| top zone | zone haute | The strings below si 4 (`midi < 71`). Low strings, at the top of the ring. The method `courante` plays them with the thumb. |
-| bottom zone | zone basse | The strings from si 4 (`midi >= 71`). The method `courante` gives index, majeur, annulaire, auriculaire in pitch order, then auriculaire. |
+| top zone | zone haute | The strings of the top half of the ring (`|angle| < 90`), on every valiha. On `valiha-16`: below si 4. The method `courante` plays them with the thumb. |
+| bottom zone | zone basse | The strings of the bottom half of the ring (`|angle| >= 90`), on every valiha. On `valiha-16`: from si 4. The method `courante` gives index, majeur, annulaire, auriculaire from the equator down, then auriculaire. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
 | arrival of the notes | arrivée des notes | Where the notes come from, setting `arrival`, the control at the left of the bottom bar: `fall` "Tombent" (the lanes view on the sheet), `out` "Extérieur", `in` "Intérieur" (the radial lanes). |

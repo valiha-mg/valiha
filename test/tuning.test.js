@@ -55,7 +55,7 @@ test('defaultStrings in Sol: each fa string one semitone up, the rest the same',
       assert.equal(s.pitch, d[i].pitch % 12 === 5 ? d[i].pitch + 1 : d[i].pitch);
     });
   }
-  assert.deepEqual(defaultStrings(24, 'sol').filter((s, i) => s.pitch !== defaultStrings(24)[i].pitch).map((s) => s.pitch), [66, 78, 90, 54]);
+  assert.deepEqual(defaultStrings(24, 'sol').filter((s, i) => s.pitch !== defaultStrings(24)[i].pitch).map((s) => s.pitch), [66, 78, 90]);
 });
 
 test('keyOf: the key of a predefined id, else fa♯ with no fa is Sol', () => {

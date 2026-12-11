@@ -61,9 +61,9 @@ export function retune(tuning, pitches) {
 /* ---------- The valiha of the learner (instrument): 8 to 24 strings, each with its pitch and hand ---------- */
 // MIN_PITCH do 1, MAX_PITCH do 8: room for a transposition of 2 octaves and more.
 export const MIN_STRINGS = 8, MAX_STRINGS = 24, MIN_PITCH = 24, MAX_PITCH = 108;
-// valiha-16 (app/tunings/valiha-16.json, a test checks it), then the C major scale up to do 7 (96),
-// then fa 3 under the lowest string: 24 strings with no two the same.
-const STANDARD = [55, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96, 53];
+// valiha-16 (app/tunings/valiha-16.json, a test checks it), then the C major scale up to ré 7 (98): the strings go up
+// to the last one. Before 2026-12-11 string 24 was fa 3 (53), under the lowest string.
+const STANDARD = [55, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96, 98];
 
 // The keys of the predefined valihas. The valiha in Sol is the valiha in Do with each fa string one semitone up (fa♯).
 // tuning: the id of the reference tuning of the lessons in this key, and of the predefined valiha.
