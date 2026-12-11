@@ -304,6 +304,19 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-com b { grid-area: 1 / 1; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .st-com span { grid-area: 2 / 1; overflow: hidden; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .st-com svg.i { grid-area: 1 / 2 / 3 / 3; width: 16px; height: 16px; color: var(--danger); }
+/* Lyrics: the song card fields on top (the long label "Enregistrement d'origine" takes a full row), the lines as the
+   comments, then "Ajouter une ligne au curseur" and the toggle "Paroles sur la grille". */
+.st-songform { flex: none; width: 100%; grid-template-areas: "artist origin" "rec rec" "src src"; }
+.f-artist { grid-area: artist; } .f-origin { grid-area: origin; } .f-recording { grid-area: rec; } .f-lyricsSource { grid-area: src; }
+.st-lyracts { flex: none; display: flex; align-items: center; gap: 6px; width: 100%; }
+.st-lyracts .btn { height: 32px; font-size: 13px; }
+.st-lyracts .ibtn { width: 32px; height: 32px; margin-left: auto; border-color: transparent; background: none; }
+.st-lyracts .ibtn:hover { background: var(--surface-2); }
+.st-lyracts .ibtn[aria-pressed="true"] { background: var(--fg); color: var(--surface); }
+/* Four tabs in the lesson panel: narrow padding, and a smaller text in a 300 px column, so that no tab is cut. */
+.st-lesson .st-sidehead { container-type: inline-size; }
+.st-lesson .st-tabs [role="tab"] { padding: 0 2px; }
+@container (max-width: 320px) { .st-lesson .st-tabs [role="tab"] { font-size: 12px; } }
 
 /* Explorer: over the main area and the right column, under the header. The bar (chips, search, sort, create, close)
    on top; under it the grid of cards (the only scroll) and the detail pane of the chosen card (fixed width, no scroll).
@@ -423,6 +436,8 @@ body.studio { height: 100dvh; padding: 0; overflow: hidden; }
 .st-arp .btn { height: 32px; font-size: 13px; }
 .st-arp hr { height: 1px; margin: 2px 0; border: 0; background: var(--line); }
 .st-arp svg.i { width: 16px; height: 16px; }
+.st-lyricpop .st-arpf > input { width: 100%; }
+.st-lyricpop .st-unit input { flex: none; width: 96px; }
 
 .st-toast {
   position: fixed; left: 50%; bottom: 20px; z-index: 20; transform: translateX(-50%);

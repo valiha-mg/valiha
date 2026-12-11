@@ -146,6 +146,29 @@ test('comments: lessonJson puts them after sections, only when there is one; the
   assert.deepEqual(lessonToDraft(old, bytes, tuning, Midi).draft.comments, []);
 });
 
+test('song card and lyrics: lessonJson puts them after comments, only when not empty; the folder goes back to the same draft', () => {
+  const d = {
+    ...newDraft(1), id: '12-chanson', title: 'Chanson', instruction: 'Jouez.', bpm: 60, author: 'Valiha',
+    comments: [{ startBeat: 0, endBeat: 2, text: 'Doux.' }],
+    artist: ' Traditionnel ', origin: 'France', recording: '', lyricsSource: 'Paroles traditionnelles, domaine public',
+    lyrics: [{ startBeat: 0, text: ' [Do]Frè-re ', translation: '' }, { startBeat: 2, text: 'Jac-ques', translation: ' Jacques ' }],
+    notes: [0, 1, 2, 3].map((beat, k) => ({ id: k + 1, string: 1 + k, beat, length: 1 })),
+  };
+  const meta = JSON.parse(lessonJson(d));
+  assert.deepEqual(Object.keys(meta), ['id', 'title', 'instruction', 'tuning', 'bpm', 'sections', 'comments', 'artist', 'origin',
+    'lyrics', 'lyricsSource', 'author', 'source', 'licence']);
+  assert.equal(meta.artist, 'Traditionnel');
+  assert.deepEqual(meta.lyrics, [{ startBeat: 0, text: '[Do]Frè-re' }, { startBeat: 2, text: 'Jac-ques', translation: 'Jacques' }]);
+  const bytes = draftToMidi(d, tuning, Midi);
+  assert.deepEqual(parseLesson(meta, bytes, tuning, Midi).lyrics.map((l) => l.text), ['Frère', 'Jacques']);
+  const { draft: back } = lessonToDraft(meta, bytes, tuning, Midi);
+  assert.deepEqual([back.recording, back.lyrics[0].translation], ['', '']);
+  assert.deepEqual(lessonMeta(back), meta);
+  const plain = lessonMeta({ ...d, artist: ' ', origin: '', lyrics: [], lyricsSource: '' });
+  assert.deepEqual(['artist', 'origin', 'recording', 'lyrics', 'lyricsSource'].filter((k) => k in plain), []);
+  assert.equal(lessonMeta({ ...d, recording: ' https://example.org/a.ogg ' }).recording, 'https://example.org/a.ogg');
+});
+
 test('blocks: the export of a draft with blocks equals the export of its expand; lessonToDraft makes plain notes', () => {
   const d = {
     ...newDraft(1), id: 'appel', title: 'Appel', instruction: 'Jouez.', bpm: 60, beatsPerBar: 3, author: 'Valiha',

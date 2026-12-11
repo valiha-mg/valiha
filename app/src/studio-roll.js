@@ -20,6 +20,7 @@ const CATCH = 1 / 16; // Beats before the playhead that a jump (play, loop, seek
 const PLAYED = 0.3; // Mix with white of the part of a note before the playhead, during playback.
 const LAYER_DIM = 0.35; // Opacity of a note above the active layer.
 const TAGH = 14; // px, height of the name tag of a block, on the top line of its frame.
+const LYR = 30; // px, height of the lyrics band under the rows ("Paroles sur la grille").
 // Colour mark of a motif in the name tag of its blocks: the note colours, by the place of the motif in the draft.
 const MARKS = ['do', 'sol', 're', 'la', 'mi', 'si', 'fa'].map((n) => `note-${n}`);
 // Guarded: the tests import this module in Node, where there is no matchMedia.
@@ -127,6 +128,13 @@ export function vibration(age) {
   return (1 - age / VIBRATE) ** 2 * Math.cos((2 * Math.PI * HZ * age) / 1000);
 }
 
+// The syllables of the lyrics on the roll: [{ beat, text, chord }] sorted by beat, from the learner view of a draft
+// (draftToLesson: times in seconds, `beat` seconds per beat). A syllable with no note (start null) has no place.
+export function lyricMarks(lesson) {
+  return (lesson?.lyrics ?? []).flatMap((l) => l.syllables).filter((s) => s.start !== null)
+    .map((s) => ({ beat: clean(s.start / lesson.beat), text: s.text, chord: s.chord }));
+}
+
 /* o: {
   tuning, C (colour tokens), draft(), run(cmd) -> bool, grid() (step in beats), snap() -> bool,
   tool() -> 'select' | 'pencil' | 'strum', strumBeats() (strum spread in beats), setView(patch),
@@ -139,7 +147,8 @@ export function vibration(age) {
   base() -> the draft with its motifs and blocks (draft() is the motif seen in place in motif edit mode),
   editing() -> the block id of the motif edit mode | null, editMotif(blockId), endMotif(),
   phantom() -> notes drawn as a preview of a result (arpeggio, motif dropped on the roll) | null,
-  layer() -> 1 | 2 | 3: the active layer (new notes get it; the notes above it are dimmed), layerKey(k) (Shift+1 to Shift+3)
+  layer() -> 1 | 2 | 3: the active layer (new notes get it; the notes above it are dimmed), layerKey(k) (Shift+1 to Shift+3),
+  lyrics() -> the learner view of the draft when the lyrics band shows (draftToLesson) | null
 } */
 export function createRoll(canvas, o) {
   const ctx = canvas.getContext('2d');
@@ -151,6 +160,7 @@ export function createRoll(canvas, o) {
   const plucked = S.map(() => -1e4); // Frame time of the last pluck of each string (playhead or light): vibration.
   const fx = Array.from({ length: MAX_FX }, () => ({ n: null, t: -1e4 })); // Ring of live flashes, no allocation.
   let fxNext = 0, fxEnd = 0, wasPlaying = false;
+  let foot = 0, lyrL = null, lyrV = []; // foot: height of the lyrics band (0 when hidden); lyrV: lyricMarks of lyrL.
   const pointers = new Map();
 
   new ResizeObserver(() => {
@@ -158,7 +168,7 @@ export function createRoll(canvas, o) {
     W = canvas.clientWidth; H = canvas.clientHeight;
     canvas.width = Math.round(W * d); canvas.height = Math.round(H * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    rowH = Math.max(14, (H - TOP) / N);
+    rowH = Math.max(14, (H - TOP - foot) / N);
     dirty = true;
   }).observe(canvas);
 
@@ -352,7 +362,7 @@ export function createRoll(canvas, o) {
     if (pointers.size > 2) return;
     canvas.setPointerCapture(e.pointerId);
     drag = { x0: p.x, y0: p.y, moved: false, shift: e.shiftKey };
-    if (p.y < RULER) {
+    if (p.y < RULER || p.y >= H - foot) {
       drag.kind = 'seek';
       o.seek(Math.max(0, snap(beatAt(p.x), step(e))));
     } else if (p.y < TOP) {
@@ -507,7 +517,7 @@ export function createRoll(canvas, o) {
     const pin = editing() === null ? pinAt(p.x, p.y) : -1;
     if (pin !== hoverPin) { hoverPin = pin; dirty = true; }
     if (pin >= 0) { canvas.style.cursor = 'pointer'; return setHint(HINTS.pin); }
-    if (p.y < RULER) { canvas.style.cursor = 'pointer'; return setHint(HINTS.ruler); }
+    if (p.y < RULER || p.y >= H - foot) { canvas.style.cursor = 'pointer'; return setHint(HINTS.ruler); }
     if (p.y < TOP) {
       const hit = sectionAt(p.x);
       canvas.style.cursor = hit?.edge ? 'ew-resize' : hit ? 'pointer' : 'copy';
@@ -712,6 +722,10 @@ export function createRoll(canvas, o) {
     const prev = wasPlaying && head >= lastHead ? lastHead : -1;
     dirty = false;
     lastHead = head;
+    const L = o.lyrics?.() ?? null;
+    if (L !== lyrL) { lyrL = L; lyrV = lyricMarks(L); }
+    foot = L ? LYR : 0;
+    rowH = Math.max(14, (H - TOP - foot) / N);
     wasPlaying = playing;
     const C = o.C, d = drag?.preview ?? o.preview() ?? o.draft(), g = o.grid(), bar = d.beatsPerBar, motion = !still?.matches;
     // Blocks. Motif edit mode: d is the motif seen in place (editable); the rest of the draft is dimmed behind it, the
@@ -919,6 +933,23 @@ export function createRoll(canvas, o) {
       ctx.globalAlpha = 1;
     });
 
+    // Lyrics band under the rows: each syllable under its onset, its chord above it in small mono type. A syllable
+    // stops before the next one.
+    if (foot) {
+      const y0 = H - foot;
+      ctx.fillStyle = C.surface; ctx.fillRect(HEAD, y0, W - HEAD, foot);
+      ctx.fillStyle = C.line; ctx.fillRect(HEAD, y0, W - HEAD, 1);
+      ctx.textAlign = 'left';
+      lyrV.forEach((m, k) => {
+        const x = xOf(m.beat), x1 = k + 1 < lyrV.length ? xOf(lyrV[k + 1].beat) : W;
+        if (x1 < HEAD || x > W) return;
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y0, x1 - x - 3, foot); ctx.clip();
+        if (m.chord) { ctx.font = '700 10px "Courier Prime", monospace'; ctx.fillStyle = C.muted; ctx.fillText(m.chord, x + 2, y0 + 8); }
+        ctx.font = '400 12px "Source Serif 4", serif'; ctx.fillStyle = C.fg; ctx.fillText(m.text, x + 2, y0 + 21);
+        ctx.restore();
+      });
+    }
+
     // Playhead: a thin line with a small triangle in the ruler.
     const px = xOf(head);
     ctx.fillStyle = C.fg; ctx.fillRect(Math.round(px) - 0.75, RULER - 8, 1.5, H - RULER + 8);
@@ -946,6 +977,11 @@ export function createRoll(canvas, o) {
       ctx.fillText(s.octave, 9 + w, y + 5);
       ctx.textAlign = 'right'; ctx.fillStyle = C.muted; ctx.font = '400 11px "Courier Prime", monospace';
       ctx.fillText(String(i + 1), BRIDGE - 10, y + 1);
+    }
+    if (foot) {
+      ctx.fillStyle = C.line; ctx.fillRect(0, H - foot, HEAD, 1);
+      ctx.textAlign = 'left'; ctx.fillStyle = C.muted; ctx.font = '600 11px "Source Serif 4", serif';
+      ctx.fillText(t('Paroles'), 8, H - foot / 2);
     }
   }
 
@@ -1001,10 +1037,10 @@ export function createRoll(canvas, o) {
     // Beats in view, for the frame of the overview strip.
     get span() { return { start: scroll, end: scroll + (W - HEAD) / ppb }; },
     scrollTo(beat) { setScroll(beat); },
-    // Beat and string under a client point, or null on the ruler, the band and the bridges.
+    // Beat and string under a client point, or null on the ruler, the bands and the bridges.
     at(clientX, clientY) {
       const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
-      return x < HEAD || y < TOP ? null : { beat: beatAt(x), string: order[rowAt(y)] };
+      return x < HEAD || y < TOP || y >= H - foot ? null : { beat: beatAt(x), string: order[rowAt(y)] };
     },
     // Client point under the pin of a comment that starts at `beat`: where its editor opens.
     pinPoint(beat) {

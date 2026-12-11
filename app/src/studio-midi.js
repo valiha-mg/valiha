@@ -131,8 +131,19 @@ export function draftToMidi(d, tuning, MidiClass = globalThis.Midi) {
 
 // lesson.json object, keys in the order of FORMAT.md. `comments` only when the draft has one or more (format 1.1),
 // `group` only when the draft has one (format 1.4: kept from an imported lesson, the studio has no field for it).
+// `artist`, `origin`, `recording`, `lyrics` and `lyricsSource` (format 1.5) only when not empty; `translation` of a
+// line only when not empty.
 export function lessonMeta(d) {
   const group = (d.group ?? '').trim(), comments = (d.comments ?? []).map((c) => ({ startBeat: c.startBeat, endBeat: c.endBeat, text: c.text.trim() }));
+  const lyrics = (d.lyrics ?? []).map((l) => {
+    const translation = (l.translation ?? '').trim();
+    return { startBeat: l.startBeat, text: l.text.trim(), ...(translation ? { translation } : {}) };
+  });
+  const song = {};
+  for (const k of ['artist', 'origin', 'recording', 'lyrics', 'lyricsSource']) {
+    const v = k === 'lyrics' ? lyrics : (d[k] ?? '').trim();
+    if (v.length) song[k] = v;
+  }
   return {
     id: d.id,
     title: d.title.trim(),
@@ -142,6 +153,7 @@ export function lessonMeta(d) {
     ...(group ? { group } : {}),
     sections: d.sections.map((s) => ({ name: s.name.trim(), startBeat: s.startBeat, endBeat: s.endBeat })),
     ...(comments.length ? { comments } : {}),
+    ...song,
     author: d.author.trim(),
     source: d.source.trim(),
     licence: d.licence,
@@ -168,6 +180,10 @@ export function lessonToDraft(meta, bytes, tuning, MidiClass = globalThis.Midi, 
         .map((s) => ({ name: text(s.name), startBeat: Number(s.startBeat) || 0, endBeat: Number(s.endBeat) || 0 })),
       comments: (Array.isArray(meta.comments) ? meta.comments : [])
         .map((c) => ({ startBeat: Number(c?.startBeat) || 0, endBeat: Number(c?.endBeat) || 0, text: text(c?.text) }))
+        .sort((a, b) => a.startBeat - b.startBeat),
+      artist: text(meta.artist), origin: text(meta.origin), recording: text(meta.recording), lyricsSource: text(meta.lyricsSource),
+      lyrics: (Array.isArray(meta.lyrics) ? meta.lyrics : [])
+        .map((l) => ({ startBeat: Number(l?.startBeat) || 0, text: text(l?.text), translation: text(l?.translation) }))
         .sort((a, b) => a.startBeat - b.startBeat),
       notes: notes.map((n, k) => ({ id: k + 1, ...n })),
     },

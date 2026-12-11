@@ -54,6 +54,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
   <symbol id="i-wand" viewBox="0 0 24 24"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+  <symbol id="i-lyrics" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></symbol>
   <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M6 4v16"/><path d="m18 6-8 6 8 6V6z"/></symbol>
   <symbol id="i-form" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h5"/></symbol>
@@ -293,6 +294,7 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
           <button role="tab" id="tab-lesson" type="button" aria-selected="true" aria-controls="panel-lesson">Leçon</button>
           <button role="tab" id="tab-sections" type="button" aria-selected="false" aria-controls="panel-sections" tabindex="-1">Passages</button>
           <button role="tab" id="tab-comments" type="button" aria-selected="false" aria-controls="panel-comments" tabindex="-1">Commentaires</button>
+          <button role="tab" id="tab-lyrics" type="button" aria-selected="false" aria-controls="panel-lyrics" tabindex="-1">Paroles</button>
         </div>
         <button class="ibtn st-close" id="panelclose" type="button" aria-label="Fermer les réglages de la leçon" title="Fermer les réglages de la leçon"><svg class="i"><use href="#i-x"/></svg></button>
       </header>
@@ -323,6 +325,21 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
         <div class="st-panel st-sections" role="tabpanel" id="panel-comments" aria-labelledby="tab-comments" hidden>
           <ol class="st-comlist" id="comlist"></ol>
           <p class="st-none" id="nocomments">Aucun commentaire. Faites un clic droit sur un passage de la bande ou sur des notes sélectionnées, puis choisissez « Commenter ».</p>
+        </div>
+        <!-- Song card and lyrics: the fields of the song, then one row per line (as the comments). -->
+        <div class="st-panel st-sections" role="tabpanel" id="panel-lyrics" aria-labelledby="tab-lyrics" hidden>
+          <div class="st-form st-songform">
+            <label class="f-artist">Artiste<input name="artist" id="f-artist" maxlength="80" autocomplete="off" aria-describedby="e-artist"><small class="err" id="e-artist"></small></label>
+            <label class="f-origin">Origine<input name="origin" id="f-origin" maxlength="80" autocomplete="off" aria-describedby="e-origin"><small class="err" id="e-origin"></small></label>
+            <label class="f-recording">Enregistrement d'origine<input name="recording" id="f-recording" type="url" autocomplete="off" spellcheck="false" aria-describedby="e-recording"><small class="err" id="e-recording"></small></label>
+            <label class="f-lyricsSource">Source des paroles<input name="lyricsSource" id="f-lyricsSource" autocomplete="off" aria-describedby="e-lyricsSource"><small class="err" id="e-lyricsSource"></small></label>
+          </div>
+          <ol class="st-comlist" id="lyrlist"></ol>
+          <p class="st-none" id="nolyrics">Aucune ligne. Placez la tête de lecture sur la première note de la ligne, puis choisissez « Ajouter une ligne au curseur ».</p>
+          <div class="st-lyracts">
+            <button class="btn" id="addlyric" type="button"><svg class="i"><use href="#i-plus"/></svg>Ajouter une ligne au curseur</button>
+            <button class="ibtn" id="lyricsbtn" type="button" aria-pressed="true" aria-label="Paroles sur la grille" title="Paroles sur la grille"><svg class="i"><use href="#i-lyrics"/></svg></button>
+          </div>
         </div>
       </div>
     </section>
@@ -419,6 +436,20 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
     <button class="ibtn" id="notedel" type="button" aria-label="Supprimer" title="Supprimer"><svg class="i"><use href="#i-trash"/></svg></button>
     <button class="btn" id="notecancel" type="button">Annuler</button>
     <button class="btn primary" id="notesave" type="button">Enregistrer</button>
+  </div>
+</div>
+
+<!-- Editor of a line of the lyrics (studio.js): the component of the comment editor. No scroll. -->
+<div id="lyricpop" class="notepop st-lyricpop" popover aria-labelledby="lyricpoptitle">
+  <div class="notehead"><p class="label" id="lyricpoptitle">Ligne des paroles</p><span class="notecount" id="lyriccount">0 / 300</span></div>
+  <label class="st-arpf">Texte<textarea id="lyrictext" maxlength="300" rows="3" aria-describedby="lyrichelp lyriccount"></textarea></label>
+  <p class="noterange" id="lyrichelp">- coupe les syllabes, -- garde un trait d'union, _ prolonge, [Do] pose un accord</p>
+  <label class="st-arpf">Traduction, facultative<input id="lyrictr" maxlength="300" autocomplete="off"></label>
+  <label class="st-arpf">Début, en temps<span class="st-unit"><input id="lyricstart" type="number" min="0" step="1" inputmode="decimal"><span id="lyricat"></span></span></label>
+  <div class="notebtns">
+    <button class="ibtn" id="lyricdel" type="button" aria-label="Supprimer" title="Supprimer"><svg class="i"><use href="#i-trash"/></svg></button>
+    <button class="btn" id="lyriccancel" type="button">Annuler</button>
+    <button class="btn primary" id="lyricsave" type="button">Enregistrer</button>
   </div>
 </div>
 

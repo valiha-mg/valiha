@@ -1,5 +1,6 @@
 // Teacher studio page: drafts, overview, editor, playback, learner preview, import, export, autosave.
-import { loadTuning, loadPath, COMMENT_MAX } from './lesson.js';
+import { loadTuning, loadPath, COMMENT_MAX, CREDIT_MAX } from './lesson.js';
+import { LYRIC_MAX } from './lyrics.js';
 import { KEYS, noteLabel } from './tuning.js';
 import { createAudio, SOUNDS, soundOf } from './audio.js';
 import { createOverview, createLanes } from './lanes.js';
@@ -11,7 +12,7 @@ import { createRoll, chain, selText, repeatSpan, movedIndex, withLayer } from '.
 import {
   STORE_KEY, PREVIEW_KEY, BPM_MIN, BPM_MAX, INSTRUCTION_MAX, newDraft, slugify, createHistory, setMeta, setSections,
   sectionsOverlap, songEnd, notesRange, validate, draftToLesson, loadStore, saveStore, STRUM_MS,
-  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, fmtRange, barBeat, pitchOrder, ARRIVALS, clean, fmtBeat,
+  addNotes, removeNotes, cleanNotes, nextId, snap, setComments, setLyrics, fmtRange, fmtAt, barBeat, pitchOrder, ARRIVALS, clean, fmtBeat,
   expand, blockSpan, repeatNotes, repeatBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock, renameMotif,
   removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio, addTemplate,
   removeTemplate, MOTIF_MAX, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, RECENT_MAX, setLayer,
@@ -49,6 +50,8 @@ const BPM_ERROR = t('Le tempo de base est un nombre entier de {min} à {max} bpm
 const SHORT = {
   title: t('Titre requis.'), id: t('Minuscules, chiffres et tirets.'), bpm: t('Entier de {min} à {max}.', { min: BPM_MIN, max: BPM_MAX }),
   instruction: t('{n} caractères au plus.', { n: INSTRUCTION_MAX }), author: t('Auteur requis.'), source: t('Source requise.'),
+  artist: t('{n} caractères au plus.', { n: CREDIT_MAX }), origin: t('{n} caractères au plus.', { n: CREDIT_MAX }),
+  recording: t('Commence par https://.'), lyricsSource: t('Source requise.'),
 };
 
 /* ---------- State ---------- */
@@ -326,6 +329,7 @@ function openDraft(uid) {
   stop();
   closeArp();
   if (editing) $('notepop').hidePopover();
+  if (lyricEdit) $('lyricpop').hidePopover();
   if (naming) $('namepop').hidePopover();
   motifEdit = null;
   lastTake = [];
@@ -428,6 +432,7 @@ const run = (cmd) => commit(motifEdit === null ? cmd : inMotif(cmd, motifEdit, t
 function changed() {
   ghost = null;
   if (editing) $('notepop').hidePopover(); // Its comment index may change.
+  if (lyricEdit) $('lyricpop').hidePopover(); // Its line index may change.
   putDraft(hist.draft);
   scheduleSave();
   refresh();
@@ -453,6 +458,7 @@ function refresh() {
   renderForm();
   renderSections();
   renderComments();
+  renderLyrics();
   renderOverview();
   renderToolbar();
   renderBanner();
@@ -524,7 +530,8 @@ function renderZoom() {
 }
 
 /* ---------- Lesson form ---------- */
-const FORM = ['title', 'id', 'instruction', 'bpm', 'beatsPerBar', 'author', 'source'];
+const SONG = ['artist', 'origin', 'recording', 'lyricsSource']; // The song card fields, in the tab "Paroles".
+const FORM = ['title', 'id', 'instruction', 'bpm', 'beatsPerBar', 'author', 'source', ...SONG];
 const field = (k) => $(k === 'beatsPerBar' ? 'f-bar' : `f-${k}`);
 const bpmText = () => {
   const v = Number(field('bpm').value);
@@ -547,14 +554,14 @@ function renderCount() {
   $('instrcount').classList.toggle('over', n > INSTRUCTION_MAX);
 }
 function renderErrors() {
-  for (const k of ['title', 'id', 'bpm', 'instruction', 'author', 'source']) {
+  for (const k of ['title', 'id', 'bpm', 'instruction', 'author', 'source', ...SONG]) {
     const text = !touched.has(k) ? '' : k === 'bpm' ? bpmText() : checks.errors.find((e) => e.field === k)?.text ?? '';
     setErr($(`e-${k}`), text && SHORT[k], text);
     field(k).setAttribute('aria-invalid', String(Boolean(text)));
   }
 }
 $('panel-lesson').addEventListener('submit', (e) => e.preventDefault());
-$('panel-lesson').addEventListener('change', (e) => {
+const onField = (e) => {
   const k = e.target.name;
   if (!FORM.includes(k) || !hist) return;
   touched.add(k);
@@ -564,18 +571,22 @@ $('panel-lesson').addEventListener('change', (e) => {
     v = Number(v);
   }
   if (k === 'beatsPerBar') v = Number(v);
-  if (k === 'id') v = v.trim();
+  if (k === 'id' || k === 'recording') v = v.trim();
   if (!commit(setMeta(k, v))) renderErrors();
-});
-$('panel-lesson').addEventListener('focusout', (e) => {
+};
+const onLeave = (e) => {
   if (!FORM.includes(e.target.name) || !hist) return;
   touched.add(e.target.name);
   renderErrors();
-});
+};
+for (const x of ['panel-lesson', 'panel-lyrics']) {
+  $(x).addEventListener('change', onField);
+  $(x).addEventListener('focusout', onLeave);
+}
 field('instruction').addEventListener('input', renderCount);
 
 /* ---------- Tabs ---------- */
-const TABS = ['lesson', 'sections', 'comments'];
+const TABS = ['lesson', 'sections', 'comments', 'lyrics'];
 function selectTab(name) {
   if (!sideOn('panel')) toggleSide('panel', true); // The tabs are in the lesson panel.
   showTab($(`tab-${name}`));
@@ -743,6 +754,80 @@ function renderComments() {
     const why = bad.get(`comment-${k}`), b = h('button', { type: 'button', className: 'st-com', onclick: () => editComment(k) },
       h('b', { textContent: c.text.trim() }), h('span', { textContent: fmtRange(c.startBeat, c.endBeat, d.beatsPerBar) }));
     b.title = why ?? c.text.trim();
+    if (why) b.append(icon('alert'));
+    return h('li', {}, b);
+  }));
+}
+
+/* ---------- Lyrics ---------- */
+// The editor of a line (#lyricpop, the component of the comment editor, under the band at the line start): one command
+// per save or delete. lyricEdit: { k: index in draft.lyrics, -1 for a new line } while it is open.
+let lyricEdit = null;
+function openLyric(k, beat) {
+  const l = draft().lyrics[k];
+  lyricEdit = { k: l ? k : -1 };
+  $('lyrictext').value = l?.text ?? '';
+  $('lyrictr').value = l?.translation ?? '';
+  $('lyricstart').value = l?.startBeat ?? beat;
+  $('lyricstart').step = view.grid;
+  $('lyricdel').hidden = !l;
+  renderLyricEditor();
+  roll.reveal(l?.startBeat ?? beat);
+  const at = roll.pinPoint(l?.startBeat ?? beat);
+  openMenu($('lyricpop'), at.x - 8, at.y + 4);
+  $('lyrictext').focus();
+}
+// From the list or an error of the export: the playhead goes to the line, then the editor opens.
+function editLyric(k) {
+  const l = draft().lyrics[k];
+  if (!l) return;
+  playhead = l.startBeat;
+  openLyric(k, l.startBeat);
+}
+// The start of the editor: a number of beats from 0, not the start of another line. Returns the reason, or ''.
+function lyricStartError() {
+  const b = Number($('lyricstart').value), k = lyricEdit?.k ?? -1;
+  if ($('lyricstart').value === '' || !Number.isFinite(b) || b < 0) return t('Le début est un nombre de temps, à partir de 0.');
+  if (draft().lyrics.some((l, j) => j !== k && Math.abs(l.startBeat - b) < 1e-6)) return t('Une autre ligne commence à ce temps.');
+  return '';
+}
+function renderLyricEditor() {
+  const n = $('lyrictext').value.length, bad = lyricStartError(), b = Number($('lyricstart').value);
+  $('lyriccount').textContent = `${n} / ${LYRIC_MAX}`;
+  $('lyricat').textContent = bad ? '' : fmtAt(b, draft().beatsPerBar);
+  const why = !$('lyrictext').value.trim() ? t('Écrivez le texte de la ligne.') : bad;
+  setDisabled($('lyricsave'), Boolean(why), why, t('Enregistrer'));
+}
+for (const x of ['lyrictext', 'lyrictr', 'lyricstart']) $(x).addEventListener('input', renderLyricEditor);
+$('lyricpop').addEventListener('toggle', (e) => { if (e.newState !== 'open') lyricEdit = null; });
+$('lyriccancel').onclick = () => $('lyricpop').hidePopover();
+$('lyricsave').onclick = (e) => {
+  if (disabled(e.currentTarget) || !lyricEdit) return;
+  const { k } = lyricEdit, line = { startBeat: Number($('lyricstart').value), text: $('lyrictext').value.trim(), translation: $('lyrictr').value.trim() };
+  commit(setLyrics([...draft().lyrics.filter((_, j) => j !== k), line]));
+  $('lyricpop').hidePopover();
+};
+$('lyricdel').onclick = () => {
+  const old = draft().lyrics, k = lyricEdit?.k ?? -1;
+  $('lyricpop').hidePopover();
+  if (k >= 0 && commit(setLyrics(old.filter((_, j) => j !== k)))) toast(t('Ligne supprimée'), () => commit(setLyrics(old)));
+};
+// "Ajouter une ligne au curseur": the line at the playhead, on a whole beat. A line that starts there opens.
+$('addlyric').onclick = () => {
+  const beat = Math.floor(playhead + 1e-6), k = draft().lyrics.findIndex((l) => Math.abs(l.startBeat - beat) < 1e-6);
+  playhead = beat;
+  openLyric(k, beat);
+};
+$('lyricsbtn').onclick = () => setView({ lyrics: !view.lyrics });
+
+function renderLyrics() {
+  const d = draft(), bad = new Map();
+  for (const e of checks.errors) if (e.field.startsWith('lyric-') && !bad.has(e.field)) bad.set(e.field, e.text);
+  $('nolyrics').hidden = d.lyrics.length > 0;
+  $('lyrlist').replaceChildren(...d.lyrics.map((l, k) => {
+    const why = bad.get(`lyric-${k}`), b = h('button', { type: 'button', className: 'st-com', onclick: () => editLyric(k) },
+      h('b', { textContent: l.text.trim() }), h('span', { textContent: fmtAt(l.startBeat, d.beatsPerBar) }));
+    b.title = why ?? l.text.trim();
     if (why) b.append(icon('alert'));
     return h('li', {}, b);
   }));
@@ -1068,6 +1153,7 @@ function renderView() {
   lb.setAttribute('aria-label', lt);
   $('grid').value = String(view.grid);
   $('snap').setAttribute('aria-pressed', String(view.snap));
+  $('lyricsbtn').setAttribute('aria-pressed', String(view.lyrics));
   for (const el of $('seclist').querySelectorAll('input[type="number"]')) el.step = view.grid;
   renderSide();
   roll.refreshHint();
@@ -2478,12 +2564,16 @@ function goTo(item) {
     selectTab('comments');
     return editComment(Number(k.slice(8)));
   }
+  if (k.startsWith('lyric-')) {
+    selectTab('lyrics');
+    return editLyric(Number(k.slice(6)));
+  }
   if (k === 'sections' || k.startsWith('section-')) {
     selectTab('sections');
     const rows = $('seclist').querySelectorAll('li.st-sec:not(.head) [name="name"]');
     return (rows[Number(k.split('-')[1]) || 0] ?? $('addsection')).focus();
   }
-  selectTab('lesson');
+  selectTab(SONG.includes(k) ? 'lyrics' : 'lesson');
   touched.add(k);
   renderErrors();
   field(k).focus();
@@ -2661,6 +2751,7 @@ async function start() {
     clean: cleanUp,
     editComment,
     commentRange: () => (editing ? { start: editing.startBeat, end: editing.endBeat } : null),
+    lyrics: () => (view.lyrics && draft()?.lyrics.length ? lesson() : null),
   });
   overview = createOverview($('ovmap'), tuning, O);
   ring = createRing($('ring'), tuning, { name: [$('hudname')], hand: [$('hudhand')] });

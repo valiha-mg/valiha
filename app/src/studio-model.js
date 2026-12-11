@@ -1,6 +1,7 @@
 // Studio model: drafts, edit commands, undo history, clipboard, validation, storage. Pure, no DOM.
 // A draft holds beats (quarter notes) and string indexes, not ticks, seconds or MIDI numbers.
-import { COMMENT_MAX, readComments } from './lesson.js';
+import { COMMENT_MAX, CREDIT_MAX, readComments } from './lesson.js';
+import { alignLyrics, LYRIC_MAX } from './lyrics.js';
 import { KEYS, noteLabel } from './tuning.js';
 import { t, tn, lang } from './i18n.js';
 
@@ -32,6 +33,7 @@ export function newDraft(now = Date.now()) {
     id: '', title: '', instruction: '', bpm: 72, beatsPerBar: 4,
     tuning: 'valiha-16', author: '', source: t('Exercice original'), licence: 'CC BY-SA 4.0',
     sections: [], comments: [], notes: [], motifs: [], blocks: [],
+    artist: '', origin: '', recording: '', lyricsSource: '', lyrics: [],
     updated: new Date(now).toISOString(),
   };
 }
@@ -241,6 +243,7 @@ export function cleanNotes(ids, grid, tuning) {
 const FIELDS = {
   title: t('le titre'), id: t("l'identifiant"), instruction: t('la consigne'), bpm: t('le tempo'),
   beatsPerBar: t('les temps par mesure'), author: t("l'auteur"), source: t('la source'), tuning: t("l'accord"),
+  artist: t("l'artiste"), origin: t("l'origine"), recording: t("l'enregistrement d'origine"), lyricsSource: t('la source des paroles'),
 };
 
 // A new title also changes the id while the id still follows the title.
@@ -270,16 +273,24 @@ export function setComments(list) {
   });
 }
 
+// list: [{ startBeat, text, translation }], the lines of the lyrics. Sorted by start.
+export function setLyrics(list) {
+  return cmd(t('modifier les paroles'), (d) => {
+    const lyrics = [...list].sort((a, b) => a.startBeat - b.startBeat)
+      .map((l) => ({ startBeat: clean(l.startBeat), text: l.text, translation: l.translation ?? '' }));
+    return JSON.stringify(lyrics) === JSON.stringify(d.lyrics) ? d : { ...d, lyrics };
+  });
+}
+
 // "mesure 3, temps 1,5": a beat as bar and beat in the bar, both from 1.
 export function barBeat(beat, perBar) {
   const bar = Math.floor(clean(beat / perBar) + 1e-9);
   return t('mesure {bar}, temps {beat}', { bar: bar + 1, beat: fmtBeat(beat - bar * perBar + 1) });
 }
+// "Mesure 3, temps 1".
+export const fmtAt = (beat, perBar) => { const a = barBeat(beat, perBar); return `${a[0].toUpperCase()}${a.slice(1)}`; };
 // "Mesure 3, temps 1 à mesure 5, temps 1".
-export const fmtRange = (start, end, perBar) => {
-  const a = barBeat(start, perBar);
-  return t('{start} à {end}', { start: `${a[0].toUpperCase()}${a.slice(1)}`, end: barBeat(end, perBar) });
-};
+export const fmtRange = (start, end, perBar) => t('{start} à {end}', { start: fmtAt(start, perBar), end: barBeat(end, perBar) });
 
 // Grid 0 means free placement: the beat rounds to one tick.
 export const snap = (beat, grid) => {
@@ -522,7 +533,8 @@ export function inMotif(c, blockId, tuning) {
 
 // A linked repeat of section k right after it (L = its length):
 // 1. The free notes that start in the section become one motif named as the section, with one block at its start.
-// 2. Every free note, block, section and comment that starts at the section end or later moves L beats later.
+// 2. Every free note, block, section, comment and line of the lyrics that starts at the section end or later moves L
+//    beats later.
 // 3. Each block that starts in the section gets a copy L beats later, and the section "<name> (reprise)" covers the copy.
 export function repriseSection(k) {
   const c = cmd(t('reprendre le passage'), (d) => {
@@ -543,6 +555,7 @@ export function repriseSection(k) {
       sections: [...x.sections.map(range), { name: t('{name} (reprise)', { name }), startBeat: end, endBeat: clean(end + L) }]
         .sort((a, b) => a.startBeat - b.startBeat),
       comments: x.comments.map(range),
+      lyrics: (x.lyrics ?? []).map((l) => (later(l.startBeat) ? { ...l, startBeat: clean(l.startBeat + L) } : l)),
     };
   });
   return c;
@@ -550,7 +563,8 @@ export function repriseSection(k) {
 
 // The passage order. Sections by start make segments: segment i is [start i, start i+1), the last one ends at
 // the later of its end and the song end. Segment k goes to place `to`, then the segments follow one another from
-// the first start, with their free notes, blocks and comments (by their start). Content before the first start stays.
+// the first start, with their free notes, blocks, comments and lines of the lyrics (by their start). Content before
+// the first start stays.
 export function moveSection(k, to) {
   const c = cmd(t('déplacer le passage'), (d) => {
     const secs = [...d.sections].sort((a, b) => a.startBeat - b.startBeat), n = secs.length;
@@ -577,6 +591,7 @@ export function moveSection(k, to) {
       sections: secs.map((s, i) => ({ ...s, startBeat: clean(s.startBeat + shift[i]), endBeat: clean(s.endBeat + shift[i]) }))
         .sort((a, b) => a.startBeat - b.startBeat),
       comments: d.comments.map(range).sort((a, b) => a.startBeat - b.startBeat),
+      lyrics: (d.lyrics ?? []).map((l) => ({ ...l, startBeat: move(l.startBeat) })).sort((a, b) => a.startBeat - b.startBeat),
     };
   });
   return c;
@@ -725,8 +740,8 @@ export function applyLayers(ids, tuning) {
 
 // errors block the export: [{ field, text }]. warnings do not: [{ ids, beat, text }], sorted by beat. Warnings on block
 // notes use their expanded ids; the warning of notes out of the strings also has `block` (the block id).
-// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'notes' | 'sections' | 'section-<k>' | 'comment-<k>'
-// | 'motif-<motif id>' | 'block-<block id>'.
+// field: 'title' | 'id' | 'bpm' | 'instruction' | 'author' | 'source' | 'artist' | 'origin' | 'recording' | 'lyricsSource'
+// | 'notes' | 'sections' | 'section-<k>' | 'comment-<k>' | 'lyric-<k>' | 'motif-<motif id>' | 'block-<block id>'.
 export function validate(d, tuning) {
   const errors = [], warnings = [];
   const err = (field, text) => errors.push({ field, text });
@@ -737,6 +752,12 @@ export function validate(d, tuning) {
   if (d.instruction.length > INSTRUCTION_MAX) err('instruction', t('La consigne dépasse {max} caractères.', { max: INSTRUCTION_MAX }));
   if (!d.author.trim()) err('author', t("Indiquez l'auteur de la leçon."));
   if (!d.source.trim()) err('source', t('Indiquez la source de la musique.'));
+  if ((d.artist ?? '').trim().length > CREDIT_MAX) err('artist', t("L'artiste dépasse {max} caractères.", { max: CREDIT_MAX }));
+  if ((d.origin ?? '').trim().length > CREDIT_MAX) err('origin', t("L'origine dépasse {max} caractères.", { max: CREDIT_MAX }));
+  const rec = (d.recording ?? '').trim();
+  if (rec && !RECORDING.test(rec)) err('recording', t("L'adresse de l'enregistrement commence par https://."));
+  if (d.lyrics?.length && !(d.lyricsSource ?? '').trim()) err('lyricsSource', t('Indiquez la source des paroles et leur licence.'));
+  const sung = d.lyrics?.length ? draftToLesson(d, tuning) : null; // The lyrics on the notes, as the learner gets them.
   motifsOf(d).forEach((m, k) => {
     if (!m.name.trim()) err(`motif-${m.id}`, t('Donnez un nom au motif {n}.', { n: k + 1 }));
     if (m.notes.length > MOTIF_MAX || m.notes.some((n) => !(n.id >= 1 && n.id <= MOTIF_MAX))) {
@@ -769,6 +790,18 @@ export function validate(d, tuning) {
     else if (text.length > COMMENT_MAX) err(`comment-${k}`, t('Le commentaire {n} dépasse {max} caractères.', { n: k + 1, max: COMMENT_MAX }));
     if (!(c.startBeat < c.endBeat)) err(`comment-${k}`, t('La fin du commentaire {n} doit venir après son début.', { n: k + 1 }));
     else if (d.notes.length && c.endBeat > last + 1e-6) err(`comment-${k}`, t('Le commentaire {n} finit après la fin du morceau.', { n: k + 1 }));
+  });
+  (d.lyrics ?? []).forEach((l, k) => {
+    const n = k + 1, text = l.text.trim(), at = (x) => Math.abs(x - l.startBeat) < 1e-6, before = errors.length;
+    if (!text) err(`lyric-${k}`, t('Écrivez le texte de la ligne {n} des paroles.', { n }));
+    else if (text.length > LYRIC_MAX) err(`lyric-${k}`, t('La ligne {n} des paroles dépasse {max} caractères.', { n, max: LYRIC_MAX }));
+    if ((l.translation ?? '').trim().length > LYRIC_MAX) err(`lyric-${k}`, t('La traduction de la ligne {n} dépasse {max} caractères.', { n, max: LYRIC_MAX }));
+    if (d.lyrics.slice(0, k).some((x) => at(x.startBeat))) err(`lyric-${k}`, t('La ligne {n} des paroles commence au même temps que la ligne avant elle.', { n }));
+    if (!(l.startBeat >= 0) || (d.notes.length && l.startBeat > last - 1e-6)) err(`lyric-${k}`, t('La ligne {n} des paroles commence après la fin du morceau.', { n }));
+    if (errors.length > before) return;
+    const line = sung.lyrics.find((x) => at(x.start / sung.beat));
+    if (!line) err(`lyric-${k}`, t("La ligne {n} des paroles n'a pas de syllabe.", { n }));
+    else if (line.syllables.some((s) => s.start === null)) err(`lyric-${k}`, t('Ligne {n} des paroles : trop de syllabes pour les notes de cette ligne.', { n }));
   });
 
   // A hand plays two strings at once at most.
@@ -807,6 +840,13 @@ export function validate(d, tuning) {
 
 /* ---------- Learner view of a draft ---------- */
 
+const RECORDING = /^https:\/\/\S+$/; // The URL of an original recording (FORMAT.md 1.5), as parseLesson.
+// A text of the draft as parseLesson reads it: trimmed, null when empty or over `max` characters.
+const text = (v, max = Infinity) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return s && s.length <= max ? s : null;
+};
+
 // Same shape as parseLesson in lesson.js, so that the lanes view draws a draft as the learner sees it.
 export function draftToLesson(d, tuning) {
   const sec = 60 / d.bpm;
@@ -824,6 +864,11 @@ export function draftToLesson(d, tuning) {
     notes,
     sections: d.sections.map((s) => ({ name: s.name, start: s.startBeat * sec, end: s.endBeat * sec })),
     comments: readComments(d.comments, (b) => b * sec, end + 1),
+    artist: text(d.artist, CREDIT_MAX),
+    origin: text(d.origin, CREDIT_MAX),
+    recording: RECORDING.test(text(d.recording) ?? '') ? text(d.recording) : null,
+    lyricsSource: text(d.lyricsSource),
+    lyrics: alignLyrics(d.lyrics, notes, (b) => b * sec, end + 1), // On the onsets of layer 1.
     unplayable: [],
   };
 }
@@ -834,17 +879,17 @@ export const CHIPS = ['lessons', 'motifs', 'templates', 'favs']; // Chips of the
 export const SORTS = ['recent', 'name']; // Sort of the explorer.
 
 // Options of the page: tool, grid step, snap to grid, strum spread in ms, the two parts of the right column
-// (learner preview, lesson panel) from 1280 px, the big learner preview (zoom), the chip and the sort of the explorer,
-// and the last choices of the arpeggio panel. Invalid values give the default.
+// (learner preview, lesson panel) from 1280 px, the big learner preview (zoom), the lyrics band of the roll, the chip and
+// the sort of the explorer, and the last choices of the arpeggio panel. Invalid values give the default.
 export function readView(v) {
-  const view = { tool: 'select', layer: 1, grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null,
+  const view = { tool: 'select', layer: 1, grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, lyrics: true, arrival: null,
     chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 1 / 2, bars: 1 } };
   if (TOOLS.includes(v?.tool)) view.tool = v.tool;
   if ([1, 2, 3].includes(v?.layer)) view.layer = v.layer;
   if (GRIDS.includes(v?.grid)) view.grid = v.grid;
   if (typeof v?.snap === 'boolean') view.snap = v.snap;
   if (STRUM_MS.includes(v?.strumMs)) view.strumMs = v.strumMs;
-  for (const k of ['preview', 'panel', 'zoom']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
+  for (const k of ['preview', 'panel', 'zoom', 'lyrics']) if (typeof v?.[k] === 'boolean') view[k] = v[k];
   if (CHIPS.includes(v?.chip)) view.chip = v.chip;
   if (SORTS.includes(v?.sort)) view.sort = v.sort;
   if (ARRIVALS.includes(v?.arrival)) view.arrival = v.arrival; // null: the arrival of the learner settings.
@@ -868,7 +913,7 @@ export function loadStore(storage) {
     const v = JSON.parse((storage ?? globalThis.localStorage).getItem(STORE_KEY));
     if (v && Array.isArray(v.drafts)) {
       const drafts = v.drafts.filter((d) => d && typeof d.uid === 'string' && Array.isArray(d.notes) && Array.isArray(d.sections))
-        .map((d) => ({ ...newDraft(0), ...d, comments: list(d.comments), motifs: list(d.motifs), blocks: list(d.blocks),
+        .map((d) => ({ ...newDraft(0), ...d, comments: list(d.comments), motifs: list(d.motifs), blocks: list(d.blocks), lyrics: list(d.lyrics),
           tuning: KEYS.some((k) => k.tuning === d.tuning) ? d.tuning : 'valiha-16' }));
       return pruneKeys({ drafts, open: typeof v.open === 'string' ? v.open : null, view: readView(v.view),
         templates: list(v.templates).filter(isTemplate), favs: keys(v.favs), recents: keys(v.recents).slice(0, RECENT_MAX) });

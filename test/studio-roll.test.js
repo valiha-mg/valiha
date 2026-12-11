@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildTuning } from '../app/src/tuning.js';
-import { newDraft, createHistory, removeNotes, removeBlocks, makeMotif, moveNotes, shiftBlocks } from '../app/src/studio-model.js';
-import { vibration, chain, what, selText, repeatSpan, copyClip, pasteClip, movedIndex, withLayer } from '../app/src/studio-roll.js';
+import { newDraft, createHistory, removeNotes, removeBlocks, makeMotif, moveNotes, shiftBlocks, draftToLesson } from '../app/src/studio-model.js';
+import { vibration, chain, what, selText, repeatSpan, copyClip, pasteClip, movedIndex, withLayer, lyricMarks } from '../app/src/studio-roll.js';
 
 const tuning = buildTuning(JSON.parse(fs.readFileSync(new URL('../app/tunings/valiha-16.json', import.meta.url))));
 
@@ -112,4 +112,15 @@ test('movedIndex: the place of each passage after one passage moves', () => {
   assert.deepEqual(order(0, 2), [2, 0, 1, 3]);
   assert.deepEqual(order(3, 1), [0, 2, 3, 1]);
   assert.deepEqual(order(1, 1), [0, 1, 2, 3]);
+});
+
+test('lyricMarks: each syllable at the beat of its note, with its chord; a syllable with no note has no place', () => {
+  // Onsets of layer 1: beat 0 (a chord of 2 notes), 1 and 3. The note of layer 2 at beat 2 is not an onset.
+  const d = {
+    ...newDraft(1), bpm: 90,
+    notes: [[1, 0], [3, 0], [2, 1], [4, 2, 2], [5, 3]].map(([string, beat, layer], k) => withLayer({ id: k + 1, string, beat, length: 1 }, layer ?? 1)),
+    lyrics: [{ startBeat: 0, text: '[Do]Frè-re _ [Sol]Jac-ques', translation: '' }],
+  };
+  assert.deepEqual(lyricMarks(draftToLesson(d, tuning)), [{ beat: 0, text: 'Frè', chord: 'Do' }, { beat: 1, text: 're', chord: null }]);
+  assert.deepEqual(lyricMarks(null), []);
 });

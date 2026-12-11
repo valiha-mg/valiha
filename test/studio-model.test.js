@@ -7,7 +7,7 @@ import { parseLesson } from '../app/src/lesson.js';
 import {
   newDraft, slugify, createHistory, addNotes, removeNotes, moveNotes, resizeNotes, setMeta, setSections,
   snap, copyNotes, paste, duplicate, sectionsOverlap, validate, draftToLesson, loadStore, saveStore, nextId, STORE_KEY,
-  quantize, strum, readView, cleanTake, cleanNotes, setComments, fmtRange, songEnd, expand, blockSpan, blocksIn,
+  quantize, strum, readView, cleanTake, cleanNotes, setComments, setLyrics, fmtRange, fmtAt, songEnd, expand, blockSpan, blocksIn,
   repeatNotes, repeatBlocks, shiftBlocks, moveBlocks, removeBlocks, makeMotif, placeMotif, motifFromTemplate, detachBlock,
   renameMotif, removeMotif, inMotif, repriseSection, moveSection, arpeggioNotes, addArpeggio, chordsToArpeggio,
   addTemplate, removeTemplate, renameTemplate, itemKey, readKey, findItem, toggleFav, pushRecent, pruneKeys, RECENT_MAX,
@@ -229,15 +229,15 @@ test('storage: never throws, keeps the drafts and the open draft', () => {
   assert.deepEqual(loadStore(broken), { drafts: [], open: null, view: readView(), templates: [], favs: [], recents: [] });
   assert.equal(saveStore({ drafts: [] }, broken), false);
   const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', layer: 1, grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, arrival: null, chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 0.5, bars: 1 } }, templates: [], favs: [], recents: [] });
+  assert.deepEqual(loadStore(storage), { drafts: [], open: null, view: { tool: 'select', layer: 1, grid: 0.5, snap: true, strumMs: 40, preview: true, panel: true, zoom: false, lyrics: true, arrival: null, chip: 'lessons', sort: 'recent', arp: { size: 3, figure: 'up', step: 0.5, bars: 1 } }, templates: [], favs: [], recents: [] });
   assert.ok(saveStore({ drafts: [draft()], open: 'd-1' }, storage));
   const back = loadStore(storage);
   assert.deepEqual(back.drafts[0], draft());
   assert.equal(back.open, 'd-1');
-  const kept = { tool: 'strum', layer: 2, grid: 1 / 3, snap: false, strumMs: 60, preview: false, panel: true, zoom: true, arrival: 'in', chip: 'favs', sort: 'name', arp: { size: 4, figure: 'alberti', step: 1 / 3, bars: 4 } };
+  const kept = { tool: 'strum', layer: 2, grid: 1 / 3, snap: false, strumMs: 60, preview: false, panel: true, zoom: true, lyrics: false, arrival: 'in', chip: 'favs', sort: 'name', arp: { size: 4, figure: 'alberti', step: 1 / 3, bars: 4 } };
   saveStore({ drafts: [], open: null, view: kept }, storage);
   assert.deepEqual(loadStore(storage).view, kept);
-  assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50, preview: 'non', panel: 0, zoom: 1, arrival: 'haut', chip: 'tout', sort: 'date' }), readView());
+  assert.deepEqual(readView({ tool: 'gomme', grid: 0.3, snap: 'non', strumMs: 50, preview: 'non', panel: 0, zoom: 1, lyrics: 'oui', arrival: 'haut', chip: 'tout', sort: 'date' }), readView());
   assert.equal(readView({ arrival: 'fall' }).arrival, 'fall');
   assert.equal(readView({ layer: 3 }).layer, 3);
   assert.equal(readView({ layer: 4 }).layer, 1);
@@ -341,6 +341,47 @@ test('comments: draftToLesson in seconds, old drafts read as no comment, range i
   assert.deepEqual(loadStore(storage).drafts[0].comments, []);
   assert.equal(fmtRange(8, 13.5, 4), 'Mesure 3, temps 1 à mesure 4, temps 2,5');
   assert.equal(fmtRange(0, 3, 3), 'Mesure 1, temps 1 à mesure 2, temps 1');
+});
+
+test('lyrics: new and old drafts, setLyrics, draftToLesson as parseLesson, validate, reprise and passage order', () => {
+  assert.deepEqual(['artist', 'origin', 'recording', 'lyricsSource', 'lyrics'].map((k) => newDraft(1)[k]), ['', '', '', '', []]);
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const { lyrics, artist, ...old } = draft();
+  saveStore({ drafts: [old], open: null }, storage);
+  const read = loadStore(storage).drafts[0];
+  assert.deepEqual([read.lyrics, read.artist], [[], '']);
+
+  // Onsets of layer 1 in draft(): beat 2 (a chord of 2 notes), 3 and 4.
+  const d = { ...draft(), artist: ' Traditionnel ', origin: 'France', recording: 'https://example.org/a.ogg', lyricsSource: 'Domaine public' };
+  const h = createHistory(d);
+  assert.ok(h.push(setLyrics([{ startBeat: 4, text: 'dor', translation: '' }, { startBeat: 2, text: '[Do]Frè-re', translation: 'Brother' }])));
+  assert.equal(h.undoLabel, 'modifier les paroles');
+  assert.deepEqual(h.draft.lyrics.map((l) => l.startBeat), [2, 4]);
+  assert.equal(h.push(setLyrics(h.draft.lyrics)), false);
+  const l = draftToLesson(h.draft, tuning);
+  assert.deepEqual([l.artist, l.origin, l.recording, l.lyricsSource], ['Traditionnel', 'France', 'https://example.org/a.ogg', 'Domaine public']);
+  assert.deepEqual(l.lyrics.map((x) => [x.text, x.translation, x.syllables.map((s) => [s.text, s.chord, Math.round(s.start / l.beat)])]),
+    [['Frère', 'Brother', [['Frè', 'Do', 2], ['re', null, 3]]], ['dor', null, [['dor', null, 4]]]]);
+  assert.deepEqual(draftToLesson(draft(), tuning).lyrics, []);
+  assert.equal(draftToLesson({ ...draft(), recording: 'http://example.org' }, tuning).recording, null);
+  assert.deepEqual(validate(h.draft, tuning).errors, []);
+
+  const errs = (x) => validate({ ...h.draft, ...x }, tuning).errors.map((e) => [e.field, e.text]);
+  assert.deepEqual(errs({ lyricsSource: ' ' }), [['lyricsSource', 'Indiquez la source des paroles et leur licence.']]);
+  assert.deepEqual(errs({ recording: 'http://example.org' }), [['recording', "L'adresse de l'enregistrement commence par https://."]]);
+  assert.deepEqual(errs({ artist: 'a'.repeat(81) }).map((e) => e[0]), ['artist']);
+  assert.deepEqual(errs({ lyrics: [{ startBeat: 2, text: 'Frè-re Jac', translation: '' }, { startBeat: 3, text: 'ques', translation: '' }] }),
+    [['lyric-0', 'Ligne 1 des paroles : trop de syllabes pour les notes de cette ligne.']]);
+  assert.deepEqual(errs({ lyrics: [{ startBeat: 2, text: ' ', translation: '' }] }), [['lyric-0', 'Écrivez le texte de la ligne 1 des paroles.']]);
+  assert.deepEqual(errs({ lyrics: [{ startBeat: 2, text: 'a', translation: '' }, { startBeat: 2, text: 'b', translation: '' }] }).map((e) => e[0]), ['lyric-1']);
+  assert.deepEqual(errs({ lyrics: [{ startBeat: 7, text: 'a', translation: '' }] }), [['lyric-0', 'La ligne 1 des paroles commence après la fin du morceau.']]);
+  assert.deepEqual(errs({ lyrics: [{ startBeat: 2, text: '?', translation: '' }] }), [['lyric-0', "La ligne 1 des paroles n'a pas de syllabe."]]);
+  assert.deepEqual(errs({ lyricsSource: '', lyrics: [] }), []);
+
+  // A reprise of "Début" (0 to 4) moves the line at 4 by 4 beats; the passage order moves the lines with their passage.
+  assert.deepEqual(repriseSection(0).apply(h.draft).lyrics.map((x) => x.startBeat), [2, 8]);
+  assert.deepEqual(moveSection(1, 0).apply(h.draft).lyrics.map((x) => x.startBeat), [0, 4]);
+  assert.equal(fmtAt(9.5, 4), 'Mesure 3, temps 2,5');
 });
 
 /* ---------- Motifs and blocks ---------- */

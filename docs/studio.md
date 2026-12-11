@@ -4,7 +4,8 @@ The studio is the page `app/studio.html` of the same PWA. A teacher writes a
 lesson on the 16 strings, listens to it, sees it as the learner sees it, and
 exports the lesson folder for the library (`valiha-library/FORMAT.md`,
 format version 1.3: the field `tuning` gives the key, Do or Sol; the tracks
-"Palier 2" and "Palier 3" of `song.mid` give the layers). The studio needs no account and no server.
+"Palier 2" and "Palier 3" of `song.mid` give the layers; format 1.5 adds the song card and the lyrics). The studio
+needs no account and no server.
 
 ## Files
 
@@ -12,15 +13,16 @@ format version 1.3: the field `tuning` gives the key, Do or Sol; the tracks
 |---|---|
 | `app/studio.html` | Page: header, quick access (left column), overview, toolbar, roll, status line, right column (learner preview, lesson panel with its tabs), explorer, dialogs, menus. |
 | `app/studio.css` | Studio rules only. Tokens, fonts, `.btn`, `.ibtn`, `.pill`, `.label`, `.popover` and the ring rules (`.str`, `.rot`, `.handpic`, `.radial`, `.ringhud`) come from `style.css`. Hand palette from `settings.css`. |
-| `app/src/studio.js` | Page logic: drafts, autosave, theme, overview, form, sections tab, comments tab and editor, quick access, explorer, motifs tab, motif edit mode, block bar, arpeggio panel, transport, learner preview and big preview, right column, import, export, menus, drop zone. |
-| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`, `withLayer`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
+| `app/src/studio.js` | Page logic: drafts, autosave, theme, overview, form, sections tab, comments tab and editor, lyrics tab and editor, quick access, explorer, motifs tab, motif edit mode, block bar, arpeggio panel, transport, learner preview and big preview, right column, import, export, menus, drop zone. |
+| `app/src/studio-roll.js` | Piano roll on one canvas (`createRoll`), the valiha laid flat, with blocks and the motif edit mode. Pure helpers: `vibration`, `chain`, `what`, `selText`, `repeatSpan`, `movedIndex`, `copyClip`, `pasteClip`, `withLayer`, `lyricMarks`. Imports `rgb`, `rgba`, `hash`, `soft` from `radial.js`. |
 | `app/src/studio-model.js` | Pure: draft, commands, undo history, snap, clipboard, `cleanTake`, motifs and blocks (`expand`), passages, arpeggios, validation, `draftToLesson`, `fmtRange`, storage, templates, favourites and recent items. |
 | `app/src/studio-capture.js` | Pure: entry by the valiha (`takeGroups`, `attackBeat`, `hearingPitches`, `addSound`, `ignored`, `clickStrings`) and by the MIDI keyboard (`keyBeat`, `keyLength`). |
 | `app/src/takes.js` | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`), shared with the learner app. See "Prise audio". |
 | `app/src/studio-midi.js` | Pure: `readMidi`, `fitCount`, `bestShift`, `bestKey`, `nearestString`, `mapNotes`, `draftToMidi`, `lessonMeta`, `lessonJson`, `lessonToDraft`, `crc32`, `zipStore`, `toBase64`, `pitchLabel`. |
 | `test/studio-model.test.js`, `test/studio-midi.test.js`, `test/studio-capture.test.js`, `test/studio-roll.test.js` | `npm test`. |
 
-Read only reuse: `tuning.js` (`KEYS`), `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MAX`, `readComments`),
+Read only reuse: `tuning.js` (`KEYS`), `lesson.js` (`loadTuning`, `loadPath`, `COMMENT_MAX`, `CREDIT_MAX`, `readComments`),
+`lyrics.js` (`alignLyrics`, `LYRIC_MAX`),
 `audio.js` (`createAudio`, `unlock`, `pluck`, `click`, `sound`, `SOUNDS`, `soundOf`; the metronome button
 hides when `click` is missing),
 `lanes.js` (`createOverview`), `ring.js` (`createRing`), `radial.js`
@@ -43,6 +45,8 @@ tuning), not MIDI numbers.
   tuning: 'valiha-16', author: '', source: 'Exercice original', licence: 'CC BY-SA 4.0',
   sections: [{ name: 'Montée', startBeat: 0, endBeat: 8 }],
   comments: [{ startBeat: 8, endBeat: 12, text: 'Main gauche plus légère ici.' }],
+  artist: 'Traditionnel', origin: 'France', recording: '', lyricsSource: 'Paroles traditionnelles, domaine public',
+  lyrics: [{ startBeat: 0, text: '[Do]Frè-re Jac-ques,', translation: '' }],
   notes: [{ id: 1, string: 4, beat: 2, length: 0.5 }, { id: 2, string: 11, beat: 2.5, length: 0.5, layer: 2 }],
   motifs: [{ id: 'm-1', name: 'Appel', length: 4, notes: [{ id: 1, string: 4, beat: 0, length: 0.5 }] }],
   blocks: [{ id: 1, motif: 'm-1', beat: 8, shift: 0 }],
@@ -61,7 +65,8 @@ A new draft (`newDraft`) has an empty id, title and instruction, `bpm` 72,
 `beatsPerBar` 4, no section, no comment and no note. The studio fills the
 author from the most recent draft. A draft saved before the comments (no
 `comments` field, or not an array) reads as `comments: []` (`loadStore`).
-In the same way, a draft with no `motifs` or `blocks` array reads as `[]`.
+In the same way, a draft with no `motifs`, `blocks` or `lyrics` array reads as `[]`, and a draft with no `artist`,
+`origin`, `recording` or `lyricsSource` reads as `''` (the values of `newDraft`).
 
 `notes` are the free notes. `motifs` and `blocks` hold the repeated figures:
 see "Motifs and blocks". `layer` (format 1.3) is 2 or 3; a note of layer 1
@@ -70,6 +75,11 @@ has no `layer` key. Free notes and motif notes both have it. See "Layers".
 `comments` (format 1.1): the comments of the teacher on time ranges, in
 beats, sorted by `startBeat`. Two comments can overlap. A comment is never on
 one note. UI word: "commentaire" (a "note" is a musical note).
+
+`artist`, `origin`, `recording`, `lyricsSource` and `lyrics` (format 1.5): the
+song card and the lyrics. Strings, `''` when empty. `lyrics` is the lines of the
+lyrics, `{ startBeat, text, translation }` (`translation` `''` when there is
+none), sorted by `startBeat`, in beats. See "Lyrics and song card".
 
 ## Commands and history
 
@@ -89,6 +99,7 @@ undo restores the previous state exactly. One gesture is one command.
 | `setMeta(key, value)` | modifier le titre, l'identifiant, ... `setMeta('tuning', id)`: modifier l'accord. |
 | `setSections(list)` | modifier les passages (sorted by start) |
 | `setComments(list)` | modifier les commentaires (sorted by start, beats cleaned). One save or one delete of the editor is one command. |
+| `setLyrics(list)` | modifier les paroles (sorted by start, beats cleaned). One save or one delete of the line editor is one command. |
 | `paste(clip, atBeat)`, `duplicate(ids)` | coller ..., dupliquer ... |
 | `cleanNotes(ids, grid, tuning)` | nettoyer ... `cleanTake` on the chosen notes. See "Entry by the valiha". |
 | `addNotes(notes, label)` of a take | enregistrer une note / enregistrer n notes |
@@ -142,18 +153,31 @@ text ("Écrivez le texte du commentaire k."), text over 200 characters after
 trim ("Le commentaire k dépasse 200 caractères."), start not before end ("La
 fin du commentaire k doit venir après son début."), end after the lesson end
 ("Le commentaire k finit après la fin du morceau."). The field of a comment
-error is `comment-<k>`. Warnings do not
+error is `comment-<k>`. Song card and lyrics: artist or origin over 80
+characters after trim (fields `artist`, `origin`), a recording that is not an
+`https://` URL ("L'adresse de l'enregistrement commence par https://.", field
+`recording`), lyrics with no source ("Indiquez la source des paroles et leur
+licence.", field `lyricsSource`). A line of the lyrics (field `lyric-<k>`):
+no text, text or translation over 300 characters after trim, the same start
+as a line before it, a start after the lesson end, no syllable, or a syllable
+with no onset of layer 1 left in its line ("Ligne k des paroles : trop de
+syllabes pour les notes de cette ligne.", from `draftToLesson`). Warnings do not
 block: more than 2 notes of one hand at one beat, first note before beat 1,
 two notes that overlap on one string. Each warning has `ids` and `beat`.
 For motifs and blocks, see "Motifs and blocks".
 
 `draftToLesson(draft, tuning)` reads `expand(draft, tuning)` and returns the shape of `parseLesson`, so that
 `createLanes` draws the draft as the learner app does. Its `comments` come
-from `readComments` of `lesson.js`: in seconds, invalid ones skipped.
+from `readComments` of `lesson.js`: in seconds, invalid ones skipped. Its
+`artist`, `origin`, `recording`, `lyricsSource` and `lyrics` follow
+`parseLesson`: trimmed strings or null (a recording that is not `https://`
+gives null), `lyrics` from `alignLyrics` of `lyrics.js` on the notes of
+layer 1, in seconds.
 
 `fmtRange(startBeat, endBeat, beatsPerBar)`: a range in bars and beats, both
 from 1, for the comments tab and the editor. Example with 4 beats per bar,
-8 to 13.5: "Mesure 3, temps 1 à mesure 4, temps 2,5".
+8 to 13.5: "Mesure 3, temps 1 à mesure 4, temps 2,5". `fmtAt(beat,
+beatsPerBar)`: one beat, "Mesure 3, temps 2,5", for the lyrics tab and editor.
 
 ## Motifs and blocks
 
@@ -266,8 +290,8 @@ block beat) and `block` (the block id).
      section ("Passage k" when the name is empty; " 2" is added when the
      name exists), with `start` = the section start and `span` = L (the rule
      of `makeMotif`).
-  2. Every free note, block, section and comment that starts at the section
-     end or later moves L beats later.
+  2. Every free note, block, section, comment and line of the lyrics that
+     starts at the section end or later moves L beats later.
   3. Each block that starts in the section gets a copy L beats later (same
      motif, same shift), and a new section "<name> (reprise)" covers
      `[end, end + L]`.
@@ -275,7 +299,7 @@ block beat) and `block` (the block id).
   segments: segment i is `[start i, start i+1)`, the last one ends at the
   later of its end and `songEnd`. Segment k goes to place `to`, then the
   segments follow one another from the first start, with their content:
-  free notes, blocks and comments by their start. A section keeps its
+  free notes, blocks, comments and lines of the lyrics by their start. A section keeps its
   length and its offset in its segment. The content before the first start
   stays. `k` and `to` are indexes in start order (the order of
   `draft.sections`). Out of range or `k === to`: no change.
@@ -307,7 +331,7 @@ block beat) and `block` (the block id).
 
 | Key | Value |
 |---|---|
-| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, layer, grid, snap, strumMs, preview, panel, zoom, arrival, chip, sort, arp }, templates: [template], favs: [key], recents: [key] }`. `favs` and `recents`: see "Quick access and explorer"; a store with no such arrays reads with `[]`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `layer` is 1, 2 or 3, the active layer; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `zoom` is a boolean, the big preview; `chip` is `lessons`, `motifs`, `templates` or `favs` and `sort` is `recent` or `name`, the explorer; `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 1, 0.5, true, 40, true, true, false, null, `lessons`, `recent`, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
+| `valiha.studio.v1` | `{ drafts: [draft], open: uid or null, view: { tool, layer, grid, snap, strumMs, preview, panel, zoom, lyrics, arrival, chip, sort, arp }, templates: [template], favs: [key], recents: [key] }`. `favs` and `recents`: see "Quick access and explorer"; a store with no such arrays reads with `[]`. `templates`: the motif models shared by all drafts, `{ id: 't-1', name, length, notes }` (see "Motifs and blocks"); `loadStore` drops a template with no string `id` or `name`, no `length` over 0 or no `notes` array. `view` keeps the options of the page: `tool` is `select`, `pencil` or `strum`; `layer` is 1, 2 or 3, the active layer; `grid` is one of `GRIDS`; `snap` is a boolean; `strumMs` is 20, 40, 60 or 90; `preview` and `panel` are booleans, the learner preview and the lesson panel open in the right column from 1280 px (see "Layout"); `zoom` is a boolean, the big preview; `lyrics` is a boolean, the lyrics band of the roll ("Paroles sur la grille"); `chip` is `lessons`, `motifs`, `templates` or `favs` and `sort` is `recent` or `name`, the explorer; `arrival` is `fall`, `out`, `in` or null (the arrival of the learner settings), the switch of the learner preview. `arp` is `{ size, figure, step, bars }`, the last choices of the arpeggio panel: `size` 3 or 4, `figure` one of `FIGURES`, `step` one of `ARP_STEPS` (1/2, 1/3, 1/4), `bars` one of `ARP_BARS` (1, 2, 4). `readView` replaces each invalid value by its default (`select`, 1, 0.5, true, 40, true, true, false, true, null, `lessons`, `recent`, and for `arp` 3, `up`, 1/2, 1). A view change writes the store at once, with no "saved" message. Autosave 500 ms after the last change, and on `pagehide`. When the write fails, a toast says so; the studio still works in memory. |
 | `valiha.preview.v1` | `{ meta, midi }`: `meta` is the `lesson.json` object of the draft (`id` "apercu" and `title` "Sans titre" when empty, sections with start not before end removed), `midi` is the base64 string of the `song.mid` bytes. Written by "Essayer dans l'appli élève" (inactive with no note), which then opens `index.html?preview` in a new tab. The learner app plays and scores the lesson and saves no progress (`docs/learner-app.md`, "Studio preview"). |
 | `valiha.settings.v1` | The lamp button writes `theme` (see "Layout"), "Son du valiha" writes `sound`, "Octave du clavier" writes `midiOctave` (the learner app uses the same settings). Read only: hand palette of the learner app, `micGain` and `micLatencyMs` for the entry by the valiha, `arrival`, `effects`, `handGuide`, `handPictures` and `fingering` for the learner preview. |
 | `valiha.instruments.v1` | Read only: the valiha of the learner (`loadInstruments`). The entry by the valiha hears its pitches. |
@@ -331,12 +355,15 @@ draft, else the most recent one).
 ## Export
 
 - `lessonJson(draft)`: keys in the order of FORMAT.md (`id, title,
-  instruction, tuning, bpm, sections, comments, author, source, licence`;
+  instruction, tuning, bpm, sections, comments, artist, origin, recording,
+  lyrics, lyricsSource, author, source, licence`;
   `tuning` is the key of the draft, also in the preview, the share link and
   Mes disques),
   2-space indent, final newline. Text fields are trimmed. `comments` is there
   only when the draft has one or more (a lesson with no comment stays a
-  version 1 file).
+  version 1 file). `artist`, `origin`, `recording`, `lyrics` and
+  `lyricsSource` only when not empty after trim. A line of `lyrics` is
+  `{ startBeat, text }`, plus `translation` only when it is not empty.
 - `draftToMidi(draft, tuning)` (the tuning of the key of the draft, so a fa
   string in Sol writes fa♯): one tempo (`bpm`), time signature
   `[beatsPerBar, 4]` at tick 0, `ticks = round(beat * 480)`, velocity 0.8.
@@ -379,9 +406,10 @@ draft, else the most recent one).
 - Lesson folder: select `lesson.json` and `song.mid` together, or drop them.
   `lessonToDraft(meta, bytes, tuning)` builds a draft with the tuning of
   `meta.tuning` (Do when unknown); the draft takes the id of this tuning, comments included (sorted by start; a
-  version 1 file gives no comment). The test suite checks that the starter
-  lessons go from folder to draft to folder with the same notes, sections and
-  tempo, and that a folder with comments gives the same `lesson.json` again.
+  version 1 file gives no comment), the song card and the lyrics (lines sorted
+  by start, no translation gives `''`). The test suite checks that the starter
+  lessons go from folder to draft to folder with the same `lesson.json`, notes, sections and
+  tempo, and that a folder with comments or lyrics gives the same `lesson.json` again.
 - Lesson of the path ("Partir d'une leçon du parcours"): copies a starter
   lesson into a new draft. The draft keeps the id of the lesson, so that a
   fixed lesson exports to the same folder. The lesson of the path does not
@@ -430,6 +458,8 @@ px per beat by default, zoom 16 to 256.
   (`roll.light(i)`; the studio `pluck` calls it).
 - `prefers-reduced-motion` (read by the roll): no vibration and no flash.
   The played part stays lighter.
+- Lyrics band: see "Lyrics and song card". When it shows, it takes 30 px at
+  the bottom of the canvas and the rows share the rest.
 - Colours: the tokens in `o.C`, read at each frame, so a theme change shows
   on the next frame.
 
@@ -541,10 +571,61 @@ is in the range (`docs/learner-app.md`, "Comments").
   error. A click moves the playhead to the start, scrolls the roll to the pin
   and opens the editor. Empty: "Aucun commentaire. Faites un clic droit sur un
   passage de la bande ou sur des notes sélectionnées, puis choisissez
-  « Commenter »." Up, Down, Left and Right move between the 3 tabs.
+  « Commenter »." Up, Down, Left and Right move between the 4 tabs.
 - Export: an error of a comment in the export dialog opens the tab and the
   editor of this comment.
 - The preview and the share link carry the comments (`lessonMeta`).
+
+## Lyrics and song card
+
+The song card (`artist`, `origin`, `recording`, `lyricsSource`) and the lines
+of the lyrics (`lyrics`), format 1.5 of `FORMAT.md`. The learner app shows
+them in the tabs "Chanson" and "Paroles" of the lectern and in the karaoke
+band (`docs/learner-app.md`). A line has a start in beats and a text in the
+syntax of `lyrics.js`: each syllable takes the next onset of layer 1 from the
+start of its line. The teacher types no time for a syllable.
+
+- Tab "Paroles" (fourth tab of the form, after "Commentaires", same panel
+  rules): on top the fields "Artiste" and "Origine" (80 characters each, side
+  by side), "Enregistrement d'origine" (`type="url"`, an `https://` URL) and
+  "Source des paroles", each on a full row with its message line ("80
+  caractères au plus.", "Commence par https://.", "Source requise."). A
+  change is one command `setMeta`. Under them one row per line, as the
+  comments: the text on one line (the full text in the tooltip) and its start
+  under it (`fmtAt`). A row with an error has an alert icon, and the tooltip
+  gives the error. A click moves the playhead to the start and opens the
+  editor. Empty: "Aucune ligne. Placez la tête de lecture sur la première
+  note de la ligne, puis choisissez « Ajouter une ligne au curseur »." At
+  the bottom: "Ajouter une ligne au curseur" (the editor of a new line at the
+  playhead, on a whole beat; a line that starts there opens instead) and the
+  toggle "Paroles sur la grille" (`#lyricsbtn`, `aria-pressed`, kept in
+  `view.lyrics`). Up, Down, Left and Right move between the 4 tabs. In a
+  300 px column the tab text is 12 px, so that no tab is cut.
+- Editor (`#lyricpop`, the `.notepop` component of the comment editor, no
+  scroll): the label "Ligne des paroles" and the count "n / 300", "Texte" (3
+  lines, `maxlength` 300) with the syntax help under it ("- coupe les
+  syllabes, -- garde un trait d'union, _ prolonge, [Do] pose un accord"),
+  "Traduction, facultative" (300), "Début, en temps" (a number, the step of
+  the grid, and the start in bars and beats next to it), a trash button
+  "Supprimer" (only for a line that exists), "Annuler" and "Enregistrer".
+  "Enregistrer" is inactive with an empty text ("Écrivez le texte de la
+  ligne."), a start that is not a number of beats from 0, or the start of
+  another line ("Une autre ligne commence à ce temps."). It opens under the
+  section band at the line start; the roll scrolls there first. "Enregistrer":
+  the trimmed texts, one command `setLyrics`. "Supprimer": one command, then
+  the toast "Ligne supprimée" with "Annuler". Escape or a click outside
+  closes it with no change.
+- Roll: with "Paroles sur la grille" on and one line or more, a band of 30 px
+  under the rows ("Paroles" in the bridge column) shows each syllable under
+  its onset, and its chord above it in small mono type (`--muted`). A
+  syllable stops before the next one. A syllable with no onset does not show;
+  its line has the error. `lyricMarks(draftToLesson(draft))` gives the
+  syllables in beats (pure, tested). A click or a drag in the band moves the
+  playhead, as in the ruler.
+- Export: an error of a line opens the tab "Paroles" and the editor of this
+  line; an error of a song card field opens the tab and the field.
+- The preview and the share link carry the song card and the lyrics
+  (`lessonMeta`).
 
 ## Motifs in the studio
 
@@ -1043,7 +1124,7 @@ the toolbar, the roll and the status line; on the right the learner preview
   `lanes.js`; the ring is an SVG with a viewBox). The same button, P or
   Escape makes it small again; closing the preview ends it. The key P opens
   the preview first when it is closed. The roll gives its focus to the button.
-- Lesson panel: the tabs "Leçon", "Passages", "Commentaires" (a segmented
+- Lesson panel: the tabs "Leçon", "Passages", "Commentaires", "Paroles" (a segmented
   control) and the fields in two columns (title, id, instruction full width).
   Each field has a message line of fixed height under it: one line, a short
   text that fits a half column ("Titre requis.", "Minuscules, chiffres et
@@ -1054,8 +1135,8 @@ the toolbar, the roll and the status line; on the right the learner preview
   le début.", "Les passages se chevauchent.") and of the dialogs (MIDI import,
   lessons of the path). The dialogs open near the top of the window
   (`margin-top: 7dvh`), so that a dialog that grows does not move.
-  The form keeps its height when another tab shows; the passages and the
-  comments lie over it and only their list scrolls. A tab that opens
+  The form keeps its height when another tab shows; the passages, the
+  comments and the lyrics lie over it and only their list scrolls. A tab that opens
   (`selectTab`: new lesson, export error) opens the panel first.
 - Each part of the right column closes (its x button or its header toggle);
   with both closed the roll takes the width. From 1280 px their state is
