@@ -62,6 +62,7 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | ghost note | note fantôme | A note above the version of the learner: pale, played by the app, with no score. Not played while the microphone is on. |
 | layer proposal | proposer les paliers | Studio command (`applyLayers`, rules in `proposeLayers`): a layer for each chosen note. In short: the lead note of each chord (the note nearest to the melody) on a beat goes to layer 1, on a half beat to layer 2, the other notes to layer 3. |
 | path | parcours | An ordered list of lessons. All the lessons are open: no lock. |
+| report | signalement | A problem or an idea that a user sends to the author from the tab "Signaler" of the help (learner app and studio). `feedback.js`, `POST api/feedback`. A report not sent waits on the device (`valiha.feedback.v1`). |
 | learner | élève | A person who learns. |
 | teacher | enseignant | A person who writes lessons and follows a class. |
 | class | classe | A group of learners that a teacher follows. Paid service. |

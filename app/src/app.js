@@ -39,6 +39,7 @@ import { getTake, putTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
 import { lyricAt, syllableNotes, syllableGrade } from './lyrics.js';
 import { fingersFor, FINGER_LETTERS } from './fingers.js';
+import { mountFeedback } from './feedback.js';
 
 // The static text of the page in the interface language, before any code reads it.
 translatePage();
@@ -553,6 +554,7 @@ function bindTabs(list, select) {
 bindTabs($('keyhelp').querySelector('[role="tablist"]'), (tab) => {
   for (const x of tab.parentElement.children) $(x.getAttribute('aria-controls')).hidden = x !== tab;
 });
+mountFeedback($('help-panel-report'), 'app', () => lesson?.id ?? null); // Tab "Signaler": the current lesson or disc.
 
 // One toast at a time. Problems stay 5 s. action: the function of the button, or null. label: the text of the button.
 // The toast goes into the open modal dialog, else it stays under its backdrop (the top layer); it comes back to its

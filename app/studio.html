@@ -219,7 +219,7 @@
       <button class="ibtn" id="metro" type="button" aria-pressed="false" aria-label="Métronome" title="Métronome" hidden><svg class="i"><use href="#i-timer"/></svg></button>
       <button class="ibtn" id="takebtn" type="button" aria-pressed="true" aria-label="Prise audio : écouter le son enregistré avec les notes" title="Prise audio : écouter le son enregistré avec les notes" hidden><svg class="i"><use href="#i-wave"/></svg></button>
       <span class="st-sep"></span>
-      <button class="ibtn" id="keyhelpbtn" type="button" popovertarget="keyhelp" aria-label="Raccourcis clavier" title="Raccourcis clavier"><svg class="i"><use href="#i-help"/></svg></button>
+      <button class="ibtn" id="keyhelpbtn" type="button" popovertarget="keyhelp" aria-label="Aide" title="Aide"><svg class="i"><use href="#i-help"/></svg></button>
     </div>
     <div class="st-roll">
       <canvas id="roll" tabindex="0" aria-label="Notes de la leçon, une ligne par corde" aria-describedby="hint"></canvas>
@@ -452,14 +452,15 @@
 
 <div id="keyhelp" class="popover st-keyhelp" popover aria-labelledby="keyhelptitle">
   <div class="help-head">
-    <h2 id="keyhelptitle">Raccourcis du studio</h2>
+    <h2 id="keyhelptitle">Aide du studio</h2>
     <p class="help-author" data-i18n-html>Créé par <a href="https://donovan-ratefison.mg/" target="_blank" rel="noopener">Donovan Ratefison</a></p>
   </div>
-  <div class="st-tabs st-keytabs" role="tablist" aria-label="Raccourcis du studio">
+  <div class="st-tabs st-keytabs" role="tablist" aria-labelledby="keyhelptitle">
     <button role="tab" id="tab-keysroll" type="button" aria-selected="true" aria-controls="keys-roll">Grille des notes</button>
     <button role="tab" id="tab-keysall" type="button" aria-selected="false" aria-controls="keys-all" tabindex="-1">Studio, saisie et motifs</button>
+    <button role="tab" id="tab-keysreport" type="button" aria-selected="false" aria-controls="keys-report" tabindex="-1">Signaler</button>
   </div>
-  <!-- The two tabs share one cell: the popover keeps the height of the taller one and never scrolls. -->
+  <!-- The tabs share one cell: the popover keeps the height of the taller one and never scrolls. -->
   <div class="st-keypanes">
     <div class="st-keys" role="tabpanel" id="keys-roll" aria-labelledby="tab-keysroll">
       <p class="st-keysnote">Ils agissent quand la grille des notes a le focus. Ctrl est Cmd sur Mac.</p>
@@ -526,6 +527,8 @@
         </ul>
       </div>
     </div>
+    <!-- The report form (feedback.js, mountFeedback). -->
+    <div class="st-keys" role="tabpanel" id="keys-report" aria-labelledby="tab-keysreport" hidden></div>
   </div>
 </div>
 

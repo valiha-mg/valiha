@@ -75,6 +75,7 @@ Modules of `app/src/`:
 | `audio.js`, `lanes.js`, `input.js` | both | Sound, falling notes, keyboard and MIDI |
 | `ring.js`, `app.js` | learner | Ring view, state and game loop |
 | `settings.js`, `tour.js`, `calibrate.js` | learner (the studio reads the settings) | Settings dialog, guided tour, latency calibration |
+| `feedback.js` | both | Tab "Signaler" of the help: report form, `POST api/feedback`, queue of the reports not sent |
 | `disks.js`, `keep.js`, `takes.js` | learner (the studio uses `disks.js` and `takes.js`) | Mes disques, share link and zip import; keep what I just played; audio takes in IndexedDB |
 | `studio.js`, `studio-roll.js` | studio | Studio page and piano roll |
 | `studio-model.js`, `studio-midi.js` | studio | Pure: drafts, commands, undo, validation; MIDI import, export, zip |

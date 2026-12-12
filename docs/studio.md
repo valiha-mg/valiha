@@ -522,13 +522,15 @@ dialog or a popover (the arpeggio panel aside): E opens or closes the
 explorer, "/" goes to its search, P makes the learner preview big or small,
 Escape closes the explorer, then makes the big preview small.
 
-The keyboard help ("Raccourcis du studio", `#keyhelp`) has two tabs, so that
-it never scrolls (the two panes share one cell, the popover keeps the height
-of the taller one): "Grille des notes" (the keys of the roll) and "Studio,
-saisie et motifs" ("Partout dans le studio": E, /, the arrows and Enter of the
-explorer, P, Escape; the keys of the entry by the valiha and the MIDI keyboard; a short help
-"Motifs et blocs", 5 lines: create, place, edit once for all, repeat and
-shift, models). Arrows move between the tabs.
+The help ("Aide du studio", `#keyhelp`, header button "Aide") has three
+tabs, so that it never scrolls (the panes share one cell, the popover keeps
+the height of the tallest one): "Grille des notes" (the keys of the roll),
+"Studio, saisie et motifs" ("Partout dans le studio": E, /, the arrows and
+Enter of the explorer, P, Escape; the keys of the entry by the valiha and the
+MIDI keyboard; a short help "Motifs et blocs", 5 lines: create, place, edit
+once for all, repeat and shift, models) and "Signaler" (the report form of
+`feedback.js`, page `studio`, no lesson id; see `docs/learner-app.md`,
+"Reports"). Arrows move between the tabs.
 
 ## Comments
 
@@ -908,7 +910,7 @@ for the key-off.
   accord au clavier MIDI. ...", "Décompte d'une mesure, puis jouez au tempo au
   clavier MIDI. ...", "Prise en cours : jouez au tempo au clavier MIDI. ...".
   The hint line has its full text in its tooltip.
-- Raccourcis du studio, "Saisie au valiha": "Clavier MIDI : joue les cordes.
+- Aide du studio, "Saisie au valiha": "Clavier MIDI : joue les cordes.
   Pendant la saisie, écrit les notes."
 
 ## Key of the lesson

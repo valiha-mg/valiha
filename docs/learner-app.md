@@ -2393,10 +2393,10 @@ its tuning (tuner screen) are the only setting. Tune first.
   `listenMic` started it.
 - Help "Jouer les cordes" (`#keyhelp`, head: the emblem
   `brand/emblem.svg` at 48 px and decorative, then the title over "Créé
-  par", 48 px high at all widths). 6 tabs (2026-12-11; before 4), the same
+  par", 48 px high at all widths). 7 tabs (2026-12-12; before 6), the same
   tab component as the settings, so that it never scrolls, also at
   360 x 740. On a screen of 480 px wide or less the tabs are on 2 rows of
-  3 and the key lists of "Touches" are tighter. The text of each tab is in
+  4 and the key lists of "Touches" are tighter. The text of each tab is in
   `app/index.html` (French) and `app/src/en-app.js` (English):
   - "Jouer": the string points and the pair zones, "Écouter la leçon",
     "Jouer au micro", "Taper le tempo".
@@ -2412,6 +2412,33 @@ its tuning (tuner screen) are the only setting. Tune first.
     sentence; `#keysnote`: in mode `valiha` the sentence on the finger
     keys, in mode `strings` the strings with no key).
   - "Mes disques": section "Mes disques".
+  - "Signaler": the report form of `feedback.js` (`mountFeedback`, the
+    same form in the studio). See "Reports" below.
+
+### Reports
+
+A user sends a problem or an idea to the author from the tab "Signaler" of
+the help. No account. `feedback.js`:
+
+- Form: "Un problème" or "Une idée", "Votre message" (10 to 4000
+  characters, counter "{n} / 4000"), "Votre courriel (facultatif, pour une
+  réponse)", "Joindre les infos techniques" (checked), a honeypot field
+  `site` off screen, "Envoyer" (inactive under 10 characters, its tooltip
+  says why).
+- The report goes to `POST api/feedback` (same origin, JSON, 8000 bytes at
+  most: over it, `context.settings` goes, then `context.errors`). Body:
+  `id`, `kind` (`bug`, `idea`), `text`, `email`, `page` (`app`, `studio`),
+  `lang`, `context` (null when the box is unchecked, else the cache name
+  `valiha-*`, the path and query of the URL with no hash, the lesson or
+  disc id, the user agent, the screen, the settings, the last 5 errors of
+  the page), `hp` (the honeypot), `ms` (time from the first display of the
+  form to "Envoyer").
+- 204: "Message envoyé.", the text clears. 400, 403, 413: "Message
+  refusé.", the report goes. 429, 404, 5xx or no network: "Pas de
+  connexion : le message partira plus tard.", the report waits in
+  `valiha.feedback.v1` (5 reports at most, the oldest goes). The queue
+  leaves at each load and at each `online` event, in order, with no
+  message.
 
 ### Keep what I just played
 

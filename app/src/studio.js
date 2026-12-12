@@ -30,6 +30,7 @@ import {
 import { shareUrl } from './disks.js';
 import { getTake, putTake, deleteTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
+import { mountFeedback } from './feedback.js';
 
 translatePage(); // Before any code reads or writes text of the page.
 document.querySelector('#grid optgroup').label = t('Triolets'); // translatePage does not read the label attribute.
@@ -273,6 +274,7 @@ function showTab(tab) {
 }
 for (const x of document.querySelectorAll('.st-qtabs [role="tab"], .st-keytabs [role="tab"]')) x.onclick = () => showTab(x);
 for (const g of document.querySelectorAll('.st-qtabs, .st-keytabs')) arrows(g, showTab);
+mountFeedback($('keys-report'), 'studio'); // Tab "Signaler" of the help.
 
 let toastTimer = 0;
 function toast(text, action = null) {

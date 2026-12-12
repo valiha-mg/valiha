@@ -790,11 +790,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 }
 .popover h2 { font: 700 16px var(--font-display); margin: 0 0 6px; }
 .popover > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
-/* Help popover: 6 tabs (no scroll in a popup). All panels take the same cell, so the popover does not jump.
-   Phone: the tabs on 2 rows of 3, and the key lists tighter, so that each tab fits at 360 x 740. */
+/* Help popover: 7 tabs (no scroll in a popup). All panels take the same cell, so the popover does not jump.
+   Phone: the tabs on 2 rows of 4, and the key lists tighter, so that each tab fits at 360 x 740. */
 .help-tabs { margin: 4px 0 14px; }
 @media (max-width: 480px) {
-  .set-tabs.help-tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-right: 0; }
+  .set-tabs.help-tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin-right: 0; }
   .set-tabs.help-tabs [role="tab"] { padding-inline: 4px; }
   #keyhelp .keys ul { gap: 2px; }
 }
@@ -831,10 +831,26 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .notehead .label { margin: 0; }
 .notecount { color: var(--muted); font: 500 11px var(--font-mono); font-variant-numeric: tabular-nums; }
 .noterange { margin: 0; color: var(--muted); font-size: 13px; }
-.notepop textarea { width: 100%; height: calc(4.2em + 14px); resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 400 14px/1.4 var(--font-text); }
-.notepop textarea:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 1px; }
+.notepop textarea, .report textarea { width: 100%; height: calc(4.2em + 14px); resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 400 14px/1.4 var(--font-text); }
+.notepop textarea:focus-visible, .report input:focus-visible, .report textarea:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 1px; }
 .notebtns { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .notebtns .ibtn { margin-right: auto; }
+
+/* ---------- Report form (feedback.js): tab "Signaler" of the help, learner app and studio. Small: no scroll. ---------- */
+.report { grid-column: 1 / -1; display: grid; gap: 10px; align-content: start; min-width: 0; } /* grid-column: the 2 columns of a studio pane. */
+.report > p { margin: 0; color: var(--muted); font-size: 13px; }
+.report .notehead { margin-bottom: 6px; }
+.report .notehead label { font-size: 13px; font-weight: 600; }
+.report textarea { height: calc(5.6em + 14px); } /* 4 rows */
+.report input[type="email"] { width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.report input[type="radio"], .report input[type="checkbox"] { accent-color: var(--bamboo); margin: 0; }
+.report-hp { position: absolute; left: -9999px; } /* Honeypot: off screen, not display: none (a bot fills it). */
+.report-state { margin: 0 auto 0 0; color: var(--muted); font-size: 13px; }
+/* Wide popover: the email and the check box side by side, so that the form is not taller than the other tabs. */
+@media (min-width: 720px) {
+  .report { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; }
+  .report > :not(.report-half) { grid-column: 1 / -1; }
+}
 
 /* ---------- Phone and tablet portrait: header, sheet, ring, floor. One screen, no page scroll. ---------- */
 @media (max-width: 960px) {

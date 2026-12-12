@@ -290,4 +290,20 @@ export default {
   "Deux notes se chevauchent sur la corde {n} au temps {beat}.": "Two notes overlap on string {n} at beat {beat}.",
   'Annuler|défaire': 'Undo',
   'Piste {n}': 'Track {n}',
+
+  // Report form, tab "Signaler" of the help (feedback.js, both pages)
+  "Signaler": "Report",
+  "Un problème, une idée ? Le message arrive directement chez l'auteur de l'appli.": "A problem, an idea? The message goes straight to the author of the app.",
+  "Type": "Type",
+  "Un problème": "A problem",
+  "Une idée": "An idea",
+  "Votre message": "Your message",
+  "Votre courriel (facultatif, pour une réponse)": "Your email (optional, for a reply)",
+  "Joindre les infos techniques": "Attach the technical info",
+  "Version, page, leçon en cours, réglages, navigateur, écran et dernières erreurs.": "Version, page, current lesson, settings, browser, screen and last errors.",
+  "Envoyer": "Send",
+  "Écrivez au moins {n} caractères.": "Write at least {n} characters.",
+  "Message envoyé.": "Message sent.",
+  "Envoi impossible pour le moment : le message partira plus tard.": "Cannot send now: the message will go later.",
+  "Message refusé.": "Message refused.",
 };

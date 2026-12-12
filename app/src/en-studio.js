@@ -90,7 +90,7 @@ export default {
   "3 notes par temps.": "3 notes per beat.",
   "4 notes par temps.": "4 notes per beat.",
   "Écouter l'arpège une fois": "Listen to the arpeggio once",
-  "Raccourcis du studio": "Studio shortcuts",
+  "Aide du studio": "Studio help",
   "Aligner les notes sur la grille": "Align the notes to the grid",
   "Rechercher une leçon": "Search for a lesson",
   "Copier le lien de partage": "Copy the share link",

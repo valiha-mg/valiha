@@ -392,3 +392,11 @@ Done:
 4. The settings dialog no longer scrolls at 360 x 740: "Visite guidée" and
    "Raccourcis" share one row of the footer (full text in the tooltip).
    Done.
+5. Reports: tab "Signaler" in the help of the learner app and of the studio.
+   The report goes to `POST /api/feedback`, NPM forwards it to n8n, n8n
+   creates an issue in the private repository `valiha-mg/retours`
+   (`docs/DEPLOYMENT.md`, "Feedback endpoint"). Client done; one-time setup
+   on the VPS open.
+6. Open, found during item 5: at 360 x 740 the help popover of the learner
+   app and of the studio scrolls on every tab (before item 5 too). The
+   longest text tabs ("Lecture", the studio key lists) set the height.
