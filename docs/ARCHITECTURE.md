@@ -26,8 +26,8 @@ Domain: `valiha.mg`.
 - library: GitHub Pages from the `main` branch root. URL:
   https://valiha-mg.github.io/valiha-library/. GitHub Pages sends
   `Access-Control-Allow-Origin: *`, so the app can fetch these files.
-- old address https://valiha-mg.github.io/valiha/: a redirect to
-  `app.valiha.mg` (`.github/workflows/pages.yml`).
+- old address https://valiha-mg.github.io/valiha/: removed on 2026-12-12.
+  Its links answer 404.
 
 `CLAUDE.md` stays local: it is in `.gitignore` of both repositories.
 

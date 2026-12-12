@@ -7,7 +7,6 @@ The learner app and the studio (`app/`, one PWA) are static files on the VPS
 |---|---|
 | `https://app.valiha.mg` | learner app (`/`) and studio (`/studio.html`) |
 | `https://valiha.mg` | 302 redirect to `app.valiha.mg` (landing page later) |
-| `https://valiha-mg.github.io/valiha/` | old address: redirect to `app.valiha.mg` |
 | `https://valiha-mg.github.io/valiha-library/` | library, GitHub Pages of `valiha-library` |
 
 ## Flow
@@ -164,10 +163,3 @@ endpoint.` in `valiha-mg/retours`. Without the `Origin` header: 403.
 - Or, on the VPS, while `<sha>` is live:
   `sudo -u valiha-deploy env SSH_ORIGINAL_COMMAND="rollback <sha>" /usr/local/bin/valiha-receive`. `previous`
   becomes live, then the link `previous` is removed: one step back only.
-
-## Old Pages address
-
-`.github/workflows/pages.yml` publishes `deploy/pages-redirect/` on
-`valiha-mg.github.io/valiha/`: pages that send the visitor to
-`app.valiha.mg`, and a `sw.js` that deletes the offline copy of the old
-app and removes itself.
