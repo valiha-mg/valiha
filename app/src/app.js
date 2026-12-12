@@ -5,7 +5,7 @@ import {
   parseLesson, fitNotes, loadPath, loadTuning, loadLesson, roman, commentAt, loadComments, saveComments, COMMENT_MAX,
   layersOf, versionNames, splitVersion, loadVersions, saveVersions, versionFor, leadIn as leadOf,
 } from './lesson.js';
-import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP } from './score.js';
+import { createScorer, firstGroup, WINDOWS, CHORD, STRUM_GAP, timing, threadX } from './score.js';
 import {
   loadProgress, saveProgress, recordRun, recordOf, versionBest, practiceDay, addPracticeTime, storageOK, streak, week, firstToPlay,
   toReplay,
@@ -38,6 +38,7 @@ import { videoFormat, videoOptions, videoWords, sliceJournal, drawPoster, makePo
 import { getTake, putTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
 import { lyricAt, syllableNotes, syllableGrade } from './lyrics.js';
+import { fingersFor, FINGER_LETTERS } from './fingers.js';
 
 // The static text of the page in the interface language, before any code reads it.
 translatePage();
@@ -765,6 +766,7 @@ function onHit({ grade, offset, chord }) {
     renderStreak();
   }
   judge(grade, offset, chord.length);
+  if (offset !== null) addTick(offset, grade);
   if (settings.arrival === 'fall') for (const n of chord) lanes.spark(n.string, grade, n.id);
   renderHud();
 }
@@ -1161,6 +1163,7 @@ function updateGuide(at) {
     : n.time >= at - WINDOWS.good && scorer.isOpen(n.id)));
   const group = firstGroup(pending);
   showComing(pending.slice(group.length, group.length + 3));
+  showThread(pending);
   // The next strings of each hand: its strings in the group, or else its next note and the notes of its chord.
   const targets = {};
   for (const h of ['left', 'right']) {
@@ -1186,6 +1189,117 @@ function showComing(notes) {
     return b;
   }));
 }
+
+/* ---------- Focus total on a portrait screen: the band over the ring ---------- */
+// style.css shows #fband in focus total on a portrait screen: the song map, the note thread and the early or late bar.
+// With the band of the lyrics, only the early or late bar. The band stays hidden until a lesson is loaded.
+const portrait = matchMedia('(orientation: portrait)');
+const bandOn = () => settings.focus === 'full' && portrait.matches && !tuneOn();
+const smhead = $('smhead');
+// A new lesson: one button per section of the song map, at its place on the lesson time, and no ticks.
+// A tap loops the section; a tap on the looped section goes back to the whole lesson, with no loop.
+function buildBand() {
+  $('fband').hidden = false;
+  $('smap').hidden = !lesson.sections.length;
+  $('smap').replaceChildren(...lesson.sections.map((sec, k) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', title: sec.name });
+    b.setAttribute('aria-label', sec.name);
+    b.style.left = `${(sec.start / lesson.duration) * 100}%`;
+    b.style.width = `${((sec.end - sec.start) / lesson.duration) * 100}%`;
+    b.onclick = () => {
+      const back = sel === k;
+      selectRange(back ? -1 : k);
+      setLoop(!back);
+    };
+    return b;
+  }), smhead);
+  offsets = [];
+  $('ticks').replaceChildren();
+  $('tlcal').hidden = true;
+}
+// The song map: the tint of each section is its accuracy in the current run (none while no note of it is judged), the
+// current section is pressed.
+function renderMap() {
+  if (!lesson) return;
+  const buttons = $('smap').querySelectorAll('button');
+  lesson.sections.forEach((sec, k) => {
+    const b = buttons[k], acc = listen ? null : scorer.accuracyIn(sec.start, sec.end);
+    if (!b) return;
+    if (acc === null) b.style.removeProperty('--p'); else b.style.setProperty('--p', `${Math.round(100 * acc)}%`);
+    b.setAttribute('aria-pressed', sel === k);
+  });
+}
+// The playhead of the song map, each frame.
+function moveHead(at) {
+  if (!bandOn()) return;
+  const x = `${((100 * Math.min(lesson.duration, Math.max(0, at))) / lesson.duration).toFixed(2)}%`;
+  if (smhead.style.left !== x) smhead.style.left = x;
+}
+
+// The note thread: the current group, then the next groups. Each note shows its name with its octave, in the colour of
+// its note, and its finger under it. The groups have their time gap (threadX); a group that does not fit is hidden.
+// One element per group, kept while the group stays, so that it slides to its new place (style.css). Made again only
+// when the groups, the valiha or the size of the thread change.
+const THREAD = 7, COL = 3; // Groups after the current one; em of one note.
+let thread = { key: '', tuning: null, els: new Map() };
+new ResizeObserver(() => { thread.key = ''; }).observe($('thread'));
+function showThread(pending) {
+  if (!bandOn() || !$('lyrband').hidden) { thread.key = ''; return; }
+  if (tuning !== thread.tuning) {
+    thread.els.forEach((el) => el.remove());
+    thread = { key: '', tuning, els: new Map() };
+  }
+  const groups = [];
+  for (let i = 0; i < pending.length && groups.length <= THREAD; i += groups.at(-1).length) groups.push(firstGroup(pending.slice(i)));
+  const keys = groups.map((g) => `${settings.fingering}:${g.map((n) => `${n.id}:${n.string}`).join()}`), key = keys.join('|');
+  if (key === thread.key) return;
+  thread.key = key;
+  const box = $('thread'), room = box.clientWidth / parseFloat(getComputedStyle(box).fontSize);
+  const x = threadX(groups.map((g) => g[0].time), groups.map((g) => COL * g.length), lesson.beat);
+  const els = new Map(groups.map((g, k) => {
+    let el = thread.els.get(keys[k]);
+    if (!el) {
+      const fingers = fingersFor(g.map((n) => n.string), tuning, settings.fingering);
+      el = document.createElement('span');
+      el.className = 'th';
+      el.append(...g.map((n) => {
+        const s = tuning.strings[n.string], col = document.createElement('span'), name = document.createElement('b');
+        name.style.color = noteColor(s.midi);
+        name.append(s.name, Object.assign(document.createElement('sub'), { textContent: s.octave }));
+        col.append(name, Object.assign(document.createElement('small'), { textContent: FINGER_LETTERS[fingers.get(n.string) - 1] ?? '' }));
+        return col;
+      }));
+      box.append(el);
+    }
+    el.classList.toggle('now', k === 0);
+    el.style.translate = `${x[k]}em`;
+    el.style.visibility = x[k] + COL * g.length > room ? 'hidden' : '';
+    return [keys[k], el];
+  }));
+  for (const [k, el] of thread.els) if (!els.has(k)) el.remove();
+  thread.els = els;
+}
+
+// The early or late bar: a tick for each hit with an offset (none in wait mode), at its place (timing), in the colour
+// of its grade; it fades in 3 s (style.css). The last 20 offsets stay. "Calibrer" shows when the mean of the last 12
+// is more than 40 ms early or late: it opens the settings on the tab "Micro et MIDI", with the latency offset.
+let offsets = [];
+function addTick(offset, grade) {
+  offsets = [...offsets.slice(-19), offset];
+  const { x, calibrate } = timing(offsets, lesson.bpm / bpm), tick = document.createElement('i'), ticks = $('ticks');
+  tick.className = grade;
+  tick.style.left = `${50 + 50 * x}%`;
+  ticks.append(tick);
+  if (ticks.childElementCount > 20) ticks.firstChild.remove();
+  $('tlcal').hidden = !calibrate;
+}
+$('tlcal').onclick = () => {
+  if (playing) setPlaying(false);
+  offsets = [];
+  $('tlcal').hidden = true;
+  $('settingsbtn').click();
+  $('set-tab-input').click();
+};
 
 // The notes that wait mode waits for, while it holds the clock.
 function heldGroup() {
@@ -1230,6 +1344,7 @@ function frame(ts) {
     overview.draw(Math.max(range.start, songAt), map ?? lesson, drag ?? (sel === -1 ? null : range), gradeOf);
     showRemark(commentAt(remarks, at));
     showLyrics(at, now);
+    moveHead(at);
     $('clock').textContent = `${mmss(Math.max(range.start, songAt))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
@@ -1398,6 +1513,7 @@ function renderHud() {
   const s = scorer.stats();
   $('acc').textContent = (s.judged || s.wrong) && !runClosed ? pct(s.accuracy) : '-';
   renderLedger();
+  renderMap();
 }
 
 // The sheet of the radial lanes: the accuracy of each section in the current run ("-" while no note of the section
@@ -1884,6 +2000,7 @@ function renderChips() {
     b.style.width = `${((sec.end - sec.start) / lesson.duration) * 100}%`;
     return b;
   }));
+  buildBand();
 }
 
 /* ---------- Comments ---------- */

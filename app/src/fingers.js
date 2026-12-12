@@ -4,7 +4,8 @@ import { t } from './i18n.js';
 
 export const FINGERINGS = ['courante', 'trois'];
 export const FINGER_NAMES = [t('pouce'), t('index'), t('majeur'), t('annulaire'), t('auriculaire')];
-export const FINGER_LETTERS = ['P', 'I', 'M', 'A', 'Au'];
+// The letter of each finger, as its name: P I M A Au in French, T I M R Li in English.
+export const FINGER_LETTERS = [t('P|pouce'), t('I|index'), t('M|majeur'), t('A|annulaire'), t('Au|auriculaire')];
 // The strings of one hand from the top of the ring down (angle from the top), whatever their pitch: the same rule for
 // all the valihas, also with other tunings, other numbers of strings or a transposition.
 const fromTop = (a, b) => Math.abs(a.angle) - Math.abs(b.angle) || a.index - b.index;

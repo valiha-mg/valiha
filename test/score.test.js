@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WINDOWS, STRUM_GAP, createScorer, firstGroup } from '../app/src/score.js';
+import { WINDOWS, STRUM_GAP, createScorer, firstGroup, timing, threadX, DRIFT } from '../app/src/score.js';
 
 const note = (id, time, string) => ({ id, time, string });
 const line = () => [note(0, 1, 0), note(1, 2, 1), note(2, 3, 2)];
@@ -247,4 +247,23 @@ test('chord tolerance: the notes of a chord count only when played together', as
   t.hit(1, 2, t.nextGroup(2), 'mid', 0);
   t.reset();
   assert.equal(t.hit(3, 2, t.nextGroup(2), 'mid', 0).grade, null);
+});
+
+test('timing: the tick of the last offset, the mean of the last 12 in real ms, the 40 ms test', () => {
+  assert.equal(timing([], 1).x, 0);
+  assert.equal(timing([-WINDOWS.good / 2], 1).x, -0.5);
+  assert.equal(timing([1], 1).x, 1); // Out of the window: at the end.
+  const late = Array(DRIFT.hits).fill(0.05);
+  assert.equal(timing(late.slice(1), 1).mean, null); // 11 hits: no mean.
+  assert.ok(Math.abs(timing(late, 1).mean - 50) < 1e-9);
+  assert.equal(timing(late, 1).calibrate, true);
+  assert.equal(timing(late, 0.5).calibrate, false); // Twice the base tempo: 25 real ms.
+  assert.equal(timing([...Array(8).fill(-1), ...Array(DRIFT.hits).fill(-0.03)], 1).calibrate, false); // Only the last 12.
+  assert.equal(timing(Array(DRIFT.hits).fill(-0.045), 1).calibrate, true);
+});
+
+test('threadX: 4 em per beat, at most 2 beats, never under the width of the group before', () => {
+  assert.deepEqual(threadX([], [], 0.5), []);
+  assert.deepEqual(threadX([0, 0.5, 1.5, 9], [3, 3, 6, 3], 0.5), [0, 4, 12, 20]);
+  assert.deepEqual(threadX([0, 0.1, 0.2], [3, 6, 3], 0.5), [0, 3, 9]);
 });

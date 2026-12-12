@@ -192,6 +192,17 @@
            next line, and the canvas of the hit animation of a syllable (zapBand). For the eyes only: the tab
            "Paroles" of the sheet gives the text. -->
       <div class="lyrband" id="lyrband" aria-hidden="true" hidden><p></p><p class="nx"></p><canvas class="lyrfx" id="lyrfx"></canvas></div>
+      <!-- Focus total on a portrait screen (app.js, style.css): the song map (one button per section: a tap loops it),
+           the note thread and the early or late bar with "Calibrer". With the band of the lyrics: only the early or
+           late bar, under it. -->
+      <div class="fband" id="fband" hidden>
+        <div class="smap" id="smap" role="group" aria-label="Carte du morceau"><i class="smhead" id="smhead" aria-hidden="true"></i></div>
+        <div class="thread" id="thread" aria-hidden="true"></div>
+        <div class="tl">
+          <div class="tlbar" aria-hidden="true"><span>tôt</span><div class="ticks" id="ticks"></div><span>tard</span></div>
+          <button class="btn tlcal" id="tlcal" type="button" title="Calibrer la latence" hidden>Calibrer</button>
+        </div>
+      </div>
       <canvas class="radial" id="radial" aria-hidden="true"></canvas>
       <div class="countin ringcount" aria-live="polite"></div>
       <div class="ringhud" aria-hidden="true">
@@ -396,7 +407,7 @@
     <p>Avec une leçon à plusieurs versions, le bouton calques près du tempo (à côté de « Tout » sur téléphone) choisit Simple, Enrichie ou Complète. Les notes pâles sont jouées par l'appli, sans score, et se taisent quand le micro est actif. Chaque version a son record.</p>
     <p>Pour changer le son du valiha : Réglages, onglet Son et jeu. « Écouter » fait entendre le son choisi.</p>
     <p>Une chanson ajoute les onglets « Paroles » et « Chanson » à la feuille. Les paroles s'affichent aussi au-dessus de l'anneau. Une syllabe jouée juste prend la couleur de sa note.</p>
-    <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature. Un second appui garde seulement le valiha et les commandes de lecture ; un troisième quitte le mode focus.</p>
+    <p>Le mode focus (bouton de l'en-tête) montre le valiha seul. Avec « Tombent », la feuille prend la place et le valiha devient une miniature. Un second appui garde seulement le valiha et les commandes de lecture ; un troisième quitte le mode focus. En focus total, sur un écran vertical, une bande au-dessus de l'anneau montre les passages (touchez-en un pour le jouer en boucle), les prochaines notes avec leur doigt et si vous jouez tôt ou tard.</p>
   </div>
   <div class="set-panel" role="tabpanel" id="help-panel-marks" aria-labelledby="help-tab-marks" hidden>
     <p>Sur le cercle, les repères de chaque main montrent ses prochaines cordes. Le repère plein est la corde à jouer maintenant. Survolez un repère pour lire le nom de son doigt. La feuille du pupitre nomme la prochaine corde, la main et le doigt (le centre du cercle, si les notes arrivent sur le cercle). Choisissez la méthode dans Réglages, onglet Valiha, « Doigté » : la méthode courante ou trois doigts. Pour masquer les mains sur le cercle, décochez « Position des mains sur le cercle » (onglet Affichage).</p>

@@ -136,3 +136,23 @@ export function createScorer(notes) {
     },
   };
 }
+
+// Pure. The early or late bar of focus total (app.js). offsets: the last offsets of the hits, song seconds (press time
+// minus note time), oldest first. ratio: real seconds per song second (lesson bpm / bpm). Returns x, the place of the
+// tick of the last offset from -1 (early, WINDOWS.good) to 1 (late), mean, the mean of the last DRIFT.hits offsets in
+// real ms (null with fewer), and calibrate, true when that mean is more than DRIFT.ms early or late.
+export const DRIFT = { hits: 12, ms: 40 };
+export function timing(offsets, ratio) {
+  const last = offsets.slice(-DRIFT.hits), o = offsets.at(-1) ?? 0;
+  const mean = last.length < DRIFT.hits ? null : (1000 * ratio * last.reduce((a, b) => a + b, 0)) / last.length;
+  return { x: Math.max(-1, Math.min(1, o / WINDOWS.good)), mean, calibrate: mean !== null && Math.abs(mean) > DRIFT.ms };
+}
+
+// Pure. The note thread of focus total (app.js): the place of each group, in em from the first one. starts: the time
+// of each group (song seconds), widths: the width of each group (em), beat: song seconds per beat. A gap is 4 em per
+// beat, at most 2 beats, and at least the width of the group before it, so that the names never overlap.
+export function threadX(starts, widths, beat) {
+  const x = [];
+  starts.forEach((s, k) => x.push(k ? x[k - 1] + Math.max(widths[k - 1], 4 * Math.min(2, (s - starts[k - 1]) / beat)) : 0));
+  return x;
+}

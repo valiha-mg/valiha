@@ -1083,8 +1083,59 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband { top: calc(4.4rem + env(safe-area-inset-top, 0px)); left: 0; right: 0; }
   :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband .nx { display: block; }
 }
+/* Focus total on a portrait screen, any width (app.js, "Focus total on a portrait screen"): the band over the ring.
+   Top to bottom: the song map (next to the focus button, 4.8 rem kept free on the right), the note thread, the early
+   or late bar. The tube gives the band its height (padding, as --lyrh): the ring and its lanes stay under it. With the
+   band of the lyrics: only the early or late bar, under it, and the next notes stay at the centre of the ring. Fixed
+   heights: nothing moves when the notes change. Not on the tuner screen, not under a state panel. */
+.fband { display: none; }
+.app:has(#state:not([hidden])) .fband { display: none !important; }
+@media (orientation: portrait) {
+  :root[data-focus="full"] .app:not([data-mode="tune"]) { --fbh: calc(11.2rem + env(safe-area-inset-top, 0px)); --tlh: 2.8rem; }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .fband {
+    position: absolute; z-index: 2; top: env(safe-area-inset-top, 0px); left: 0; right: 0;
+    display: grid; grid-template-rows: 4.4rem 3.6rem 2.4rem; row-gap: .2rem; color: var(--fg); }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.fband:not([hidden])) { padding-top: var(--fbh); }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.fband:not([hidden])):has(.lyrband:not([hidden])) { padding-top: calc(var(--lyrh) + var(--tlh)); }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.lyrband:not([hidden])) .fband { top: var(--lyrh); grid-template-rows: 2.4rem; }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.lyrband:not([hidden])) .fband :is(.smap, .thread) { display: none !important; }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.fband:not([hidden])):not(:has(.lyrband:not([hidden]))) #hudnext { visibility: hidden; }
+}
+/* The song map: one button per section (24 px high), its bar of .8 rem tinted by its accuracy in the current run
+   (--p, none while no note of it is judged), the current section outlined, the playhead over them. A lesson with no
+   section keeps the place of the map. */
+.smap { position: relative; align-self: center; height: 2.4rem; margin-right: 4.8rem; }
+.smap[hidden] { display: block !important; visibility: hidden; }
+.smap::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.smap button { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.smap button::before { content: ""; position: absolute; left: 1px; right: 1px; top: .8rem; height: .8rem; border-radius: 2px;
+  background: color-mix(in srgb, var(--bamboo) var(--p, 0%), transparent); box-shadow: inset 0 0 0 1px var(--muted); }
+.smap button[aria-pressed="true"]::before { outline: 2px solid var(--fg); outline-offset: 2px; }
+.smhead { position: absolute; z-index: 1; top: .2rem; bottom: .2rem; left: 0; width: 2px; translate: -50%; background: var(--fg); pointer-events: none; }
+/* The note thread: one column of 3 em per note (name, octave, finger), the current group first and larger. A group
+   slides to its new place. */
+.thread { position: relative; font: 600 1.6rem/1.15 var(--font-text); white-space: nowrap; }
+.th { position: absolute; left: 0; bottom: 0; display: flex; transition: translate .25s ease-out; }
+.th > span { display: flex; flex-direction: column; align-items: center; width: 3em; }
+.th b { font-weight: 600; }
+.th.now b { font-size: 1.25em; font-weight: 700; }
+.th sub { font-size: .6em; line-height: 0; color: var(--muted); }
+.th small { font: 600 max(10px, 1.1rem)/1.2 var(--font-text); color: var(--muted); }
+/* The early or late bar: "tôt", the bar with its centre mark (perfect) and the ticks of the last hits, "tard", then
+   "Calibrer" (its place is kept). A tick fades in 3 s; with reduced motion the last 12 stay. */
+.tl { display: flex; align-items: center; gap: .8rem; }
+.tlbar { flex: 1; display: flex; align-items: center; gap: .6rem; font-size: max(10px, 1.1rem); color: var(--muted); }
+.ticks { position: relative; flex: 1; height: 1.6rem; }
+.ticks::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--muted); }
+.ticks::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; translate: -50%; background: var(--fg); }
+.ticks i { position: absolute; top: .3rem; bottom: .3rem; width: 2px; translate: -50%; background: var(--fg); animation: tickfade 3s ease-in forwards; }
+.ticks i.perfect { background: var(--bamboo); }
+@keyframes tickfade { to { opacity: 0; } }
+.tlcal { height: 2.4rem; padding: 0 1rem; font-size: max(10px, 1.2rem); }
+.tlcal[hidden] { display: inline-block !important; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .judge.show, .rj.show { opacity: 1; }
   .motes { display: none; }
+  .ticks i:nth-last-child(n+13) { display: none; }
 }

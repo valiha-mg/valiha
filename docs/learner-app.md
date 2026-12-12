@@ -764,7 +764,8 @@ Pure, no DOM. Fingers: 1 pouce (P), 2 index (I), 3 majeur (M), 4
 annulaire (A), 5 auriculaire (Au).
 
 - `FINGERINGS = ['courante', 'trois']`, `FINGER_NAMES` (French names),
-  `FINGER_LETTERS` (`P`, `I`, `M`, `A`, `Au`), index = finger - 1.
+  `FINGER_LETTERS` (`P`, `I`, `M`, `A`, `Au`; English `T`, `I`, `M`, `R`,
+  `Li`, through `t()`), index = finger - 1.
 - Wanted finger of a string, from the strings of its hand from the top of
   the ring down (`|angle|`, then the index), whatever their pitch. The same
   rule holds for every valiha: other tunings, 8 to 24 strings, a
@@ -2928,6 +2929,57 @@ ends the mode, and the ring goes back to its normal role.
   lanes in the room. In the radial modes the ring of focus total has the
   rule of focus (`min(100cqw, 100cqh * .94)`, not 88 % of the room): 366 px
   at 390 x 844 in both levels, also with the band of the lyrics.
+- Focus total on a portrait screen, any width (2026-12-12): the band over
+  the ring (`#fband`, app.js "Focus total on a portrait screen", style.css
+  after the focus rules). Landscape: no band, nothing changes. Hidden with
+  no lesson (the attribute `hidden` until the first lesson), under a state
+  panel and on the tuner screen. The tube gives it a fixed height (padding
+  `--fbh`, 11.2 rem): the ring and its radial lanes keep the rest. Nothing
+  moves when the notes change. Top to bottom:
+  - Song map ("Carte du morceau", `role="group"`): a bar of 0.8 rem in a
+    row of 4.4 rem next to the focus button (4.8 rem kept free on the
+    right). One button per section of `lesson.sections`, 24 px high, at
+    its place on the lesson time (as the section chips). Accessible name
+    and tooltip: the section name. The bar of a section is tinted with
+    `--bamboo` by its accuracy in the current run (`scorer.accuracyIn`,
+    `--p`); with no judged note (or in listen mode) it is empty, with a
+    `--muted` edge. The current section (`sel`) is outlined
+    (`aria-pressed`). A playhead mark (`#smhead`) follows the song time.
+    A tap on a section selects it (`selectRange(k)`) and turns the loop on
+    (`setLoop(true)`). A tap on the selected section goes back to the
+    whole lesson (`selectRange(-1)`) with no loop. A lesson with no
+    section keeps the place of the map, empty.
+  - Note thread (`#thread`, `aria-hidden`): the current group (first,
+    larger and bold), then up to 7 next groups (`firstGroup`). Each note
+    shows its name with the octave in `<sub>`, in the colour of its note
+    (`noteColor`), and the letter of its finger under it (`fingersFor`
+    with `settings.fingering`, `FINGER_LETTERS`). One column of 3 em per
+    note. The gap of two groups (`threadX`, score.js) is 4 em per beat, at
+    most 2 beats, at least the width of the group before: the names never
+    overlap. A group that does not fit is hidden. Made again from
+    `updateGuide` only when the groups, the valiha, the fingering method
+    or the width change. A group keeps its element and slides to its new
+    place (transition of `translate`, none with reduced motion). While
+    the thread shows, `#hudnext` ("puis ...") is hidden at the centre of
+    the ring (its place is kept).
+  - Early or late bar (`aria-hidden`): "tôt" on the left, "tard" on the
+    right, a centre mark (perfect). Each hit with an offset (`onHit`; none
+    in wait mode, none in listen mode) leaves a tick at its offset: the
+    half width is `WINDOWS.good`, a later offset stays at the end. Tick
+    colour: `--bamboo` for "Parfait", `--fg` for "Bien". A tick fades in
+    3 s; with reduced motion no fade and the last 12 stay. The app keeps
+    the last 20 offsets; a new lesson clears them. `timing` (score.js)
+    gives the place of the tick and the mean of the last 12 offsets in
+    real ms (`lesson.bpm / bpm`). When that mean is more than 40 ms
+    (`DRIFT`) early or late, the button "Calibrer" (tooltip "Calibrer la
+    latence") shows at the end of the row (its place is kept). It pauses
+    the lesson, clears the offsets and opens the settings on the tab
+    "Micro et MIDI", with the latency offset and its "Calibrer" button.
+- With the band of the lyrics in focus total on a portrait screen, the
+  band of the lyrics keeps its place at the top. Only the early or late
+  bar shows, right under it (at `--lyrh`; the padding of the tube is
+  `--lyrh` plus 2.8 rem). No song map, no note thread, and `#hudnext`
+  stays at the centre of the ring.
 
 ### Reduced motion
 
@@ -2939,7 +2991,8 @@ with no transition. Notes still move (they are the content), also on the
 radial lanes; there a hit note goes at once and the dimmed lanes change at
 once. The judgement at the centre of the ring shows with no motion; the
 series does not pulse. A hit syllable of the band of the lyrics only takes
-its colour: no growth, glow, shake or bolts.
+its colour: no growth, glow, shake or bolts. The note thread of focus total does not
+slide, and the ticks of the early or late bar do not fade: the last 12 stay.
 
 ### Phone layout (960 px wide or less)
 
