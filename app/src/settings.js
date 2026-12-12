@@ -177,8 +177,8 @@ const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
   </section>`)}
 </form>
 <footer>
-  <button type="button" class="btn" data-act="tour">${t('Revoir la visite guidée')}</button>
-  <button type="button" class="btn" data-act="keys">${t('Raccourcis clavier')}</button>
+  <button type="button" class="btn" data-act="tour" title="${t('Revoir la visite guidée')}">${t('Visite guidée')}</button>
+  <button type="button" class="btn" data-act="keys" title="${t('Raccourcis clavier')}">${t('Raccourcis')}</button>
   <button type="button" class="btn" data-act="reset">${t('Rétablir les réglages par défaut')}</button>
   <div class="set-undo" role="status"><span hidden>${t('Réglages par défaut rétablis.')}</span><button type="button" class="btn" data-act="undo" hidden>${t('Annuler|défaire')}</button></div>
 </footer>`;

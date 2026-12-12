@@ -76,6 +76,8 @@ export default {
   "+2 octaves": "+2 octaves",
   "Revoir la visite guidée": "See the guided tour again",
   "Raccourcis clavier": "Keyboard shortcuts",
+  "Visite guidée": "Guided tour",
+  "Raccourcis": "Shortcuts",
   "Rétablir les réglages par défaut": "Restore the default settings",
   "Réglages par défaut rétablis.": "Default settings restored.",
   "Annuler": "Cancel",

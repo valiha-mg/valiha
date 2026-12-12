@@ -741,8 +741,9 @@ cabinet" and section "Repertoire").
     "Calibrer" and the help "Calibrez ou avancez si vos notes au micro sont
     notées en retard."), group
     "Clavier MIDI" (Décaler les notes du clavier).
-  Footer: "Revoir la visite guidée", "Raccourcis clavier", "Rétablir les
-  réglages par défaut" (asks to confirm, then "Réglages par défaut
+  Footer: "Visite guidée" and "Raccourcis" (short labels on one row, so that
+  the dialog does not scroll at 360 x 740; their tooltips "Revoir la visite
+  guidée" and "Raccourcis clavier"), "Rétablir les réglages par défaut" (asks to confirm, then "Réglages par défaut
   rétablis." and "Annuler" for 6 s, on a bar that lies over the footer
   buttons: the footer keeps its size; the focus goes to "Annuler", then
   back to the reset button). The line of the group "Accordage" is one line:

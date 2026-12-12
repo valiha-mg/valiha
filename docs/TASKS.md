@@ -389,5 +389,6 @@ Done:
 3. Focus total on a portrait screen: band over the ring with the song map
    (a tap loops a passage), the note thread and the early or late bar with
    "Calibrer". With lyrics, only the early or late bar. Done.
-4. Open, outside this task: the settings dialog scrolls at 360 x 740
-   (body 486 px for 451 px, all tabs, already true before this task).
+4. The settings dialog no longer scrolls at 360 x 740: "Visite guidée" and
+   "Raccourcis" share one row of the footer (full text in the tooltip).
+   Done.
