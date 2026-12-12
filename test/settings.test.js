@@ -15,7 +15,7 @@ test('key and defaults', () => {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true, lyrics: true,
     latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante', keyboard: 'valiha',
-    membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false, recCount: false,
+    membraneGain: 1, arrival: 'in', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false, recCount: false,
     video: {},
   });
 });
@@ -85,7 +85,7 @@ test('bad values are ignored, numbers are clamped', () => {
   assert.equal(loadSettings(saved({ fingering: 'quatre' })).fingering, 'courante');
   assert.deepEqual([9, 0.1, 2.5, 'x'].map((g) => loadSettings(saved({ membraneGain: g })).membraneGain), [4, 0.5, 2.5, 1]);
   assert.deepEqual(['out', 'in', 'fall', 'up', 2, null].map((a) => loadSettings(saved({ arrival: a })).arrival),
-    ['out', 'in', 'fall', 'fall', 'fall', 'fall']);
+    ['out', 'in', 'fall', 'in', 'in', 'in']);
 });
 
 test('focus mode is off by default; true and full stay; a bad value gives false', () => {
@@ -109,6 +109,6 @@ test('applySettings sets or removes data-theme, data-hands, data-arrival, data-f
   assert.deepEqual(attrs, { theme: 'dark', hands: 'bleu-orange', arrival: 'in', focus: '', chromatic: '' });
   applySettings({ ...DEFAULTS, focus: 'full' }, root);
   assert.equal(attrs.focus, 'full');
-  applySettings(DEFAULTS, root);
+  applySettings({ ...DEFAULTS, arrival: 'fall' }, root);
   assert.deepEqual(attrs, {});
 });

@@ -132,7 +132,7 @@ export default {
   "Les notes arrivent sur le cercle": "The notes come on the ring",
   "Chaque note avance vers sa corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et les notes réussies d'affilée.": "Each note moves to its string. A circle closes on the string: play when it touches the string. The centre of the ring shows the note to play, the next notes, the grade and the notes hit in a row.",
   "Arrivée des notes": "Arrival of the notes",
-  "Choisissez ici d'où arrivent les notes : elles tombent sur la feuille, ou elles arrivent sur le cercle de l'extérieur ou de l'intérieur.": "Choose here where the notes come from: they fall on the sheet, or they come on the ring from the outside or from the inside.",
+  "Le bouton œil choisit d'où arrivent les notes : du centre du cercle, de l'extérieur, ou en colonnes qui tombent sur la feuille.": "The eye button chooses where the notes come from: from the centre of the ring, from the outside, or in columns that fall on the sheet.",
   "Mode attente": "Wait mode",
   "Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.": "The song waits for the right string. Turn this mode off to play in time.",
   "Jouer": "Play",

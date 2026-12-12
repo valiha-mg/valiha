@@ -58,15 +58,15 @@ test('frameAt: a stronger note gives a higher bump; a new note on a string start
 test('videoOptions: as the screen at the stop of the take, then the choices of the learner', () => {
   const o = videoOptions(DEFAULTS, { acc: 0.92 });
   assert.deepEqual(o, {
-    names: true, centre: true, membrane: true, lights: true, guide: true, pics: true, arrival: 'out', theme: 'light',
+    names: true, centre: true, membrane: true, lights: true, guide: true, pics: true, arrival: 'in', theme: 'light',
     format: 'square', title: '', subtitle: null, by: '', duration: true, lyrics: true, lang: 'fr', acc: 0.92, listened: false,
   });
-  const off = videoOptions({ ...DEFAULTS, effects: false, handGuide: false, handPictures: false, arrival: 'in', theme: 'dark' });
+  const off = videoOptions({ ...DEFAULTS, effects: false, handGuide: false, handPictures: false, arrival: 'fall', theme: 'dark' });
   assert.equal(off.membrane, false);
   assert.equal(off.lights, false);
   assert.equal(off.guide, false);
   assert.equal(off.pics, false);
-  assert.equal(off.arrival, 'in');
+  assert.equal(off.arrival, 'out');
   assert.equal(off.theme, 'dark');
   assert.equal(videoOptions(DEFAULTS, { l: 'en' }).lang, 'en');
   const pics = videoOptions({ ...DEFAULTS, handGuide: false });

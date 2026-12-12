@@ -212,7 +212,7 @@ Decisions of step 3:
 
 - The control "Arrivée des notes" hid the notes that come from the bottom
   of the ring. It moves to the bottom bar, on the left (section
-  "Transport").
+  "Transport"). Since 2026-12-12 it is the eye button with a menu.
 - The bottom bar has 3 zones; "Jouer" is larger and at the centre of the
   bar.
 - The sections over the overview strip are chapters: each one covers the
@@ -660,7 +660,7 @@ cabinet" and section "Repertoire").
   volume: 0.8, metronomeVolume: 0.6, metronome: false, countIn: 1,
   effects: true, handGuide: true, handPictures: true, lyrics: true,
   latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1,
-  micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'fall',
+  micLatencyMs: 0, fingering: 'courante', membraneGain: 1, arrival: 'in',
   focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto',
   chromatic: false, recCount: false }`.
 
@@ -687,7 +687,7 @@ cabinet" and section "Repertoire").
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
 | `keyboard` | `valiha`, `strings` | "Clavier" (2026-12-12), tab Valiha, under "Doigté". Its explanation is the tooltip of the fieldset (no help line: the tab stays short, no scroll at 360 x 740). `valiha` ("Doigté valiha", default): one computer key per finger (section "Keyboard"). `strings` ("Toutes les cordes"): one key per string, the map of before. A change applies at once: keys, help and key letters on the hand pictures. A bad value gives `valiha` |
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
-| `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
+| `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the eye button of the bottom bar and its menu (not in the dialog): the notes come on the ring from the centre or from outside, or fall on the sheet. Default `in` (since 2026-12-12, before `fall`). A bad value gives `in` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
 | `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `guide`, `pics`, `duration`, `lyrics` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
 | `recCount` | boolean | "Décompte avant l'enregistrement" (2026-12-11), tab "Son et jeu", group "Jeu", next to "Accélérer à chaque boucle réussie" (two check boxes on one row, so that the tab keeps its height), default false. On: 3, 2, 1 before a take (section "Record what I play") |
@@ -808,8 +808,8 @@ annulaire (A), 5 auriculaire (Au).
 - Welcome dialog "Bienvenue" with "Commencer" and "Passer". Then one card
   per step, "1 sur 6", "Précédent", "Suivant" or "Terminer". Steps: the
   ring ("Les cordes"), the sheet of the lectern ("Les notes tombent sur la
-  feuille du pupitre"), the control on the left of the bottom bar
-  ("Arrivée des notes"), wait mode ("Mode attente"), play ("Jouer"), the
+  feuille du pupitre"), the eye button of the bottom bar
+  ("Arrivée des notes", `#view`), wait mode ("Mode attente"), play ("Jouer"), the
   cabinet with the path ("Votre parcours", on a phone the "Parcours"
   button). On a touch screen (`(pointer: coarse)`) the first stop is
   "Jouer au toucher": "Touchez un point pour jouer sa corde. Touchez la
@@ -1408,7 +1408,8 @@ left, the right hand on the right. They replace the old text legend.
     `aria-hidden`, 12 units, typed font, fill `--hand`), computed out of the
     mirrored group, so that the right hand reads too. Empty maps hide the
     letters. The app gives the letters in mode `keyboard: 'valiha'` with a
-    fine pointer, else empty maps. The ring returns it as `ring.keys`.
+    fine pointer, else empty maps. style.css hides them on a phone (960 px
+    wide or less, or a coarse pointer). The ring returns it as `ring.keys`.
   - `show(hand, fingers)`: class `on` on these fingers, off on the others.
   - `play(hand, finger, colour)`: class `hit` and `--note: colour` on the
     finger, removed after 0.2 s.
@@ -1850,18 +1851,21 @@ From the mockup D.
 
 ### Arrival of the notes
 
-- On the left of the bottom bar (section "Transport"), a typed paper label
-  with 3 choices (`#arrival`, `role="radiogroup"`, "Arrivée des notes"):
-  "Tombent", "Extérieur", "Intérieur" (short labels at all sizes; until
-  2026-12-09 it was under the valiha and hid the notes that come from the
-  bottom of the ring). Each choice is a `role="radio"` button with
-  `aria-checked` and a `title`: "Les notes tombent dans les colonnes de la
-  feuille, jusqu'aux chevalets.", "Les notes arrivent de l'extérieur du
-  cercle, jusqu'à leur corde.", "Les notes arrivent du centre du cercle,
-  jusqu'à leur corde.". Roving `tabindex`; Left, Up, Right, Down (in a
-  loop), Home and End choose at once; the arrows do not move the lesson.
-  The choice is the setting `arrival`, saved at once. It changes only the
-  view: the lesson, the time and the run go on. Hidden on the tuner screen.
+- In the bottom bar (section "Transport"), the eye button (`#view`, icon
+  `i-eye`, `aria-label` and tooltip "Arrivée des notes", `aria-haspopup="menu"`)
+  opens the menu `#viewmenu` (`bindMenu`, `menuItem`, as the version menu).
+  Until 2026-12-12 it was a typed paper label with 3 radio buttons
+  (`#arrival`); before 2026-12-09 it was under the valiha and hid the notes
+  that come from the bottom of the ring. The menu has 3 checked items, in
+  this order: "Intérieur", "Extérieur", "Tombent". The current mode is
+  checked and takes the focus when the menu opens; Up and Down move the
+  focus, the keys do not reach the lesson. Each item has a tooltip: "Les
+  notes arrivent du centre du cercle, jusqu'à leur corde.", "Les notes
+  arrivent de l'extérieur du cercle, jusqu'à leur corde.", "Les notes
+  tombent dans les colonnes de la feuille, jusqu'aux chevalets.". The
+  choice is the setting `arrival` (default `in`), saved at once. It changes
+  only the view: the lesson, the time and the run go on. The button keeps
+  its place but does not show on the tuner screen (`visibility: hidden`).
 - "Tombent" (`fall`): the lanes view on the sheet, with its hit effects.
 - "Extérieur" (`out`) and "Intérieur" (`in`): the radial lanes of
   `radial.js` on the ring. The canvas of the lanes is not drawn. A hit
@@ -1994,16 +1998,19 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
 
 ### Transport
 
-- The bottom bar, under the overview, has 3 zones (a grid `1fr auto 1fr`,
-  the side columns have the same width, so "Jouer" is at the centre of the
-  bar): left, the control "Arrivée des notes" (against the centre); centre,
-  wait mode, "Reprendre au début", "Jouer", loop, "Écouter la leçon" (2
-  buttons on each side of "Jouer"); right, "Métronome", "Son de la valiha",
-  tempo, version (against the centre). "Jouer" is a cream disc of 7 rem, 1.4 times
-  its old size (5 rem); the other buttons are 4.2 rem.
-  At 1024 x 768 (1 rem = 8 px) the side columns are 46 rem wide: the
-  arrival control takes 28 rem, the right zone 26 rem plus about 12 rem
-  for the version ("Complète").
+- The bottom bar, under the overview, is a grid `1fr auto 1fr` on 2 rows
+  (2026-12-12, computer and phone portrait). The side columns have the same
+  width, so "Jouer" is at the centre of the screen. Row 1: the tempo alone,
+  centred over "Jouer" (3.6 rem high on a computer, a compact row).
+  Row 2: 4 round buttons on each side of "Jouer": the eye ("Arrivée des
+  notes", against the centre), "Enregistrer", wait mode, "Reprendre au
+  début"; then "Jouer"; then loop, "Écouter la leçon", "Métronome",
+  "Taper le tempo" (against the centre). On a computer the same row has
+  "Son de la valiha" at the far left and the version at the far right.
+  "Jouer" is a cream disc of 7 rem; the other buttons are 4.2 rem. The
+  floor of a computer is 19.5 rem high (16 rem before the tempo row): the
+  room gives 3.5 rem (31 px at 1440 x 810, 28 px at 1280 x 720). The ring,
+  the cabinet and the lectern still fit.
 - On the floor, round buttons; "Jouer" and the pressed toggles are cream
   discs. Buttons: "Reprendre au début", "Jouer" or "Pause" (also Space), loop on
   the selected range, wait mode (on by default, inactive while listening),
@@ -2021,9 +2028,9 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
   Escape or a click outside cancels. Tooltip: "N bpm, P % du tempo de base.
   Cliquez pour saisir."
 - "Taper le tempo" (`#tap`, icon button with a hand, tooltip "Taper le
-  tempo (T)"): right of the tempo; on a phone in portrait, right of the
-  play buttons, face to face with "Garder ce que je viens de jouer" on their
-  left (under 380 px the floor buttons are 3.2 rem so that all fit). The first tap (click or key T) starts a
+  tempo (T)"): right of the play buttons, face to face with the eye on
+  their left (under 380 px the floor buttons are 3.2 rem so that all fit).
+  Phone landscape: right of the tempo. The first tap (click or key T) starts a
   session: the lesson pauses, the count-in and listen stop, the button is
   pressed, the value reads "Tapez" (no unit) until the second tap, then the
   measured tempo (`tapBpm`). A tap: the key T, Space (it does not start the
@@ -2207,7 +2214,7 @@ in the studio, no scroll):
   the time of the waited group sounds after the group is hit. Not in listen
   mode (it plays all the notes already). Not with the microphone on: the
   microphone would hear it as a wrong string, so it is drawn only.
-- Selector: in the bottom bar after the tempo, the icon of layers and the
+- Selector: at the far right of the bottom bar, the icon of layers and the
   name of the version, `aria-label` and tooltip "Version : Simple". On a
   phone (960 px or less) there is no room near the tempo: an icon button
   next to "Tout" and the comment button opens the same menu. With one
@@ -2265,7 +2272,9 @@ in the studio, no scroll):
   le vrai valiha. [...]") and one line per finger key: the key, the finger
   name and its strings. With a fine pointer (`(pointer: fine)`), the hand
   pictures show the printed key past the tip of each finger
-  (`drawHands().keys`).
+  (`drawHands().keys`). A phone never shows them: style.css hides
+  `.handkey` at 960 px wide or less and with a coarse pointer
+  (`(pointer: coarse)`), also when a mouse or a pen reports a fine pointer.
 - Setting `keyboard: 'strings'` ("Toutes les cordes"): one key per string.
 - Strings (by `event.code`, layout independent): left hand strings in pitch
   order G3 D4 F4 A4 C5 E5 G5 B5 on `KeyA KeyS KeyD KeyF KeyQ KeyW KeyE
@@ -2910,9 +2919,9 @@ ends the mode, and the ring goes back to its normal role.
   (the tuner panel needs the sheet).
 - Radial modes: no cabinet, no lectern. The ring is at the centre of the
   room, as large as the room allows with no scroll: on a computer
-  `min((100dvh - 21.6rem) * 0.88, 100vw - 4.8rem)` (0.88: the lanes go out
-  to 340 units of 300 and stay in the room; 60.2 rem at 1440 x 900 and
-  1356 x 884, 65.5 rem at 1024 x 768, 60.2 rem at 1920 x 1080). The
+  `min((100dvh - 25.1rem) * 0.88, 100vw - 4.8rem)` (0.88: the lanes go out
+  to 340 units of 300 and stay in the room; 25.1 rem: the header and the
+  floor). The
   indicators stay at the centre of the ring. The sheet stays as a clear
   layer over the room with no paper, no title and no ledger, so that the
   states, the run summary and the toast still show.
@@ -2939,12 +2948,15 @@ ends the mode, and the ring goes back to its normal role.
     portrait: under the focus button, the width of the room. Phone
     landscape: hidden (no free place over the ring).
   - Shown: the ring section (ring, hand pictures, membrane, radial lanes,
-    centre HUD), the play controls of the floor (`.transport` and
-    `.mixer`), and the `#focus` button at the top right to leave.
+    centre HUD), the bottom bar of the floor (the tempo row, the eye, the
+    play controls, the sound, "Taper le tempo", the version: 4 buttons on
+    each side of "Jouer" on a phone too), and the `#focus` button at the
+    top right to leave. The focus button is at half opacity, so that it
+    does not take the eye; full opacity on hover and keyboard focus.
   - Hidden: the other content of the header, the cabinet and its phone
     drawer button, the room motes, the offline badge, the lectern and the
     sheet content, the track row of the floor (sections, comments, clock,
-    overview strip) and the arrival selector.
+    overview strip).
   - The sheet stays as a clear layer that lets clicks through, so that the
     state panel, the run summary and the toast still show.
   - "Tombent" too: the next string and the count-in show at the centre of
@@ -2961,12 +2973,17 @@ ends the mode, and the ring goes back to its normal role.
   the ring (`#fband`, app.js "Focus total on a portrait screen", style.css
   after the focus rules). Landscape: no band, nothing changes. Hidden with
   no lesson (the attribute `hidden` until the first lesson), under a state
-  panel and on the tuner screen. The tube gives it a fixed height (padding
-  `--fbh`, 11.2 rem): the ring and its radial lanes keep the rest. Nothing
-  moves when the notes change. Top to bottom:
+  panel and on the tuner screen. The band starts 0.4 rem under the focus
+  button (`--fbt`: 4.6 rem into the tube on a phone, where the button is
+  4.4 rem high; 3.8 rem over 960 px wide, where it is 3.6 rem). The tube
+  gives it a fixed height (padding `--fbh`: `--fbt` plus 14 rem, the rows
+  and the place of "Calibrer"): the ring and its radial lanes keep the
+  rest. Nothing moves when the notes change. The three rows have the same
+  side margins (1.2 rem, the padding of the room): their centres are at the
+  centre of the screen (195 px at 390 x 844, measured). Top to bottom:
   - Song map ("Carte du morceau", `role="group"`): a bar of 0.8 rem in a
-    row of 4.4 rem next to the focus button (4.8 rem kept free on the
-    right). One button per section of `lesson.sections`, 24 px high, at
+    row of 4.4 rem, the width of the band. One button per section of
+    `lesson.sections`, 24 px high, at
     its place on the lesson time (as the section chips). Accessible name
     and tooltip: the section name. The bar of a section is tinted with
     `--bamboo` by its accuracy in the current run (`scorer.accuracyIn`,
@@ -2984,14 +3001,17 @@ ends the mode, and the ring goes back to its normal role.
     with `settings.fingering`, `FINGER_LETTERS`). One column of 3 em per
     note. The gap of two groups (`threadX`, score.js) is 4 em per beat, at
     most 2 beats, at least the width of the group before: the names never
-    overlap. A group that does not fit is hidden. Made again from
+    overlap. A group that does not fit is hidden. The visible groups are
+    centred: all groups move by half of the free room (the width of the
+    thread less the right edge of the last visible group). Made again from
     `updateGuide` only when the groups, the valiha, the fingering method
     or the width change. A group keeps its element and slides to its new
     place (transition of `translate`, none with reduced motion). While
     the thread shows, `#hudnext` ("puis ...") is hidden at the centre of
     the ring (its place is kept).
   - Early or late bar (`aria-hidden`): "tôt" on the left, "tard" on the
-    right, a centre mark (perfect). Each hit with an offset (`onHit`; none
+    right (the same width, 4 em), a centre mark (perfect) at the centre of
+    the screen. Each hit with an offset (`onHit`; none
     in wait mode, none in listen mode) leaves a tick at its offset: the
     half width is `WINDOWS.good`, a later offset stays at the end. Tick
     colour: `--bamboo` for "Parfait", `--fg` for "Bien". A tick fades in
@@ -3000,13 +3020,16 @@ ends the mode, and the ring goes back to its normal role.
     gives the place of the tick and the mean of the last 12 offsets in
     real ms (`lesson.bpm / bpm`). When that mean is more than 40 ms
     (`DRIFT`) early or late, the button "Calibrer" (tooltip "Calibrer la
-    latence") shows at the end of the row (its place is kept). It pauses
+    latence") shows under the right end of the bar, out of the flow
+    (`position: absolute`, 0.4 rem under the bar): it never takes width
+    from the bar. Its place is kept (`visibility: hidden`). It pauses
     the lesson, clears the offsets and opens the settings on the tab
     "Micro et MIDI", with the latency offset and its "Calibrer" button.
 - With the band of the lyrics in focus total on a portrait screen, the
   band of the lyrics keeps its place at the top. Only the early or late
   bar shows, right under it (at `--lyrh`; the padding of the tube is
-  `--lyrh` plus 2.8 rem). No song map, no note thread, and `#hudnext`
+  `--lyrh` plus 5.6 rem, the bar and "Calibrer"). On a phone the band of
+  the lyrics starts at `--fbt`, 0.4 rem under the focus button. No song map, no note thread, and `#hudnext`
   stays at the centre of the ring.
 
 ### Reduced motion
@@ -3035,14 +3058,16 @@ slide, and the ticks of the early or late bar do not fade: the last 12 stay.
   place kept with one layer), then the chapters of the sections; the time and the overview
   strip; the bottom bar on 2 rows, with "Jouer" (60 px) at the centre of
   the floor.
-- Bottom bar in portrait. Row 1: "Arrivée des notes" on the left (short
-  labels, 11 px), the tempo on the right. Row 2: wait mode, "Reprendre au
-  début", "Jouer", loop, "Écouter la leçon" at the centre, the metronome on
-  their right. Widths in px (Courier Prime, 0.6 em a character): the
-  arrival control 211; the tempo 141 with "bpm" ("120 bpm"), 110 with no
-  unit. At 390 px: 211 + 141 of 366, 14 px free. At 360 px: 211 + 110 of
-  336, 15 px free. Row 2: 212 at the centre, side columns of 58 px at 360
-  (the metronome takes 36).
+- Bottom bar in portrait (2026-12-12). Row 1: the tempo alone, centred
+  over "Jouer"; "Garder ce que je viens de jouer" on the left when it
+  shows. Row 2: 4 buttons on each side of "Jouer": the eye, "Enregistrer",
+  wait mode, "Reprendre au début"; "Jouer"; loop, "Écouter la leçon",
+  "Métronome", "Taper le tempo". "Jouer" is at the centre of the screen:
+  the side columns have the same width, the eye and "Taper le tempo" too.
+  Widths in px of row 2: at 390, 288 at the centre and 36 in side columns
+  of 37; under 380 px the buttons are 32 px (264 at the centre, 32 in 34).
+  Row 1 at 390: the tempo 134 at the centre. Checked at 390 and 360: no
+  overflow, no wrap.
 - Radial modes in portrait: the sheet takes the height of its content and
   the ring the rest of the room (at least `24dvh`). The
   next string is at the centre of the ring; on the sheet "Précision par
@@ -3071,11 +3096,10 @@ slide, and the ticks of the early or late bar do not fade: the last 12 stay.
 - Phone landscape (500 px high or less): header on one row, the ring on the
   left (as high as the room), the sheet on the right with no instruction,
   the floor at the bottom (13.7 rem): the track, then the bottom bar on one
-  row as on a computer ("Jouer" 60 px at the centre, no sound button). At
-  720 px: the arrival control (10 px labels) 189 plus "Enregistrer" (36 and
-  two gaps of 4) and the right zone 181 in side columns of 238, 212 at the
-  centre. Under 720 px (640 px before "Enregistrer") the arrival control
-  goes on its own row above the play buttons.
+  row ("Jouer" 60 px at the centre, no sound button): the eye, the play
+  buttons, then the tempo and "Taper le tempo". No tempo row: it costs
+  40 px of a room of 209 px at 844 x 390 (the ring goes from 205 to 165
+  px). One row at 667 x 375 too.
 - Tuner screen on a phone: no floor. Portrait: header, the sheet with the
   tuner panel (it scrolls on a short phone), then the ring in the rest of
   the height (at least 22 % of it). Landscape: a small ring on the left,

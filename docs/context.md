@@ -27,7 +27,7 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | bottom zone | zone basse | The strings of the bottom half of the ring (`|angle| >= 90`), on every valiha. On `valiha-16`: from si 4. The method `courante` gives index, majeur, annulaire, auriculaire from the equator down, then auriculaire. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |
 | ring view | vue cercle (section du tube) | The cross-section of the tube with one point per string. |
-| arrival of the notes | arrivée des notes | Where the notes come from, setting `arrival`, the control at the left of the bottom bar: `fall` "Tombent" (the lanes view on the sheet), `out` "Extérieur", `in` "Intérieur" (the radial lanes). |
+| arrival of the notes | arrivée des notes | Where the notes come from, setting `arrival`, the eye button of the bottom bar and its menu: `in` "Intérieur" (default) and `out` "Extérieur" (the radial lanes), `fall` "Tombent" (the lanes view on the sheet). |
 | focus mode | mode focus | Setting `focus`, header button: only the valiha (radial modes), or the sheet with the falling notes and a small valiha ("Tombent"). No cabinet. |
 | focus total | focus total | Second level of `focus` (`'full'`), second click on the header button: only the ring and the play controls of the floor, the button at the top right to leave. |
 | song map | carte du morceau | Focus total on a portrait screen: the thin bar of the sections of the lesson at the top, each tinted by its accuracy in the current run, with the playhead. A tap on a section plays it in a loop; a second tap goes back to the whole lesson. |

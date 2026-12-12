@@ -155,7 +155,9 @@ function useSettings() {
   app.classList.toggle('no-handpics', !settings.handPictures);
   $('lyrbandon').checked = settings.lyrics;
   showBand();
-  showArrival();
+  // The lanes box holds the columns only in the mode "Tombent"; else only the judgement and the toast.
+  document.querySelector('.lanes').setAttribute('aria-label', settings.arrival === 'fall'
+    ? t('Cordes déroulées, les notes tombent vers les chevalets') : t('Jugement de la dernière note'));
   // The label is the action of the next click.
   setIcon($('focus'), 'focus', settings.focus === 'full' ? t('Quitter le mode focus')
     : settings.focus ? t('Focus total : le valiha et les commandes seuls') : t('Mode focus : le valiha seul'));
@@ -1241,7 +1243,8 @@ function moveHead(at) {
 }
 
 // The note thread: the current group, then the next groups. Each note shows its name with its octave, in the colour of
-// its note, and its finger under it. The groups have their time gap (threadX); a group that does not fit is hidden.
+// its note, and its finger under it. The groups have their time gap (threadX); a group that does not fit is hidden, and
+// the visible groups are centred.
 // One element per group, kept while the group stays, so that it slides to its new place (style.css). Made again only
 // when the groups, the valiha or the size of the thread change.
 const THREAD = 7, COL = 3; // Groups after the current one; em of one note.
@@ -1259,7 +1262,9 @@ function showThread(pending) {
   if (key === thread.key) return;
   thread.key = key;
   const box = $('thread'), room = box.clientWidth / parseFloat(getComputedStyle(box).fontSize);
-  const x = threadX(groups.map((g) => g[0].time), groups.map((g) => COL * g.length), lesson.beat);
+  const w = groups.map((g) => COL * g.length), x = threadX(groups.map((g) => g[0].time), w, lesson.beat);
+  // The visible run is at the centre of the thread: all groups move by half of the free room.
+  const fits = x.map((v, k) => v + w[k] <= room), dx = (room - Math.max(0, ...x.map((v, k) => (fits[k] ? v + w[k] : 0)))) / 2;
   const els = new Map(groups.map((g, k) => {
     let el = thread.els.get(keys[k]);
     if (!el) {
@@ -1276,8 +1281,8 @@ function showThread(pending) {
       box.append(el);
     }
     el.classList.toggle('now', k === 0);
-    el.style.translate = `${x[k]}em`;
-    el.style.visibility = x[k] + COL * g.length > room ? 'hidden' : '';
+    el.style.translate = `${x[k] + dx}em`;
+    el.style.visibility = fits[k] ? '' : 'hidden';
     return [keys[k], el];
   }));
   for (const [k, el] of thread.els) if (!els.has(k)) el.remove();
@@ -2996,31 +3001,15 @@ addEventListener('keydown', (e) => {
 });
 
 /* ---------- Controls ---------- */
-// Arrival of the notes, on the left of the bottom bar: a group of 3 radio buttons. A click or the arrows choose a
-// mode; the choice is a setting. It changes only the view: the lesson, the time and the run go on.
-function showArrival() {
-  for (const b of $('arrival').children) {
-    const on = b.dataset.arrival === settings.arrival;
-    b.setAttribute('aria-checked', on);
-    b.tabIndex = on ? 0 : -1;
-  }
-  // The lanes box holds the columns only in the mode "Tombent"; else only the judgement and the toast.
-  document.querySelector('.lanes').setAttribute('aria-label', settings.arrival === 'fall'
-    ? t('Cordes déroulées, les notes tombent vers les chevalets') : t('Jugement de la dernière note'));
-}
-$('arrival').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-arrival]');
-  if (b) setSetting('arrival', b.dataset.arrival);
-});
-$('arrival').addEventListener('keydown', (e) => {
-  const list = [...$('arrival').children], i = list.indexOf(document.activeElement);
-  const j = { ArrowLeft: i - 1, ArrowUp: i - 1, ArrowRight: i + 1, ArrowDown: i + 1, Home: 0, End: list.length - 1 }[e.key];
-  if (i < 0 || j === undefined) return;
-  e.preventDefault();
-  e.stopPropagation(); // The arrows must not move the lesson.
-  const b = list[(j + list.length) % list.length];
-  setSetting('arrival', b.dataset.arrival);
-  b.focus();
+// Arrival of the notes: the eye of the bottom bar opens a menu of 3 modes. The choice is a setting. It changes only the
+// view: the lesson, the time and the run go on.
+bindMenu($('viewmenu'), $('view'), () => {
+  const m = $('viewmenu'), item = (mode, label, hint) => Object.assign(
+    menuItem(m, label, () => setSetting('arrival', mode), { checked: settings.arrival === mode }), { title: hint });
+  m.replaceChildren(
+    item('in', t('Intérieur'), t("Les notes arrivent du centre du cercle, jusqu'à leur corde.")),
+    item('out', t('Extérieur'), t("Les notes arrivent de l'extérieur du cercle, jusqu'à leur corde.")),
+    item('fall', t('Tombent'), t("Les notes tombent dans les colonnes de la feuille, jusqu'aux chevalets.")));
 });
 on('play', togglePlay);
 on('restart', rewind);

@@ -19,7 +19,7 @@ const STOPS = [
     // The arrival modes "out" and "in" (root data-arrival): the notes come on the ring.
     radial: { sel: '.tube', side: 'left', title: t('Les notes arrivent sur le cercle'), text: t('Chaque note avance vers sa corde. Un cercle se referme sur la corde : jouez quand il la touche. Le centre du cercle montre la note à jouer, les suivantes, le jugement et les notes réussies d\'affilée.') },
   },
-  { sel: '#arrival', side: 'top', title: t('Arrivée des notes'), text: t('Choisissez ici d\'où arrivent les notes : elles tombent sur la feuille, ou elles arrivent sur le cercle de l\'extérieur ou de l\'intérieur.') },
+  { sel: '#view', side: 'top', title: t('Arrivée des notes'), text: t("Le bouton œil choisit d'où arrivent les notes : du centre du cercle, de l'extérieur, ou en colonnes qui tombent sur la feuille.") },
   { sel: '#wait', side: 'top', title: t('Mode attente'), text: t('Le morceau attend la bonne corde. Coupez ce mode pour jouer en mesure.') },
   { sel: '#play', side: 'top', title: t('Jouer'), text: t('Lancez la leçon ici ou avec la touche Espace. Réglez le tempo avec moins et plus.') },
   { sel: '.path', phoneSel: '#pathbtn', side: 'right', title: t('Votre séance du jour'), text: t('Reprenez la leçon en cours, rejouez une leçon ancienne ou passez à la suivante. « Tout le répertoire » (touche /) montre toutes les leçons et Mes disques. Votre progrès reste sur cet appareil.') },

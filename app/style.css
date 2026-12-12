@@ -128,7 +128,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* ---------- The room ---------- */
 .app {
   position: relative; height: 100dvh; overflow: hidden; display: grid;
-  grid-template-rows: 5.6rem minmax(0, 1fr) 16rem; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 5.6rem minmax(0, 1fr) 19.5rem; grid-template-columns: minmax(0, 1fr);
   background: var(--lime), var(--wall); font-size: 1.6rem;
 }
 /* Light of the room: day from the window on the left, at night the lamp. Multiply: it only darkens. */
@@ -333,14 +333,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   display: block; width: 57rem; height: 57rem; overflow: visible; font-family: var(--font-text);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
-/* Arrival of the notes (setting `arrival`): a typed paper label with three choices, on the left of the bottom bar. */
-.arrival { display: inline-flex; flex: none; gap: .3rem; padding: .3rem; rotate: -.5deg; background: var(--paper), var(--label);
-  box-shadow: inset 0 0 0 1px var(--label-edge), 0 .2rem .5rem rgba(40, 24, 8, calc(var(--drop) * .7)); }
-.arrival button { height: 2.8rem; padding: 0 1.2rem; border: 0; border-radius: 0; background: none; color: var(--label-ink); cursor: pointer;
-  white-space: nowrap; font: 700 max(10px, 1.2rem)/1 var(--font-mono); letter-spacing: .06em; }
-.arrival button:hover { background: var(--wash); }
-.arrival button[aria-checked="true"] { background: var(--paper), var(--kraft-on); color: var(--kraft-on-ink); }
-.app[data-mode="tune"] .arrival { visibility: hidden; } /* The tuner screen shows no notes. */
+.app[data-mode="tune"] #view { visibility: hidden; } /* The arrival of the notes (eye): the tuner screen shows no notes. */
 /* Radial lanes (radial.js): a canvas over the ring, placed by radial.js. The count-in at the centre of the ring
    (--cx, --cy, --u from radial.js). Only in the arrival modes "out" and "in" (the count-in also in focus total), never
    on the tuner screen. */
@@ -418,6 +411,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* The computer key of each finger, past its tip (setting "Clavier" on "Doigté valiha", fine pointer only). */
 /* The key letters have a halo of the label paper: readable on the room in both themes. */
 .handkey text { fill: var(--cap); stroke: var(--label); stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; font: 700 13px var(--font-mono); }
+/* A phone has no computer keys: no letters, even with a mouse or a pen that reports a fine pointer. */
+@media (max-width: 960px), (pointer: coarse) { .handkey { display: none; } }
 /* Touch screens: the pair zones between two neighbour strings (ring.js). Not on the tuner screen, not in the
    studio (its ring does not play). The hand of the guided tour demo (ring.js demo()). */
 #ring :is(.pair, .pairnote) { display: none; pointer-events: none; }
@@ -641,9 +636,10 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .advice .sumline { color: var(--fg); font-weight: 600; }
 
 /* ---------- Floor: sections, overview, time, and the bottom bar ---------- */
-/* Two rows on a computer: the track, then the bottom bar in 3 zones around "Jouer", at the centre of the floor (the
-   side columns have the same width): the arrival of the notes (left), the play buttons (centre), the metronome, the
-   sound and the tempo (right). */
+/* The track, then the bottom bar on two rows around "Jouer", at the centre of the floor (the side columns have the same
+   width). Row 2: the tempo alone, over "Jouer". Row 3: 4 round buttons on each side of "Jouer": the eye (arrival of the
+   notes) and 3 play buttons on the left, 3 play buttons and "Taper le tempo" on the right; the sound at the far left,
+   the version at the far right. */
 .floor { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-content: center; align-items: center; gap: .5rem 2.4rem; padding: .4rem 2.4rem .6rem; color: var(--on-floor);
   background:
     linear-gradient(180deg, rgba(20, 12, 4, .5) 0, rgba(20, 12, 4, .14) .4rem, transparent 1.6rem),
@@ -683,14 +679,23 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .ribbon { grid-area: ribbon; --ant-seed: 5; --fringe-top: 6px; --fringe-bottom: 6px; --fringe-left: 4px; --fringe-right: 4px; display: block; min-width: 0; height: 4.6rem; padding: .7rem 1rem; }
 .ribbon canvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
 #clock { grid-area: clock; font: 700 1.5rem/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.floor .arrival { justify-self: end; }
-.transport, .mixer, .tempo { display: flex; align-items: center; gap: .6rem; }
-.mixer { justify-self: start; }
+.transport, .tempo { display: flex; align-items: center; gap: .6rem; }
+.mixer { display: contents; }
+.tempo { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+.transport { grid-row: 3; grid-column: 2; }
+/* The eye and "Taper le tempo" face each other, next to the play buttons. */
+#view, #sound { grid-row: 3; grid-column: 1; }
+#view { justify-self: end; }
+#sound { justify-self: start; }
+#tap, .mixer .verbtn { grid-row: 3; grid-column: 3; }
+#tap { justify-self: start; }
+.mixer .verbtn { justify-self: end; }
 .tempo { gap: .3rem; }
 .floor .ibtn { width: 4.2rem; height: 4.2rem; border: 0; border-radius: 50%; background: none; color: var(--on-floor); }
 .floor .ibtn:hover { background: var(--hover-floor); }
 .floor .ibtn[aria-pressed="true"], .floor .ibtn.play { background: var(--disc); color: var(--on-disc); box-shadow: inset 0 -.2rem .3rem rgba(80, 50, 20, .3), 0 .2rem .4rem rgba(0, 0, 0, .35); }
 .floor .ibtn svg.i { width: 2rem; height: 2rem; stroke-width: 1.75; }
+.tempo .ibtn { width: 3.6rem; height: 3.6rem; } /* A compact row over "Jouer": the floor is 19.5 rem high. */
 .floor .ibtn.play { width: 7rem; height: 7rem; }
 .floor .ibtn.play svg.i { width: 3.2rem; height: 3.2rem; }
 /* "Enregistrer", the first of the play buttons. The clock goes under the button, in the free height of the row. */
@@ -699,7 +704,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   font: 700 max(10px, 1.2rem)/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .recclock[data-on]::before { content: ''; width: .7rem; height: .7rem; border-radius: 50%; background: var(--rec); animation: recpulse 1.6s ease-in-out infinite; }
 @keyframes recpulse { 50% { opacity: .3; } }
-.bpm { min-width: 7.4rem; height: 4.2rem; padding: 0 .4rem; border: 0; border-radius: .4rem; background: none; color: var(--on-floor); font: 700 1.5rem/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.bpm { min-width: 7.4rem; height: 3.6rem; padding: 0 .4rem; border: 0; border-radius: .4rem; background: none; color: var(--on-floor); font: 700 1.5rem/1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .bpm b { font-weight: 700; }
 .bpm:hover { background: var(--hover-floor); }
 /* Version: the icon of layers and the name of the version, after the tempo. Two buttons for one menu (app.js): this one
@@ -935,10 +940,12 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .all kbd { display: none; }
   .drawer-only { display: grid; gap: .8rem; }
   .drawer-only .btn { display: flex; align-items: center; gap: 8px; height: 44px; }
-  /* Floor: the track, then the bottom bar on two rows. Row 2: the arrival of the notes (left) and the tempo (right).
-     Row 3: the play buttons at the centre (3 on each side of "Jouer"), "Taper le tempo" on their right and
-     "Garder" on their left. Widths (px): at 390, 211 + 141 of 366; at 360 (no "bpm" unit), 211 + 110 of 336; row 3
-     at 390, 288 at the centre and 36 in side columns of 37; under 380 px the buttons are 32 px (264, 32 in 34). */
+  /* Floor: the track, then the bottom bar on two rows. Row 2: the tempo alone at the centre, over "Jouer", and
+     "Garder" on the left. Row 3: 4 buttons on each side of "Jouer": the eye (arrival of the notes) and 3 play buttons
+     on the left, 3 play buttons and "Taper le tempo" on the right. "Jouer" is at the centre of the screen: the side
+     columns have the same width, the eye and "Taper le tempo" too. Widths (px) of row 3: at 390, 288 at the centre
+     and 36 in side columns of 37; under 380 px the buttons are 32 px (264, 32 in 34). Row 2 at 390: 134 at the
+     centre, "Garder" 36 on the left. */
   .floor { gap: .4rem .2rem; padding: 1rem 1.2rem calc(.8rem + env(safe-area-inset-bottom, 0px)); }
   .track { gap: .3rem 1rem; }
   .chips { gap: .4rem; }
@@ -946,20 +953,13 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .seclab .chip { padding: 0 .3rem; }
   .ribbon { height: 4rem; }
   #clock { font-size: 1.3rem; }
-  .floor .arrival { grid-row: 2; grid-column: 1 / 3; justify-self: start; margin-right: 0; }
-  .arrival { gap: .2rem; }
-  .arrival button { height: 2.6rem; padding: 0 .5rem; font-size: 1.1rem; letter-spacing: .02em; }
-  .mixer { display: contents; }
-  .tempo { grid-row: 2; grid-column: 2 / 4; justify-self: end; }
   /* Version: no room near the tempo on a phone. The button next to "Tout" shows in its place. */
   .mixer .verbtn { display: none; }
   .chipx.verbtn { display: grid; }
-  .transport { grid-row: 3; grid-column: 2; gap: .2rem; }
-  /* "Garder" and "Taper le tempo" face each other, next to the play buttons. */
-  #tap { grid-row: 3; grid-column: 3; justify-self: start; }
+  .transport { gap: .2rem; }
   .top .keepbtn { display: none; }
   .recclock { top: calc(50% + 1.9rem); font-size: max(10px, 1rem); }
-  .floor .keepbtn { display: grid; grid-row: 3; grid-column: 1; justify-self: end; }
+  .floor .keepbtn { display: grid; grid-row: 2; grid-column: 1; justify-self: start; }
   #sound { display: none; }
   .floor .ibtn { width: 3.6rem; height: 3.6rem; }
   .floor .ibtn.play { width: 6rem; height: 6rem; }
@@ -991,7 +991,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-arrival] .app:not([data-mode]) .tube svg#ring { flex: 1 1 0; min-height: 0; width: 100%; height: auto; }
 }
 /* Phone landscape: ring on the left, sheet on the right. Floor: the track, then the bottom bar on one row, play at the
-   centre. Widths (px) at 720: 189 and 173 in side columns of 202, 288 at the centre. */
+   centre. Widths (px) at 720: 36 (the eye) and 173 in side columns of 202, 288 at the centre. */
 @media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
   :root { --band: 4.8rem; }
   .top { flex-wrap: nowrap; padding: .2rem 1.2rem; }
@@ -1005,8 +1005,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .cons { display: none; }
   .floor { padding: .4rem 1.2rem calc(.4rem + env(safe-area-inset-bottom, 0px)); }
   .ribbon { height: 3.6rem; }
-  .floor .arrival { grid-row: 2; grid-column: 1; justify-self: end; }
-  .arrival button { padding: 0 .4rem; font-size: 1rem; }
+  #view { grid-row: 2; grid-column: 1; justify-self: end; }
   .mixer { display: flex; grid-row: 2; grid-column: 3; gap: .4rem; }
   #tap { margin-left: 0; }
   .top .keepbtn { display: grid; }
@@ -1016,11 +1015,6 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   .app[data-mode="tune"] .tube svg#ring { position: static; width: min(20vw, calc(100dvh - 64px)); height: min(20vw, calc(100dvh - 64px)); }
   .app[data-mode="tune"] .desk { flex: 1; }
   .app[data-mode="tune"] .sheet { flex: 1; }
-}
-/* Landscape narrower than 720 px: the arrival of the notes on its own row, over the play buttons. */
-@media (max-width: 719px) and (orientation: landscape) and (max-height: 500px) {
-  .floor .arrival { grid-column: 1 / -1; justify-self: center; margin-right: 0; }
-  .transport, .mixer { grid-row: 3; }
 }
 
 /* ---------- Focus mode (setting `focus`, root data-focus): the valiha alone. Not on the tuner screen. ---------- */
@@ -1041,7 +1035,7 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube { width: auto; }
   /* The ring takes 88 % of the room: 4.1 rem over it. The band goes down on the free edge of the svg (no string there). */
   :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .lyrband { bottom: calc(100% - 1.4rem); }
-  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); height: min((100dvh - 21.6rem) * .88, 100vw - 4.8rem); }
+  :root[data-focus=""][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { width: min((100dvh - 25.1rem) * .88, 100vw - 4.8rem); height: min((100dvh - 25.1rem) * .88, 100vw - 4.8rem); }
   /* "Tombent": the sheet is the main view, wide and tall. The valiha is a miniature (40 %) on its left, about at the
      level of the bridges. */
   :root[data-focus=""]:not([data-arrival]) .app:not([data-mode="tune"]) .desk { flex: 0 1 100rem; height: calc(100% - 1rem); }
@@ -1063,13 +1057,17 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 :root[data-focus=""]:not([data-arrival]) .lyrband { display: none; }
 /* Focus total: only the valiha and the play controls, in all arrival modes. The lanes of the sheet are hidden: the next
    string and the count-in go to the centre of the ring (.ringhud, .ringcount). The header keeps only the focus button,
-   out of the flow at the top right. The floor keeps the play buttons at the centre of the screen, the sound and the tempo. */
+   out of the flow at the top right. The floor keeps the eye, the play buttons at the centre of the screen, the sound and
+   the tempo. */
 :root[data-focus="full"] .app:not([data-mode="tune"]) { grid-template-rows: minmax(0, 1fr) auto; }
 :root[data-focus="full"] .app:not([data-mode="tune"]) .top { position: absolute; top: calc(1rem + env(safe-area-inset-top, 0px)); right: calc(1.2rem + env(safe-area-inset-right, 0px)); padding: 0; }
 :root[data-focus="full"] .app:not([data-mode="tune"]) .tools { width: auto; }
+/* The focus button is the way back: half seen, so that it does not take the eye, full on hover and keyboard focus. */
+:root[data-focus="full"] .app:not([data-mode="tune"]) #focus { opacity: .5; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) #focus:is(:hover, :focus-visible) { opacity: 1; }
 /* !important: the hidden "Garder" button of the header keeps its place with !important (.top .keepbtn[hidden]). */
 :root[data-focus="full"] .app:not([data-mode="tune"]) :is(.top > :not(.tools), .tools > :not(#focus)) { display: none !important; }
-:root[data-focus="full"] .app:not([data-mode="tune"]) :is(.path, .backdrop, .motes, .track, .arrival) { display: none; }
+:root[data-focus="full"] .app:not([data-mode="tune"]) :is(.path, .backdrop, .motes, .track) { display: none; }
 :root[data-focus="full"] .app:not([data-mode="tune"]) .sheet .lanes { height: 4rem; } /* Phone: the toast stays over the room. */
 /* The ring: the largest square of the room, at its centre (container units of the tube). */
 :root[data-focus="full"] .app:not([data-mode="tune"]) .room { flex-direction: row; align-items: stretch; justify-content: center; gap: 0; padding: 1.2rem; }
@@ -1085,32 +1083,31 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband { position: absolute; top: 1.2rem; bottom: auto; left: 4.8rem; right: 4.8rem; width: auto; }
 /* Phone landscape: no band (no free place over the ring), so no place for it. */
 @media (max-width: 960px) and (orientation: landscape) and (max-height: 500px) { :root[data-focus="full"] .app:not([data-mode="tune"]) { --lyrh: 0px; } }
-/* Floor: the play buttons in the middle column (the side columns have the same width). Phone portrait: the tempo alone
-   on the row over them. */
-:root[data-focus="full"] .app:not([data-mode="tune"]) .transport { grid-column: 2; }
-:root[data-focus="full"] .app:not([data-mode="tune"]) .mixer { grid-column: 3; }
-:root[data-focus="full"] .app:not([data-mode="tune"]) .tempo { grid-column: 1 / -1; justify-self: center; }
 /* Phone portrait, focus in the radial modes and focus total: the valiha at the bottom of the room, near the thumbs.
    The radial lanes go out 6 % of the ring box under it: the margin keeps them in the room. */
 @media (max-width: 960px) and (orientation: portrait) {
   :root:is([data-focus=""][data-arrival], [data-focus="full"]) .app:not([data-mode="tune"]) .tube { justify-content: flex-end; container-type: size; }
   :root[data-focus][data-arrival] .app:not([data-mode="tune"]) .tube svg#ring { flex: none; width: min(100cqw, 100cqh * .94); height: min(100cqw, 100cqh * .94); margin-bottom: calc(min(100cqw, 100cqh) * .06); }
-  /* Focus total: the band of the lyrics under the focus button (4.2 rem into the tube), the width of the room. */
-  :root[data-focus="full"] .app:not([data-mode="tune"]) { --lyrh: calc(9.6rem + env(safe-area-inset-top, 0px)); }
-  :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband { top: calc(4.4rem + env(safe-area-inset-top, 0px)); left: 0; right: 0; }
+  /* Focus total: the band of the lyrics under the focus button (--fbt), the width of the room. */
+  :root[data-focus="full"] .app:not([data-mode="tune"]) { --lyrh: calc(var(--fbt) + 5.2rem); }
+  :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband { top: var(--fbt); left: 0; right: 0; }
   :root[data-focus="full"] .app:not([data-mode="tune"]) .lyrband .nx { display: block; }
 }
 /* Focus total on a portrait screen, any width (app.js, "Focus total on a portrait screen"): the band over the ring.
-   Top to bottom: the song map (next to the focus button, 4.8 rem kept free on the right), the note thread, the early
-   or late bar. The tube gives the band its height (padding, as --lyrh): the ring and its lanes stay under it. With the
-   band of the lyrics: only the early or late bar, under it, and the next notes stay at the centre of the ring. Fixed
-   heights: nothing moves when the notes change. Not on the tuner screen, not under a state panel. */
+   It starts .4 rem under the focus button (--fbt, in the tube: the room has a padding of 1.2 rem). Top to bottom: the
+   song map, the note thread, the early or late bar, and the place of "Calibrer" under it. The three rows have the
+   same side margins: their centres are at the centre of the screen. The tube gives the band its height (padding,
+   as --lyrh): the ring and its lanes stay under it. With the band of the lyrics: only the early or late bar, under it,
+   and the next notes stay at the centre of the ring. Fixed heights: nothing moves when the notes change. Not on the
+   tuner screen, not under a state panel. */
 .fband { display: none; }
 .app:has(#state:not([hidden])) .fband { display: none !important; }
 @media (orientation: portrait) {
-  :root[data-focus="full"] .app:not([data-mode="tune"]) { --fbh: calc(11.2rem + env(safe-area-inset-top, 0px)); --tlh: 2.8rem; }
+  /* Band: 10.8 rem of rows, then .4 + 2.4 rem for "Calibrer" and .4 rem over the ring. The focus button is 4.4 rem high
+     on a phone, 3.6 rem on a larger screen. */
+  :root[data-focus="full"] .app:not([data-mode="tune"]) { --fbt: calc(4.6rem + env(safe-area-inset-top, 0px)); --fbh: calc(var(--fbt) + 14rem); --tlh: 5.6rem; }
   :root[data-focus="full"] .app:not([data-mode="tune"]) .fband {
-    position: absolute; z-index: 2; top: env(safe-area-inset-top, 0px); left: 0; right: 0;
+    position: absolute; z-index: 2; top: var(--fbt); left: 0; right: 0;
     display: grid; grid-template-rows: 4.4rem 3.6rem 2.4rem; row-gap: .2rem; color: var(--fg); }
   :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.fband:not([hidden])) { padding-top: var(--fbh); }
   :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.fband:not([hidden])):has(.lyrband:not([hidden])) { padding-top: calc(var(--lyrh) + var(--tlh)); }
@@ -1118,10 +1115,11 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
   :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.lyrband:not([hidden])) .fband :is(.smap, .thread) { display: none !important; }
   :root[data-focus="full"] .app:not([data-mode="tune"]) .tube:has(.fband:not([hidden])):not(:has(.lyrband:not([hidden]))) #hudnext { visibility: hidden; }
 }
+@media (orientation: portrait) and (min-width: 961px) { :root[data-focus="full"] .app:not([data-mode="tune"]) { --fbt: calc(3.8rem + env(safe-area-inset-top, 0px)); } }
 /* The song map: one button per section (24 px high), its bar of .8 rem tinted by its accuracy in the current run
    (--p, none while no note of it is judged), the current section outlined, the playhead over them. A lesson with no
    section keeps the place of the map. */
-.smap { position: relative; align-self: center; height: 2.4rem; margin-right: 4.8rem; }
+.smap { position: relative; align-self: center; height: 2.4rem; }
 .smap[hidden] { display: block !important; visibility: hidden; }
 .smap::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
 .smap button { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; background: none; cursor: pointer; }
@@ -1138,17 +1136,20 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 .th.now b { font-size: 1.25em; font-weight: 700; }
 .th sub { font-size: .6em; line-height: 0; color: var(--muted); }
 .th small { font: 600 max(10px, 1.1rem)/1.2 var(--font-text); color: var(--muted); }
-/* The early or late bar: "tôt", the bar with its centre mark (perfect) and the ticks of the last hits, "tard", then
-   "Calibrer" (its place is kept). A tick fades in 3 s; with reduced motion the last 12 stay. */
-.tl { display: flex; align-items: center; gap: .8rem; }
+/* The early or late bar: "tôt", the bar with its centre mark (perfect) and the ticks of the last hits, "tard". "tôt"
+   and "tard" have the same width: the centre mark is at the centre of the band. "Calibrer" is out of the flow, under
+   the right end of the bar (its place is kept). A tick fades in 3 s; with reduced motion the last 12 stay. */
+.tl { position: relative; display: flex; align-items: center; }
 .tlbar { flex: 1; display: flex; align-items: center; gap: .6rem; font-size: max(10px, 1.1rem); color: var(--muted); }
+.tlbar > span { flex: none; width: 4em; }
+.tlbar > span:first-child { text-align: right; }
 .ticks { position: relative; flex: 1; height: 1.6rem; }
 .ticks::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--muted); }
 .ticks::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; translate: -50%; background: var(--fg); }
 .ticks i { position: absolute; top: .3rem; bottom: .3rem; width: 2px; translate: -50%; background: var(--fg); animation: tickfade 3s ease-in forwards; }
 .ticks i.perfect { background: var(--bamboo); }
 @keyframes tickfade { to { opacity: 0; } }
-.tlcal { height: 2.4rem; padding: 0 1rem; font-size: max(10px, 1.2rem); }
+.tlcal { position: absolute; top: calc(100% + .4rem); right: 0; height: 2.4rem; padding: 0 1rem; font-size: max(10px, 1.2rem); }
 .tlcal[hidden] { display: inline-block !important; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
