@@ -1,0 +1,221 @@
+{
+  "id": "valihaFeedback01",
+  "name": "Valiha feedback",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "valiha-feedback",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a51",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "6d2b8e4a-9c1f-4e7b-a3d5-2f8c0b6e1a94"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Check one feedback request (docs/DEPLOYMENT.md, \"Feedback endpoint\"). Output: { status, create, title, body, labels }.\n// feedback-setup.sh puts the key in place of the placeholder. A key shorter than 32 characters refuses all.\nconst KEY = '__FEEDBACK_KEY__';\nconst { headers = {}, body: b } = $input.first().json;\nconst out = (status, issue) => [{ json: { status, create: !!issue, title: '', body: '', labels: [], ...issue } }];\n\n// ponytail: plain string compare, not constant time. The Code node has no crypto by default.\nif (KEY.length < 32 || headers['x-valiha-key'] !== KEY) return out(403);\n\nconst isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst isStr = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;\nconst ctx = isObj(b) ? b.context : undefined;\nconst valid = isObj(b) && JSON.stringify(b).length <= 8192\n  && typeof b.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.id)\n  && ['bug', 'idea'].includes(b.kind)\n  && isStr(b.text, 10, 4000)\n  && isStr(b.email, 0, 200)\n  && ['app', 'studio'].includes(b.page)\n  && ['fr', 'en'].includes(b.lang)\n  && typeof b.hp === 'string'\n  && Number.isInteger(b.ms)\n  && (ctx === null || (isObj(ctx)\n    && (ctx.settings === undefined || isObj(ctx.settings))\n    && (ctx.errors === undefined || (Array.isArray(ctx.errors) && ctx.errors.every((e) => typeof e === 'string')))));\nif (!valid) return out(400);\n\n// Honeypot filled or form sent in less than 3 s: a robot. It gets 204 and no issue.\nif (b.hp !== '' || b.ms < 3000) return out(204);\n\n// At most 50 issues per UTC day. Static data is saved only in production executions.\nconst data = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nif (data.day !== day) { data.day = day; data.count = 0; }\nif (data.count >= 50) return out(429);\ndata.count += 1;\n\n// All user text goes in fenced blocks, so it cannot render links or @mentions.\nconst fence = (s, lang = 'text') => '```' + lang + '\\n' + String(s).replace(/```/g, \"'''\") + '\\n```';\nconst idea = b.kind === 'idea';\nconst parts = [\n  '**Texte**', fence(b.text),\n  ...(b.email ? ['**Courriel**', fence(b.email)] : []),\n  `Page \\`${b.page}\\`, langue \\`${b.lang}\\`, id \\`${b.id}\\``,\n  '**Contexte**', fence(JSON.stringify(ctx, null, 2), 'json'),\n];\nreturn out(204, {\n  title: (idea ? '[idée] ' : '[problème] ') + b.text.replace(/\\s+/g, ' ').trim().slice(0, 60),\n  body: parts.join('\\n\\n'),\n  labels: [idea ? 'idée' : 'problème', b.page],\n});\n"
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a52",
+      "name": "Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a5a",
+              "leftValue": "={{ $json.create }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a53",
+      "name": "Create?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/valiha-mg/retours/issues",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, body: $json.body, labels: $json.labels }) }}",
+        "options": {}
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a54",
+      "name": "Create issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "githubApi": {
+          "name": "GitHub valiha retours"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 204
+        }
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a55",
+      "name": "Respond 204",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a56",
+      "name": "Respond 503",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "a4f1c2d0-1b3e-4c5f-8a9b-0c1d2e3f4a57",
+      "name": "Respond status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check": {
+      "main": [
+        [
+          {
+            "node": "Create?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create?": {
+      "main": [
+        [
+          {
+            "node": "Create issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create issue": {
+      "main": [
+        [
+          {
+            "node": "Respond 204",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 503",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {}
+}

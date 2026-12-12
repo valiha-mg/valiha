@@ -76,11 +76,85 @@ The Advanced text of each host is a versioned file:
 Copy it with the two `.conf` files into one folder on the VPS, put
 `NPM_EMAIL=` and `NPM_PASSWORD=` in `~/.npm-admin.env` (mode 600), then run
 `python3 npm-apply.py`. It creates what is missing and sets the Advanced
-text again. Run it after each change of a `.conf` file.
+text again. Run it after each change of a `.conf` file. It reads
+`~/.valiha-feedback.key` and puts the key in place of `__FEEDBACK_KEY__`
+(see "Feedback endpoint"). It stops if the text has the placeholder and the
+file is missing.
 
 `Cache-Control: no-cache` on all files: the browser revalidates each file
 (304 when it did not change). The service worker cache name changes at each
 deploy (`VERSION` in `app/sw.js`).
+
+## Feedback endpoint
+
+The learner app and the studio send problem reports and ideas with
+`POST /api/feedback`. There is no new container:
+
+```
+app or studio: POST https://app.valiha.mg/api/feedback (JSON, 8 KB at most)
+  -> NPM, location = /api/feedback (deploy/npm-app.conf)
+       adds the header X-Valiha-Key (secret key)
+  -> n8n webhook http://91.99.87.107:5678/webhook/valiha-feedback
+       workflow "Valiha feedback" (deploy/n8n-feedback.json)
+       checks the key, the body, the anti-spam rules
+  -> GitHub issue in the private repository valiha-mg/retours
+       labels problème or idée, and app or studio
+```
+
+Answers: 204 sent; 400, 403, 413 refused (the client drops the report);
+429, 404 (workflow not active), 5xx kept by the client and sent later.
+
+Anti-spam layers:
+
+| Layer | Where | Answer |
+|---|---|---|
+| No public HTML form: only the app sends the request | client | |
+| Only POST, only `Origin: https://app.valiha.mg` | NPM | 405, 403 |
+| Body of 8 KB at most | NPM | 413 |
+| 1 request per minute per IP, burst of 4 | NPM (`limit_req`) | 429 |
+| Secret header: port 5678 is public, so only NPM can call the webhook | n8n | 403 |
+| Body checked against the contract | n8n | 400 |
+| Honeypot field `hp` not empty, or form sent in less than 3 s (`ms`) | n8n | 204, no issue |
+| 50 issues per UTC day at most | n8n (static data) | 429 |
+
+The issue body puts all user text in fenced blocks: a report cannot show
+links or @mentions.
+
+### One-time setup
+
+1. GitHub: create a fine-grained token. Resource owner `valiha-mg`,
+   repository access "Only select repositories": `retours`. Permission
+   Issues: read and write. Nothing else.
+2. n8n: create a credential of type "GitHub API" with the name
+   `GitHub valiha retours` and the token. Create it before step 3: the
+   import can then find it by name.
+3. Copy `deploy/feedback-setup.sh`, `deploy/n8n-feedback.json`,
+   `deploy/npm-apply.py`, `deploy/npm-app.conf` and `deploy/npm-landing.conf`
+   into one folder on the VPS, then run `bash feedback-setup.sh`. It creates
+   `~/.valiha-feedback.key` (mode 600) if it is missing, adds the zone
+   `valiha_feedback` to `/data/nginx/custom/http_top.conf` in `nginx-app-1`
+   if it is missing, and imports the workflow (inactive) with the key in it.
+4. Run `python3 npm-apply.py` (it needs `~/.npm-admin.env`).
+5. n8n: open the workflow "Valiha feedback", node "Create issue", select the
+   credential `GitHub valiha retours`, then activate (publish) the workflow.
+
+The script can run again. It keeps the key and the zone. The workflow has a
+fixed id, so the import replaces it: do step 5 again after that. A new key
+(delete the file, run the script) needs steps 4 and 5 again.
+
+### Test
+
+This command creates a real issue (it counts in the 50 per day):
+
+```
+curl -si https://app.valiha.mg/api/feedback \
+  -H 'Origin: https://app.valiha.mg' -H 'Content-Type: application/json' \
+  --data '{"id":"0b0e3c1e-4c1d-4f0a-9d8e-1f2a3b4c5d6e","kind":"idea","text":"Test of the feedback endpoint.","email":"","page":"app","lang":"en","context":null,"hp":"","ms":5000}' \
+  | head -1
+```
+
+Expected: `HTTP/2 204`, and a new issue `[idée] Test of the feedback
+endpoint.` in `valiha-mg/retours`. Without the `Origin` header: 403.
 
 ## Rollback
 

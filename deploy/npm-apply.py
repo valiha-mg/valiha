@@ -17,11 +17,23 @@ import urllib.request
 API = 'http://127.0.0.1:81/api'
 HERE = pathlib.Path(__file__).resolve().parent
 HOSTS = {'app.valiha.mg': HERE / 'npm-app.conf', 'valiha.mg': HERE / 'npm-landing.conf'}
+KEY = '__FEEDBACK_KEY__'
+KEY_FILE = pathlib.Path.home() / '.valiha-feedback.key'
 
 
 def env():
     pairs = (line.split('=', 1) for line in (pathlib.Path.home() / '.npm-admin.env').read_text().splitlines() if '=' in line)
     return {k.strip(): v.strip().strip('"\'') for k, v in pairs}
+
+
+def advanced(conf):
+    """Advanced text of a host, with the feedback key in place of the placeholder."""
+    text = conf.read_text()
+    if KEY not in text:
+        return text
+    if not KEY_FILE.is_file():
+        sys.exit(f'{conf.name} needs {KEY_FILE}: run feedback-setup.sh first.')
+    return text.replace(KEY, KEY_FILE.read_text().strip())
 
 
 def call(method, path, token=None, body=None, timeout=30):
@@ -37,6 +49,7 @@ def call(method, path, token=None, body=None, timeout=30):
 
 
 def main():
+    texts = {domain: advanced(conf) for domain, conf in HOSTS.items()}
     creds = env()
     token = call('POST', '/tokens', body={'identity': creds['NPM_EMAIL'], 'secret': creds['NPM_PASSWORD']})['token']
     names = sorted(HOSTS)
@@ -55,14 +68,14 @@ def main():
                     {'provider': 'letsencrypt', 'domain_names': names, 'meta': {'dns_challenge': False}}, timeout=300)
     print('certificate', cert['id'], 'expires', cert.get('expires_on'))
 
-    for domain, conf in HOSTS.items():
+    for domain, text in texts.items():
         body = {
             'domain_names': [domain],
             # Not used: the Advanced text has its own "location /". NPM requires a forward target.
             'forward_scheme': 'http', 'forward_host': '127.0.0.1', 'forward_port': 80,
             'certificate_id': cert['id'], 'ssl_forced': True, 'hsts_enabled': True, 'hsts_subdomains': False,
             'block_exploits': False, 'caching_enabled': False, 'allow_websocket_upgrade': False,
-            'advanced_config': conf.read_text(),
+            'advanced_config': text,
         }
         host = existing.get(domain)
         if host:
