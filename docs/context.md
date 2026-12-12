@@ -22,6 +22,7 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | neighbour strings | cordes voisines | Two strings of the same hand that follow in pitch order. Example in `valiha-16`: ré 4 and fa 4, left hand. |
 | fingering | doigté | The finger of each string in the ring guide (`fingers.js`): pouce, index, majeur, annulaire, auriculaire. The sheet names it; the finger markers on the ring have no letter. |
 | fingering method | méthode de doigté | The rule that gives the fingering. Setting `fingering`, "Doigté": `courante` ("Méthode courante", default) or `trois` ("Trois doigts": pouce, index, majeur; the index on the last 2 strings of each hand). |
+| keyboard fingering | doigté valiha (clavier) | Setting `keyboard: 'valiha'`, "Doigté valiha" (default): one computer key per finger of each hand, in a curve. A key plays the next string of its finger in the guide, else a string of this finger. The other value, `strings` ("Toutes les cordes"), gives one key per string. |
 | top zone | zone haute | The strings of the top half of the ring (`|angle| < 90`), on every valiha. On `valiha-16`: below si 4. The method `courante` plays them with the thumb. |
 | bottom zone | zone basse | The strings of the bottom half of the ring (`|angle| >= 90`), on every valiha. On `valiha-16`: from si 4. The method `courante` gives index, majeur, annulaire, auriculaire from the equator down, then auriculaire. |
 | bridge | chevalet | The small piece under a string. The hit line of the falling notes. |

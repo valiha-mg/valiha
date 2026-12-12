@@ -339,6 +339,7 @@ export default {
   "{list} et {last}": "{list} and {last}",
   "Les cordes {list} n'ont pas de touche.": "Strings {list} have no key.",
   "La corde {n} n'a pas de touche.": "String {n} has no key.",
+  "Une touche par doigt, comme sur le vrai valiha. Elle joue la prochaine corde de ce doigt, sinon une de ses cordes ci-dessous.": "One key per finger, as on a real valiha. It plays the next string of this finger, else one of its strings below.",
   "Jugement de la dernière note": "Grade of the last note",
   "Quitter le plein écran": "Exit full screen",
   "Reprendre": "Resume",

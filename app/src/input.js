@@ -1,11 +1,36 @@
 // Input: touch or mouse on the ring, computer keyboard (by event.code, any layout), Web MIDI.
 import { stringForMidi } from './tuning.js';
+import { ownFingers } from './fingers.js';
 
 // Strings of each hand in pitch order, low to high.
 const KEYS = {
   left: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyQ', 'KeyW', 'KeyE', 'KeyR'],
   right: ['KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'KeyU', 'KeyI', 'KeyO', 'KeyP'],
 };
+
+// Setting keyboard 'valiha': one key per finger, fingers 1 (pouce) to 5 (auriculaire). The keys follow a curve, as
+// the lengths of the fingers. AZERTY: left Q Z E F C, right , J I O M.
+export const FINGER_KEYS = {
+  left: ['KeyC', 'KeyF', 'KeyE', 'KeyW', 'KeyA'],
+  right: ['KeyM', 'KeyJ', 'KeyI', 'KeyO', 'Semicolon'],
+};
+
+// Pure. Map(code -> { hand, finger }) of the finger keys.
+export const fingerKeys = () => new Map(['left', 'right'].flatMap((hand) => FINGER_KEYS[hand].map((code, k) => [code, { hand, finger: k + 1 }])));
+
+// Pure. The strings that the key of finger f of hand h plays. targets: { left: [i], right: [i] }, the next strings of
+// each hand (ring.guide); map: their fingers (guideFingers). First the targets of hand h whose finger is f (a thumb
+// sweep gives two strings). Else one string of this finger (ownFingers): the nearest one to last (the last string of
+// this key, when it is still a string of hand h), else the top one. Returns [] when the finger has no string.
+export function stringsForFinger(h, f, targets, map, tuning, method, last) {
+  const next = targets[h].filter((i) => map.get(i) === f);
+  if (next.length) return next;
+  const own = ownFingers(tuning, method), top = (i) => Math.abs(tuning.strings[i].angle);
+  const mine = tuning.strings.filter((s) => s.hand === h && own.get(s.index) === f).map((s) => s.index).sort((a, b) => top(a) - top(b));
+  if (!mine.length) return [];
+  if (tuning.strings[last]?.hand !== h) return [mine[0]]; // No last string, or one of another valiha.
+  return [mine.reduce((a, b) => (Math.abs(top(b) - top(last)) < Math.abs(top(a) - top(last)) ? b : a))];
+}
 
 // Returns { codes: Map(code -> string index), left: [{ code, string }], right: [...] }.
 export function keyMap(tuning) {

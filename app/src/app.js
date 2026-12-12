@@ -26,7 +26,9 @@ import { createAudio } from './audio.js';
 import { buildInstrument, KEYS, keyOf as tuningKey, transposeOf, semitoneBetween } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument, shiftWhy } from './retune.js';
 import { loadInstruments, saveInstruments, makeInstrument, copyName, isPreset } from './instruments.js';
-import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField } from './input.js';
+import { keyMap, printedKeys, bindPointer, bindKeys, createMidi, isTextField, FINGER_KEYS, fingerKeys, stringsForFinger } from './input.js';
+import { ownFingers, FINGER_NAMES } from './fingers.js';
+import { guideFingers } from './hands.js';
 import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.js';
 import { createHearing, WEAK } from './hear.js';
 import { tapBpm, createTapDetector } from './tap.js';
@@ -56,6 +58,7 @@ const app = document.querySelector('.app');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(max-width: 960px)');
 const coarse = matchMedia('(pointer: coarse)'); // A touch screen: the pair zones of the ring play (zoneAt in input.js).
+const fine = matchMedia('(pointer: fine)'); // A mouse or a touchpad: the hand pictures show the finger keys.
 const preview = new URLSearchParams(location.search).has('preview');
 // The localStorage getter throws when the browser blocks storage. Lot B functions get null then.
 const store = (() => { try { return localStorage; } catch { return null; } })();
@@ -186,7 +189,11 @@ $('theme').onclick = () => {
 // The settings module saves each change itself. Third argument: the audio object, for runCalibration(audio).
 // Fourth: the tuning of the learner, for the "Accordage" group: its button opens the tuner screen.
 // Fifth: listenMic, for the microphone calibration.
-$('settingsbtn').onclick = () => openSettings(settings, (next) => { settings = next; useSettings(); }, audio,
+$('settingsbtn').onclick = () => openSettings(settings, (next, k) => {
+  settings = next;
+  useSettings();
+  if (tuning && (k === 'keyboard' || k === 'fingering')) setKeys(); // The finger keys and the help follow the fingering.
+}, audio,
   tuning && { tuning, open: openTuning }, listenMic);
 
 /* ---------- The valihas of the learner and the tuner screen ---------- */
@@ -794,6 +801,19 @@ function pressPair(i, j) {
   if (p !== null && !tuneOn()) audio.pluck(p);
 }
 
+// Setting keyboard 'valiha': the key of a finger plays the next strings of this finger in the guide, else one string of
+// this finger (stringsForFinger). Each string goes through press: a wrong finger plays a wrong string.
+// guideTargets: the last targets of updateGuide. lastOfKey: hand and finger -> the last string of this key.
+let guideTargets = { left: [], right: [] };
+const lastOfKey = new Map();
+function pressFinger({ hand, finger }) {
+  const targets = lesson && !tuneOn() ? guideTargets : { left: [], right: [] };
+  const key = hand + finger, method = settings.fingering;
+  const list = stringsForFinger(hand, finger, targets, guideFingers(targets, tuning, method).map, tuning, method, lastOfKey.get(key));
+  if (list.length) lastOfKey.set(key, list.at(-1));
+  for (const i of list) press(i);
+}
+
 /* ---------- Transport ---------- */
 function setPlaying(value) {
   if (!value) { flushTime(); showCount(0); leadBeat = null; }
@@ -1148,6 +1168,7 @@ function updateGuide(at) {
     targets[h] = (own.length ? own : mine.slice(0, 3).filter((n) => n.time - mine[0].time <= CHORD)).map((n) => n.string);
   }
   ring.guide(group.map((n) => n.string), targets, group.length > 1 && group.at(-1).time - group[0].time > CHORD, settings.fingering);
+  guideTargets = targets; // For the finger keys (pressFinger).
 }
 
 // The centre of the ring: "puis" and the names of the next 3 notes after the group, each in the colour of its note.
@@ -2053,7 +2074,8 @@ async function start() {
   applyInstrument(false);
   bindPointer($('ring'), () => tuning, press, { pairs: () => (coarse.matches || settings.chromatic) && !tuneOn(), onPair: pressPair });
   setTourDemo(() => ring.demo());
-  bindKeys(codes, press, () => (tapping ? tap() : togglePlay())); // Space is a tap during a session of taps.
+  // A string key gives a string index; a finger key gives { hand, finger } (setKeys).
+  bindKeys(codes, (k) => (typeof k === 'number' ? press(k) : pressFinger(k)), () => (tapping ? tap() : togglePlay())); // Space is a tap during a session of taps.
 
   const midi = createMidi(tuning, press, midiState, { octave: () => settings.midiOctave });
   $('midi').onclick = () => { if (!disabled($('midi'))) midi.connect(); };
@@ -2749,11 +2771,12 @@ bindMenu($('inputmenu'), $('inputbtn'), () => {
   );
 });
 
-// The computer keys of the strings: 8 keys per hand at most (keyMap). The other strings have no key.
+// The computer keys. Setting keyboard 'strings': one key per string, 8 keys per hand at most (keyMap), the other
+// strings have no key. 'valiha': one key per finger (fingerKeys).
 function setKeys() {
   keys = keyMap(tuning);
   codes.clear();
-  for (const [code, i] of keys.codes) codes.set(code, i);
+  for (const [code, k] of settings.keyboard === 'valiha' ? fingerKeys() : keys.codes) codes.set(code, k);
   fillKeyHelp();
 }
 // "5, 7 à 9 et 12": string numbers, runs of 3 or more joined with "à".
@@ -2764,22 +2787,29 @@ function numberList(nums) {
   return parts.length > 1 ? t('{list} et {last}', { list: parts.slice(0, -1).join(', '), last: parts.at(-1) }) : parts[0];
 }
 async function fillKeyHelp() {
-  const keyed = new Set(codes.values()), none = tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
-  $('keysnone').hidden = !none.length;
-  if (none.length) {
-    $('keysnone').textContent = none.length > 1
-      ? t("Les cordes {list} n'ont pas de touche.", { list: numberList(none) }) : t("La corde {n} n'a pas de touche.", { n: none[0] });
-  }
-  const printed = await printedKeys([...keys.codes.keys(), 'KeyB', 'KeyM', 'KeyV', 'KeyT', 'KeyR']);
+  const valiha = settings.keyboard === 'valiha', keyed = new Set(keys.codes.values());
+  const none = valiha ? [] : tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
+  $('keysnote').hidden = !valiha && !none.length;
+  $('keysnote').textContent = valiha ? t('Une touche par doigt, comme sur le vrai valiha. Elle joue la prochaine corde de ce doigt, sinon une de ses cordes ci-dessous.')
+    : none.length > 1 ? t("Les cordes {list} n'ont pas de touche.", { list: numberList(none) })
+      : none.length ? t("La corde {n} n'a pas de touche.", { n: none[0] }) : '';
+  $('kbdmshift').hidden = !valiha; // M is a finger key: Maj+M is the metronome.
+  const printed = await printedKeys([...keys.codes.keys(), ...FINGER_KEYS.left, ...FINGER_KEYS.right, 'KeyB', 'KeyM', 'KeyV', 'KeyT', 'KeyR']);
+  const esc = (k) => k.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
+  const note = (i) => `${tuning.strings[i].name}<sub>${tuning.strings[i].octave}</sub>`;
+  const own = ownFingers(tuning, settings.fingering), letter = (i) => printed.get(FINGER_KEYS[tuning.strings[i].hand][own.get(i) - 1]);
   keyLabel.clear();
-  for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
+  if (valiha) for (const s of tuning.strings) keyLabel.set(s.index, letter(s.index));
+  else for (const [code, i] of keys.codes) keyLabel.set(i, printed.get(code));
   for (const hand of ['left', 'right']) {
-    $(hand === 'left' ? 'keysleft' : 'keysright').innerHTML = keys[hand].map(({ code, string }) => {
-      const s = tuning.strings[string];
-      const key = printed.get(code).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
-      return `<li><kbd>${key}</kbd><span class="${hand === 'left' ? 'lh' : 'rh'}">${s.name}<sub>${s.octave}</sub></span></li>`;
-    }).join('');
+    const cls = hand === 'left' ? 'lh' : 'rh';
+    $(hand === 'left' ? 'keysleft' : 'keysright').innerHTML = valiha
+      ? FINGER_KEYS[hand].map((code, k) => `<li><kbd>${esc(printed.get(code))}</kbd><span>${FINGER_NAMES[k][0].toUpperCase()}${FINGER_NAMES[k].slice(1)}</span><span class="${cls}">${
+        tuning.strings.filter((s) => s.hand === hand && own.get(s.index) === k + 1).map((s) => note(s.index)).join(' ')}</span></li>`).join('')
+      : keys[hand].map(({ code, string }) => `<li><kbd>${esc(printed.get(code))}</kbd><span class="${cls}">${note(string)}</span></li>`).join('');
   }
+  const pics = (hand) => new Map(valiha && fine.matches ? FINGER_KEYS[hand].map((code, k) => [k + 1, printed.get(code)]) : []);
+  ring.keys({ left: pics('left'), right: pics('right') });
   $('kbdb').textContent = printed.get('KeyB');
   $('kbdm').textContent = printed.get('KeyM');
   $('kbdv').textContent = printed.get('KeyV');
@@ -2826,7 +2856,7 @@ addEventListener('keydown', (e) => {
   if (e.key === '?') { e.preventDefault(); $('keyhelp').togglePopover(); return; }
   if (e.key === '/' && !preview) { e.preventDefault(); openRep(); return; }
   if (e.code === 'KeyR' && e.shiftKey) { e.preventDefault(); if (!e.repeat) toggleRec(); return; } // Also with no lesson.
-  if (!lesson) return;
+  if (!lesson || (codes.has(e.code) && !e.shiftKey)) return; // A string or finger key plays (bindKeys): Maj+M is the metronome.
   const digit = /^Digit(\d)$/.exec(e.code);
   const act = digit ? (+digit[1] <= lesson.sections.length ? () => selectRange(+digit[1] - 1) : null) : {
     ArrowRight: () => (e.shiftKey ? chipStep(1) : step(1)),

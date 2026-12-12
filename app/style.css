@@ -415,6 +415,8 @@ a.btn { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); t
 /* Caption of a hand: a typed paper label, as the other labels of the room. */
 .handcap rect { fill: var(--label); stroke: var(--label-edge); stroke-width: .8; }
 .handcap text { fill: var(--cap); font: 700 14px var(--font-mono); }
+/* The computer key of each finger, past its tip (setting "Clavier" on "Doigté valiha", fine pointer only). */
+.handkey text { fill: var(--hand); font: 700 12px var(--font-mono); }
 /* Touch screens: the pair zones between two neighbour strings (ring.js). Not on the tuner screen, not in the
    studio (its ring does not play). The hand of the guided tour demo (ring.js demo()). */
 #ring :is(.pair, .pairnote) { display: none; pointer-events: none; }

@@ -14,7 +14,7 @@ test('key and defaults', () => {
   assert.deepEqual(DEFAULTS, {
     theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
     metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true, lyrics: true,
-    latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
+    latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante', keyboard: 'valiha',
     membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false, recCount: false,
     video: {},
   });
@@ -34,6 +34,11 @@ test('video: only the valid choices of the learner, the others follow the screen
 test('lyrics: a boolean, else true', () => {
   assert.equal(loadSettings(saved({ lyrics: false })).lyrics, false);
   for (const lyrics of ['non', 0, null]) assert.equal(loadSettings(saved({ lyrics })).lyrics, true);
+});
+
+test('keyboard: valiha or strings, else valiha', () => {
+  assert.equal(loadSettings(saved({ keyboard: 'strings' })).keyboard, 'strings');
+  for (const keyboard of ['azerty', 1, null]) assert.equal(loadSettings(saved({ keyboard })).keyboard, 'valiha');
 });
 
 test('lang: auto, fr or en, else auto', () => {

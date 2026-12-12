@@ -83,10 +83,17 @@ function el(parent, tag, attrs) {
 // finger markers and of the palm arcs (271): its nearest point is 285 from the centre. The right hand is its mirror.
 const PLACE = 'translate(-6,440) scale(1.05)';
 
+// The point a little past the tip of finger f, in ring units: out of the mirrored group, so that a text on it reads.
+function pastTip(f, h) {
+  const [x, y] = at(f, f[4] + 6, 0).split(',').map(Number), px = -6 + 1.05 * x;
+  return [f2(h === 'left' ? px : 600 - px), f2(440 + 1.05 * y)];
+}
+
 // Draws both hands at the end of svg (on top of the ring). l: the language of the captions (the video of a take can
-// have its own). Returns { show(hand, fingers), play(hand, finger, colour) }.
+// have its own). Returns { show(hand, fingers), play(hand, finger, colour), keys(map) }.
 export function drawHands(svg, l = lang) {
   const fingers = { left: new Map(), right: new Map() };
+  const letters = { left: new Map(), right: new Map() };
   const timers = new Map();
   for (const h of ['left', 'right']) {
     const g = el(svg, 'g', { class: `handpic ${h}` });
@@ -98,6 +105,13 @@ export function drawHands(svg, l = lang) {
       el(fg, 'path', { class: 'skin', d: skin });
       el(fg, 'path', { class: 'lines', d: lines });
       fingers[h].set(f[0], fg);
+    }
+    // The computer key of each finger (setting keyboard 'valiha'), past its tip. The help lists the keys for a
+    // screen reader.
+    const keys = el(g, 'g', { class: 'handkey', 'aria-hidden': 'true' });
+    for (const f of FINGERS) {
+      const [x, y] = pastTip(f, h);
+      letters[h].set(f[0], el(keys, 'text', { x, y: y + 4, 'text-anchor': 'middle' }));
     }
     // Caption: a typed paper label (style.css, .handcap).
     const x = h === 'left' ? 48 : 552, cap = el(g, 'g', { class: 'handcap' });
@@ -117,6 +131,10 @@ export function drawHands(svg, l = lang) {
       fg.classList.add('hit');
       clearTimeout(timers.get(fg));
       timers.set(fg, setTimeout(() => fg.classList.remove('hit'), 200));
+    },
+    // The key letters: map is { left: Map(finger -> letter), right: ... }. A finger with no letter shows none.
+    keys(map) {
+      for (const h of ['left', 'right']) for (const [n, text] of letters[h]) text.textContent = map[h].get(n) ?? '';
     },
   };
 }

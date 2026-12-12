@@ -11,7 +11,7 @@ export const SETTINGS_KEY = 'valiha.settings.v1';
 export const DEFAULTS = {
   theme: 'system', labels: 'solfege', hands: 'default', volume: 0.8,
   metronomeVolume: 0.6, metronome: false, countIn: 1, effects: true, handGuide: true, handPictures: true, lyrics: true,
-  latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante',
+  latencyMs: 0, midiOctave: 0, trainer: false, micGain: 1, micLatencyMs: 0, fingering: 'courante', keyboard: 'valiha',
   membraneGain: 1, arrival: 'fall', focus: false, sound: 'standard', chordTolerance: 'mid', lang: 'auto', chromatic: false,
   recCount: false, video: {},
 };
@@ -47,6 +47,7 @@ const RULES = {
   micGain: num(0.5, 4),
   micLatencyMs: num(-200, 300, true),
   fingering: oneOf(...FINGERINGS),
+  keyboard: oneOf('valiha', 'strings'), // The computer keys: one per finger (input.js FINGER_KEYS), or one per string.
   membraneGain: num(0.5, 4),
   arrival: oneOf('fall', 'out', 'in'),
   focus: oneOf(false, true, 'full'), // true: the valiha alone; 'full': the valiha and the play controls only.
@@ -133,6 +134,8 @@ const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
     <fieldset><legend>${t('Couleurs des mains')}</legend><div class="set-choices">${radios('hands', [['default', t('Vert et rouge'), dots('default')], ['bleu-orange', t('Bleu et orange'), dots('bleu-orange')]])}</div></fieldset>
     <fieldset aria-describedby="set-fingering-help"><legend>${t('Doigté')}</legend><div class="set-choices">${radios('fingering', [['courante', t('Méthode courante')], ['trois', t('Trois doigts')]])}</div>
       <p class="set-help" id="set-fingering-help">${t('Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.')}</p></fieldset>
+    <fieldset aria-describedby="set-keyboard-help"><legend>${t('Clavier')}</legend><div class="set-choices">${radios('keyboard', [['valiha', t('Doigté valiha')], ['strings', t('Toutes les cordes')]])}</div>
+      <p class="set-help" id="set-keyboard-help">${t('Doigté valiha : une touche par doigt, comme sur le vrai valiha. Toutes les cordes : une touche par corde.')}</p></fieldset>
     <div class="set-field"><label class="set-check" title="${t('Entre deux cordes voisines : la note qui manque, au lieu des deux cordes.')}"><input type="checkbox" name="chromatic">${t('Valiha chromatique')}</label></div>
   </section>
   <section class="set-group" data-tune hidden><h3 class="label">${t('Accordage')}</h3>

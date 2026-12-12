@@ -19,6 +19,17 @@ function wanted(list, method) {
   return list.map((s) => (Math.abs(s.angle) < 90 ? 1 : Math.min(5, ++f)));
 }
 
+// Wanted finger of every string, each string alone: a Map string index -> finger. With 'courante' on valiha-16, the
+// thumb of each hand owns the 4 strings of the top half, the other fingers one string each.
+export function ownFingers(tuning, method = 'courante') {
+  const out = new Map();
+  for (const h of ['left', 'right']) {
+    const list = tuning.strings.filter((s) => s.hand === h).sort(fromTop);
+    wanted(list, method).forEach((f, k) => out.set(list[k].index, f));
+  }
+  return out;
+}
+
 // strings: string indices of one group, both hands mixed. Returns a Map string index -> finger 1..5.
 // The strings of one hand get strictly increasing fingers from the top down, at most 5 (3 for 'trois').
 // Strings over the number of fingers keep the last finger.

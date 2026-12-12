@@ -685,6 +685,7 @@ cabinet" and section "Repertoire").
 | `micGain` | number 0.5 to 4 | "Sensibilité" (50 % to 400 %): gain on the microphone samples before `hear.js` |
 | `micLatencyMs` | integer -200 to 300 | "Décalage du micro": input latency of the microphone in ms, removed from the time of a string heard (wait mode off). Set by hand or by its "Calibrer" button |
 | `fingering` | `courante`, `trois` | "Doigté": fingering method of the ring guide (`fingers.js`). "Méthode courante" or "Trois doigts" |
+| `keyboard` | `valiha`, `strings` | "Clavier" (2026-12-12), tab Valiha, under "Doigté", with one help line. `valiha` ("Doigté valiha", default): one computer key per finger (section "Keyboard"). `strings` ("Toutes les cordes"): one key per string, the map of before. A change applies at once: keys, help and key letters on the hand pictures. A bad value gives `valiha` |
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the control on the left of the bottom bar (not in the dialog): the notes fall on the sheet, or come on the ring from outside or from the centre. A bad value gives `fall` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
@@ -774,6 +775,11 @@ annulaire (A), 5 auriculaire (Au).
     bottom half starts at si 4 (string 8, 90 degrees).
   - `trois`: index on the last 2 strings of the hand (the thumb cannot
     reach them), the thumb on all others.
+- `ownFingers(tuning, method = 'courante')`: the wanted finger of each
+  string alone, a `Map` string index to finger, both hands. With
+  `courante` on `valiha-16`, each thumb owns the strings of the top half
+  (4 on the left hand, 3 on the right hand); the right auriculaire owns 2.
+  The finger keys use it (`stringsForFinger`).
 - `fingersFor(strings, tuning, method = 'courante')`: `strings` are the
   string indices of one group, both hands mixed. Returns a `Map` string
   index to finger, computed per hand. One string gets its wanted finger.
@@ -1135,6 +1141,16 @@ under 1 cent for all pitches. Before, do 6 sounded 15 to 24 cents low.
 - `keyMap(tuning)`, `printedKeys(codes)`, `isTextField(el)`: computer keys
   (Screen, below). `keyMap` gives a key to the 8 lowest strings of each
   hand at most; the other strings have no key.
+- `FINGER_KEYS`, `fingerKeys()`, `stringsForFinger(h, f, targets, map,
+  tuning, method, last)` (pure): the keys of the setting `keyboard:
+  'valiha'` (section "Keyboard"). `FINGER_KEYS` is `{ left, right }`, the
+  codes of fingers 1 to 5. `fingerKeys()` gives a `Map` code to `{ hand,
+  finger }`. `stringsForFinger` gives the strings that the key of finger
+  `f` of hand `h` plays: the targets of hand `h` whose finger in `map`
+  (`guideFingers`) is `f`; else, of the strings of hand `h` whose finger
+  alone (`ownFingers` of `fingers.js`) is `f`, the nearest one (by
+  `|angle|`) to `last`, or the top one when `last` is not a string of hand
+  `h`; else `[]`.
 - `zoneAt(tuning, x, y, pairs)`: pure. The zone at point (x, y) in viewBox
   units: a string index, a pair `[i, j]` or `null`. r is the distance to
   the centre (300, 300); out of 178 to 300 it is `null`. i is the nearest
@@ -1385,6 +1401,12 @@ left, the right hand on the right. They replace the old text legend.
   `g.handcap`: a typed paper label, a `rect` and a `text` in the ink of the
   hand) is the only text for a screen reader.
   Returns:
+  - `keys(map)`: `map` is `{ left, right }`, each a `Map` finger to key
+    letter. Each letter shows past the tip of its finger (`g.handkey`,
+    `aria-hidden`, 12 units, typed font, fill `--hand`), computed out of the
+    mirrored group, so that the right hand reads too. Empty maps hide the
+    letters. The app gives the letters in mode `keyboard: 'valiha'` with a
+    fine pointer, else empty maps. The ring returns it as `ring.keys`.
   - `show(hand, fingers)`: class `on` on these fingers, off on the others.
   - `play(hand, finger, colour)`: class `hit` and `--note: colour` on the
     finger, removed after 0.2 s.
@@ -2219,6 +2241,30 @@ in the studio, no scroll):
 
 ### Keyboard
 
+- Setting `keyboard: 'valiha'` ("Doigté valiha", default, 2026-12-12): one
+  key per finger, so that the practice on the keyboard goes to the real
+  valiha. The keys follow a curve, as the lengths of the fingers. Left hand:
+  auriculaire `KeyA`, annulaire `KeyW`, majeur `KeyE`, index `KeyF`, pouce
+  `KeyC` (AZERTY: Q Z E F C). Right hand: pouce `KeyM`, index `KeyJ`,
+  majeur `KeyI`, annulaire `KeyO`, auriculaire `Semicolon` (AZERTY: , J I O
+  M). One rule for every finger and both fingering methods: the key plays
+  the next strings of its hand in the guide whose finger is its finger
+  (`targets` and `guideFingers` of the last `updateGuide`; two strings
+  when the guide gives the finger two strings). Else it plays one string of
+  its finger alone (`ownFingers`): the nearest one to the last string of
+  this key, the first time the top one. With `trois`, majeur, annulaire and
+  auriculaire own no string: they play only a string of the guide. With no
+  lesson or on the tuner screen there is no guide. Each string goes through
+  `press`, as a touch: scoring, light, sound and take stay the same, and a
+  wrong finger plays a wrong string. M is the right thumb: the metronome is
+  Shift+M then ("Maj" shows before M in the help). The label of a string
+  (falling notes with "Touche du clavier") is the key of its finger. The
+  help, tab "Touches", gives one sentence ("Une touche par doigt, comme sur
+  le vrai valiha. [...]") and one line per finger key: the key, the finger
+  name and its strings. With a fine pointer (`(pointer: fine)`), the hand
+  pictures show the printed key past the tip of each finger
+  (`drawHands().keys`).
+- Setting `keyboard: 'strings'` ("Toutes les cordes"): one key per string.
 - Strings (by `event.code`, layout independent): left hand strings in pitch
   order G3 D4 F4 A4 C5 E5 G5 B5 on `KeyA KeyS KeyD KeyF KeyQ KeyW KeyE
   KeyR`; right hand strings C4 E4 G4 B4 D5 F5 A5 C6 on `KeyJ KeyK KeyL
@@ -2239,7 +2285,9 @@ in the studio, no scroll):
   Shift+R ("Maj+R") starts or stops a take, also with no lesson (section
   "Record what I play"); ? opens the help; / opens the repertoire (section
   "Repertoire"). No string key uses /. With Shift, a letter plays no
-  string: R alone is the 8th string of the left hand.
+  string: R alone is the 8th string of the left hand. A string or finger
+  key wins over a shortcut with no Shift: Shift+M is the metronome in mode
+  `valiha`.
 - Keys do nothing in a text field, with Ctrl, Meta or Alt, or when a modal
   dialog is open.
 
@@ -2359,7 +2407,8 @@ its tuning (tuner screen) are the only setting. Tune first.
     note écrite dedans [...] Un glissé de l'intérieur vers l'extérieur joue
     toujours les deux cordes."), the membrane.
   - "Touches": the keys of each hand and the playback keys (no intro
-    sentence; `#keysnone` when the valiha has no key).
+    sentence; `#keysnote`: in mode `valiha` the sentence on the finger
+    keys, in mode `strings` the strings with no key).
   - "Mes disques": section "Mes disques".
 
 ### Keep what I just played

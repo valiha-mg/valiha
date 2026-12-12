@@ -286,5 +286,6 @@ export function createRing(svg, tuning, sheet, l = lang, now = () => performance
   }
 
   // finger(i): only the finger flash, for a string that sounds but does not count (a weak string on the microphone).
-  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), finger, pulse, mark, demo };
+  // keys(map): the key letters on the hand pictures (drawHands).
+  return { guide, light: (i, grade) => flash(i, 'lit', grade === 'perfect'), wrong: (i) => flash(i, 'bad'), finger, pulse, mark, demo, keys: pics.keys };
 }
