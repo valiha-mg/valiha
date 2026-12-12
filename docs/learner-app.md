@@ -689,7 +689,7 @@ cabinet" and section "Repertoire").
 | `chromatic` | boolean | "Valiha chromatique" (2026-12-11), tab Valiha, under "Doigté", default false. Its tooltip: "Entre deux cordes voisines : la note qui manque, au lieu des deux cordes." (no help line: the tab stays short). On: a press in a pair zone of the ring plays the note between its two strings that the valiha has not (`semitoneBetween`), or nothing (a slide from the inside outwards still plays the two strings); the pair zones show also with a mouse, each with the name of its note. `applySettings` sets the root `data-chromatic` |
 | `arrival` | `fall`, `out`, `in` | "Arrivée des notes", the eye button of the bottom bar and its menu (not in the dialog): the notes come on the ring from the centre or from outside, or fall on the sheet. Default `in` (since 2026-12-12, before `fall`). A bad value gives `in` |
 | `focus` | `false`, `true`, `'full'` | "Mode focus", the header button (not in the dialog): `true` the valiha alone, `'full'` "focus total" (the valiha and the play controls only), default false. A saved `true` stays valid. A bad value gives `false` |
-| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `guide`, `pics`, `duration`, `lyrics` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
+| `video` | object | The choices of the learner for the video of a take (dialog of the take, tabs "Contenu" and "Textes", 2026-12-11): only the keys that the learner set, each one valid: `names`, `centre`, `membrane`, `lights`, `guide`, `pics`, `duration`, `lyrics` (boolean), `arrival` (`out`, `in`, `none`), `theme` (`light`, `dark`), `format` (`square`, `vertical`), `place` (`under`, `top`, `bottom`), `lang` (`fr`, `en`), `by` (text, 60 characters at most). Default `{}`: each option follows the screen (`videoOptions`). Title and subtitle are not kept |
 | `recCount` | boolean | "Décompte avant l'enregistrement" (2026-12-11), tab "Son et jeu", group "Jeu", next to "Accélérer à chaque boucle réussie" (two check boxes on one row, so that the tab keeps its height), default false. On: 3, 2, 1 before a take (section "Record what I play") |
 | `membraneGain` | number 0.5 to 4 | "Sensibilité de la membrane" (50 % to 400 %): the app multiplies the strength of each bump by it (at most 1), and the weak level of `hear.js` is `WEAK / membraneGain` |
 
@@ -2811,7 +2811,13 @@ One button of the floor, a clock, then the dialog of the take.
      options.
   10. Tab "Textes": "Titre" (point 2), "Sous-titre" (the default subtitle of
       the video until the learner writes in it; a new language changes it
-      while it is the default), "Joué par" (60 characters at most), check
+      while it is the default), "Joué par" (60 characters at most), the
+      radio group "Position des textes" (`place`, `layout` of recvideo.js):
+      "Sous l'anneau" (`under`, the default: under the scene, from the left
+      margin), "En haut, centrés" (`top`: the title, the subtitle and "Joué
+      par" centred at the top, the scene under them), "En bas, centrés"
+      (`bottom`: centred just above the foot line); the foot line (duration,
+      signature) does not move. Then check
       boxes "Durée" and "Paroles" side by side (`.set-pair.set-checks`, so
       that the tab keeps its height; "Paroles", `#reclyrics`, shows only
       for a take with a `lyrics` entry with lines), and the fixed line "Signature", the emblem and "valiha.mg".

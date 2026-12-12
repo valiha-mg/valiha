@@ -59,7 +59,7 @@ test('videoOptions: as the screen at the stop of the take, then the choices of t
   const o = videoOptions(DEFAULTS, { acc: 0.92 });
   assert.deepEqual(o, {
     names: true, centre: true, membrane: true, lights: true, guide: true, pics: true, arrival: 'in', theme: 'light',
-    format: 'square', title: '', subtitle: null, by: '', duration: true, lyrics: true, lang: 'fr', acc: 0.92, listened: false,
+    format: 'square', place: 'under', title: '', subtitle: null, by: '', duration: true, lyrics: true, lang: 'fr', acc: 0.92, listened: false,
   });
   const off = videoOptions({ ...DEFAULTS, effects: false, handGuide: false, handPictures: false, arrival: 'fall', theme: 'dark' });
   assert.equal(off.membrane, false);
@@ -72,8 +72,8 @@ test('videoOptions: as the screen at the stop of the take, then the choices of t
   const pics = videoOptions({ ...DEFAULTS, handGuide: false });
   assert.deepEqual([pics.guide, pics.pics], [false, true]); // The pictures stay.
   assert.equal(videoOptions(DEFAULTS, { dark: true }).theme, 'dark'); // theme 'system' follows the system.
-  const mine = videoOptions({ ...DEFAULTS, video: { arrival: 'none', theme: 'dark', format: 'vertical', lang: 'en', by: 'Rado', names: false } });
-  assert.deepEqual([mine.arrival, mine.theme, mine.format, mine.lang, mine.by, mine.names, mine.centre], ['none', 'dark', 'vertical', 'en', 'Rado', false, true]);
+  const mine = videoOptions({ ...DEFAULTS, video: { arrival: 'none', theme: 'dark', format: 'vertical', place: 'top', lang: 'en', by: 'Rado', names: false } });
+  assert.deepEqual([mine.arrival, mine.theme, mine.format, mine.place, mine.lang, mine.by, mine.names, mine.centre], ['none', 'dark', 'vertical', 'top', 'en', 'Rado', false, true]);
   assert.equal(mine.subtitle, null); // Title and subtitle are never kept.
 });
 
@@ -103,6 +103,24 @@ test('layout with lyrics: the band over the scene, never on the ring or on the t
     assert.ok(L.title.y + LINE * (L.sub.size + L.by.size) < L.foot.y - L.foot.size, format);
     if (format === 'square') assert.ok(L.unit < plain.unit && Math.abs(L.title.y - plain.title.y) < 1e-9); // A smaller ring, the text in place.
     else assert.equal(L.unit, plain.unit);
+  }
+});
+
+test('layout place: texts centred at the top or at the bottom, never on the scene, the band or the foot line', () => {
+  for (const format of ['square', 'vertical']) for (const lyrics of [false, true]) {
+    const under = layout(format, lyrics), half = 350 * under.unit;
+    assert.equal(under.align, 'left');
+    assert.deepEqual(layout(format, lyrics, 'under'), under);
+    const top = layout(format, lyrics, 'top'), sceneTop = (L) => L.cy - half - (lyrics ? BAND * L.band.size : 0);
+    const words = (L) => L.title.y + LINE * (L.sub.size + L.by.size); // The baseline of "Joué par".
+    assert.equal(top.align, 'center');
+    assert.ok(top.title.y - top.title.size >= 0 && words(top) < sceneTop(top), `${format} ${lyrics}`);
+    assert.ok(top.cy + half < top.foot.y - top.foot.size, `${format} ${lyrics}`);
+    const bottom = layout(format, lyrics, 'bottom');
+    assert.equal(bottom.align, 'center');
+    assert.ok(sceneTop(bottom) >= 0 && bottom.title.y - bottom.title.size > bottom.cy + half, `${format} ${lyrics}`);
+    assert.ok(words(bottom) < bottom.foot.y - bottom.foot.size, `${format} ${lyrics}`);
+    if (format === 'vertical') assert.ok(bottom.title.y > under.title.y && top.title.y < under.title.y - half);
   }
 });
 

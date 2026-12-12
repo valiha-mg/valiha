@@ -24,7 +24,7 @@ const num = (lo, hi, whole = false) => (v) => (Number.isFinite(v) ? Math.min(hi,
 // the keys that the learner set, each one valid. An option with no choice follows the screen.
 const VIDEO = {
   names: bool, centre: bool, membrane: bool, lights: bool, guide: bool, pics: bool, arrival: oneOf('out', 'in', 'none'),
-  theme: oneOf('light', 'dark'), format: oneOf('square', 'vertical'), lang: oneOf('fr', 'en'),
+  theme: oneOf('light', 'dark'), format: oneOf('square', 'vertical'), place: oneOf('under', 'top', 'bottom'), lang: oneOf('fr', 'en'),
   by: (v) => (typeof v === 'string' ? v.slice(0, 60) : undefined), duration: bool, lyrics: bool,
 };
 const video = (v) => (v && typeof v === 'object' && !Array.isArray(v)

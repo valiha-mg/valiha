@@ -41,7 +41,8 @@ export function videoFormat(win = globalThis) {
 // in listen mode during the take. The title comes from the field "Titre".
 // names: the note names on the ring. centre: the note played at the centre. membrane. lights: the radial effects and
 // the flash of the strings. guide: the palms and the finger markers on the ring. pics: the hand pictures. arrival: 'out' | 'in' | 'none'
-// (no radial lanes). theme: 'light' | 'dark'. format: 'square' | 'vertical'. subtitle: null gives the default
+// (no radial lanes). theme: 'light' | 'dark'. format: 'square' | 'vertical'. place: 'under' | 'top' | 'bottom', the place of the
+// title, the subtitle and "Joué par" (layout). subtitle: null gives the default
 // subtitle in the language of the video (videoWords), "" no line. by: "Joué par" (empty: no line). duration: the
 // length of the take at the bottom. lyrics: the band of the lyrics over the ring, for a take of a lesson with lyrics.
 // lang: 'fr' | 'en', the language of the note names and of the fixed words of the
@@ -50,27 +51,41 @@ export function videoOptions(s, { dark = false, l = lang, acc = null, listened =
   return {
     names: true, centre: true, membrane: s.effects, lights: s.effects, guide: s.handGuide, pics: s.handPictures,
     arrival: s.arrival === 'in' ? 'in' : 'out', theme: s.theme === 'system' ? (dark ? 'dark' : 'light') : s.theme,
-    format: 'square', by: '', duration: true, lyrics: true, lang: l, ...s.video, title: '', subtitle: null, acc, listened,
+    format: 'square', place: 'under', by: '', duration: true, lyrics: true, lang: l, ...s.video, title: '', subtitle: null, acc, listened,
   };
 }
 
 // The place of each part, in px. unit: px per unit of ring.js. cx, cy: the centre of the ring. The scene (BOX units,
 // the ring and its radial lanes) takes 80 % of the width in the square format, 92 % in the vertical one. title: the
-// baseline and the font size of the title, under the scene. sub, by: the font size of the subtitle and of "Joué par",
-// each LINE times its size under the line before. foot: the line of the duration and the signature, at the bottom.
-// Vertical: the scene and the text are in the middle of the height above the foot line. lyrics: the band of the lyrics
-// (band: its top and the font size of its line, BAND times this size high) goes over the scene; in the square format
-// the scene is smaller by its height, so that the text under it stays at its place. With no lyrics, band is null.
+// baseline and the font size of the title. sub, by: the font size of the subtitle and of "Joué par", each LINE times
+// its size under the line before. foot: the line of the duration and the signature, at the bottom. lyrics: the band of
+// the lyrics (band: its top and the font size of its line, BAND times this size high) goes over the scene; in the
+// square format the scene is smaller by its height, so that the text keeps its place. With no lyrics, band is null.
+// place: where the title, the subtitle and "Joué par" go. 'under': under the scene, from the left margin; vertical, the
+// scene and the text are in the middle of the height above the foot line. 'top': centred at the top, the scene under
+// them. 'bottom': centred just above the foot line, the scene over them. align: 'left' or 'center' for these texts.
 export const LINE = 1.45, BAND = 3.1;
-export function layout(format = 'square', lyrics = false) {
+export function layout(format = 'square', lyrics = false, place = 'under') {
   const v = format === 'vertical', W = 1080, H = v ? 1920 : 1080, size = v ? 56 : 36, b = lyrics ? BAND * size : 0;
-  const unit = ((v ? 0.92 : 0.8) * W - (v ? 0 : b)) / BOX;
+  const unit = ((v ? 0.92 : 0.8) * W - (v ? 0 : b)) / BOX, margin = v ? 90 : 64, top0 = v ? margin : 20;
   const title = v ? 68 : 40, sub = v ? 46 : 26, by = v ? 40 : 24, foot = { y: H - (v ? 100 : 28), size: v ? 36 : 24 };
-  const gap = 1.3 * title, block = b + BOX * unit + gap + LINE * (sub + by);
-  const top = v ? (foot.y - 2 * foot.size - block) / 2 : 20;
+  // gap: from the scene to the baseline of the title (0.8 of it over the title, 0.5 between the text and the scene).
+  const scene = b + BOX * unit, words = LINE * (sub + by), gap = 1.3 * title, room = foot.y - 2 * foot.size;
+  let top, y; // The top of the scene (the band first) and the baseline of the title.
+  if (place === 'top') {
+    y = top0 + 0.8 * title;
+    const end = y + words + 0.5 * title;
+    top = v ? end + (room - end - scene) / 2 : end;
+  } else if (place === 'bottom') {
+    top = Math.max(top0, top0 + (room - words - gap - scene - top0) / 2);
+    y = Math.max(room - words, top + scene + gap);
+  } else {
+    top = v ? (room - scene - gap - words) / 2 : 20;
+    y = top + scene + gap;
+  }
   return {
-    W, H, unit, cx: W / 2, cy: top + b + (BOX / 2) * unit, margin: v ? 90 : 64, band: lyrics ? { y: top, size } : null,
-    title: { y: top + b + BOX * unit + gap, size: title }, sub: { size: sub }, by: { size: by }, foot,
+    W, H, unit, cx: W / 2, cy: top + b + (BOX / 2) * unit, margin, band: lyrics ? { y: top, size } : null,
+    title: { y, size: title }, sub: { size: sub }, by: { size: by }, foot, align: place === 'under' ? 'left' : 'center',
   };
 }
 
@@ -297,7 +312,7 @@ async function createStage(scene) {
 // The stage in the loaded iframe frame.
 async function replay(frame, { tuning, view, events, samples, rate, durationS, options: o }) {
   const sung = o.lyrics && view.entries.some(([, k, a]) => k === 'lyrics' && a[0].length);
-  const L = layout(o.format, sung), px = Math.round(BOX * L.unit);
+  const L = layout(o.format, sung, o.place), px = Math.round(BOX * L.unit);
   const win = frame.contentWindow, doc = frame.contentDocument, svg = doc.getElementById('ring');
   let clock = 0; // ms of the replay: the time of the entry that applies, then the time of the frame.
   const ring = createRing(svg, tuning, { name: [], hand: [] }, o.lang, () => clock);
@@ -501,24 +516,26 @@ export const videoWords = (o) => ({
   by: o.by ? t('Joué par {name}', { name: o.by }, o.lang) : '',
 });
 
-// The text under the scene: the title on one line, the subtitle and "Joué par" when they have a text, then the
+// The texts: the title on one line, the subtitle and "Joué par" when they have a text, then the
 // duration and the signature (emblem and "valiha.mg").
 function texts(x, L, o, C, font, durationS) {
   const m = L.margin, w = L.W - 2 * m;
   x.textBaseline = 'alphabetic';
-  x.textAlign = 'left';
+  x.textAlign = L.align;
+  const tx = L.align === 'center' ? L.cx : m;
   let y = L.title.y;
   x.font = `600 ${L.title.size}px ${font}`;
   x.fillStyle = C.fg;
-  x.fillText(fit(x, o.title ?? '', w), m, y);
+  x.fillText(fit(x, o.title ?? '', w), tx, y);
   const words = videoWords(o);
   for (const [line, f] of [[words.subtitle, L.sub], [words.by, L.by]]) {
     if (!line) continue;
     y += f.size * LINE;
     x.font = `400 ${f.size}px ${font}`;
     x.fillStyle = C.muted;
-    x.fillText(fit(x, line, w), m, y);
+    x.fillText(fit(x, line, w), tx, y);
   }
+  x.textAlign = 'left';
   const f = L.foot;
   if (o.duration) {
     x.font = `400 ${f.size}px ${font}`;
