@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes } from '../app/src/record.js';
+import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes, cleanSound } from '../app/src/record.js';
 import { keepNotes } from '../app/src/keep.js';
 
 test('clock: minutes and seconds, 10 minutes at most', () => {
@@ -65,4 +65,47 @@ test('notes of the trimmed part: no note', () => {
 test('takeNotes: the notes that the app played in listen mode are kept with the strings of the player', () => {
   const r = takeNotes([{ string: 1, ms: 1000, velocity: 100, by: 'app' }, { string: 2, ms: 2000, velocity: 90, by: 'player' }], 0, 5000);
   assert.deepEqual(r.notes.map((n) => n.string), [1, 2]);
+});
+
+// Seeded white Gaussian noise (mulberry32, Box-Muller), RMS `rms`.
+function noise(n, rms, seed = 1) {
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Float64Array.from({ length: n }, () => rms * Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand()));
+}
+const toInt = (x) => Int16Array.from(x, (v) => Math.round(v * 32767));
+const peakOf = (s) => s.reduce((m, v) => Math.max(m, Math.abs(v)), 0) / 32767;
+const rmsOf = (s) => Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length) / 32767;
+const STEP = 1 / 32767; // One step of Int16: the rounding of the ceiling 0.89.
+
+test('clean sound: less noise, peak at -1 dBFS', () => {
+  const rate = 48000, x = noise(4 * rate, 0.004);
+  // Three plucks of 0.5 s (220, 330, 440 Hz) at 0.5, 1.5, 2.5 s: the last second is noise only.
+  for (const at of [0.5, 1.5, 2.5]) {
+    for (let i = 0; i < rate / 2; i++) {
+      const t = i / rate, e = 0.05 * Math.exp(-4 * t);
+      x[Math.round(at * rate) + i] += e * (Math.sin(2 * Math.PI * 220 * t) + Math.sin(2 * Math.PI * 330 * t) + Math.sin(2 * Math.PI * 440 * t));
+    }
+  }
+  const input = toInt(x), out = cleanSound(input, rate);
+  assert.equal(out.length, input.length);
+  assert.ok(out.every((v) => !Number.isNaN(v)));
+  const peak = peakOf(out);
+  assert.ok(peak >= 0.87 && peak <= 0.89 + STEP, `peak ${peak}`);
+  const ratio = (s) => 20 * Math.log10(rmsOf(s.subarray(3 * rate)) / peakOf(s));
+  assert.ok(ratio(out) <= ratio(input) - 10, `noise to peak ${ratio(input).toFixed(1)} dB, then ${ratio(out).toFixed(1)} dB`);
+});
+
+test('clean sound: silence stays silence, a take shorter than a frame only gets louder', () => {
+  const silence = new Int16Array(48000), out = cleanSound(silence, 48000);
+  assert.deepEqual(out, silence);
+  assert.notEqual(out, silence);
+  const short = toInt(Float64Array.from({ length: 500 }, (_, i) => 0.05 * Math.sin((2 * Math.PI * 440 * i) / 48000)));
+  const s = cleanSound(short, 48000);
+  assert.equal(s.length, 500);
+  assert.ok(Math.abs(peakOf(s) - 0.89) <= STEP, `peak ${peakOf(s)}`);
 });

@@ -263,7 +263,7 @@ hover, and nothing helped the practice.
 | `app/src/disks.js` | UI agent | "Mes disques": share code of a disc, zip reading, received discs in storage. Pure |
 | `app/src/keep.js` | UI agent | "Garder ce que je viens de jouer": microphone buffer, notes, sound window, draft. Pure |
 | `app/src/recvideo.js` | UI agent | "Enregistrer", tab "Vidéo": video format, scene of a frame (`frameAt` pure), video in real time, share card |
-| `app/src/record.js` | UI agent | "Enregistrer": clock text, title and file name of a take, trim bounds, notes of the trimmed part. Pure |
+| `app/src/record.js` | UI agent | "Enregistrer": clock text, title and file name of a take, trim bounds, notes of the trimmed part, cleaning of the sound of the microphone (`cleanSound`). Pure |
 | `app/src/takes.js` | UI agent | Audio takes of the drafts in IndexedDB (`getTake`, `putTake`, `deleteTake`). Both pages |
 | `test/*.test.js` | logic agent | `npm test` |
 | `app/index.html`, `app/style.css` | UI agent | Page and styles, from the mockup |
@@ -2570,7 +2570,11 @@ One button of the floor, a clock, then the dialog of the take.
     is captured.
 - During the take:
   - the sound goes in `Int16Array` blocks (half the memory of `Float32`),
-    joined at the stop.
+    joined at the stop. A take of the microphone then goes through
+    `cleanSound` (`record.js`): spectral noise reduction, make-up gain, a
+    limiter and normalisation to -1 dBFS. The sound of "Garder ce que je
+    viens de jouer" goes through it too; a take of the sound of the app does
+    not.
   - each string of `press()` (touch, keys, MIDI, microphone; not the count-in)
     is `{ string, ms, velocity, by: 'player' }`: the string of the valiha of
     the learner, ms from the first sample. Each note that listen mode plays is

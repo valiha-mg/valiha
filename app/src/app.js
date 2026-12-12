@@ -33,7 +33,7 @@ import { openMic, micProblem, micPerf, attackSongTime, encodeWav } from './mic.j
 import { createHearing, WEAK } from './hear.js';
 import { tapBpm, createTapDetector } from './tap.js';
 import { createKeep, keepNotes, freeDraft, refString, keepTitle, RATE, MIN_NOTES } from './keep.js';
-import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes } from './record.js';
+import { MAX_S, clockText, takeTitle, fileName, trimBounds, takeNotes, cleanSound } from './record.js';
 import { videoFormat, videoOptions, videoWords, sliceJournal, drawPoster, makePoster, makeVideo } from './recvideo.js';
 import { getTake, putTake } from './takes.js';
 import { t, tn, lang, translatePage } from './i18n.js';
@@ -2377,7 +2377,7 @@ async function keepPlay() {
   readMine();
   renderPath();
   try {
-    const wav = new Blob([encodeWav(Float32Array.from(samples, (v) => v / 32767), RATE)], { type: 'audio/wav' });
+    const wav = new Blob([encodeWav(cleanSound(samples, RATE), RATE)], { type: 'audio/wav' });
     await putTake(d.uid, { wav, startBeat, bpm: d.bpm });
     toast(t('Gardé dans Mes disques.'));
   } catch {
@@ -2533,8 +2533,11 @@ function stopRec(later = false) {
   showRec();
   if (r.state === 'count') return;
   if (!r.rate || r.length < MIN_TAKE * r.rate) { toast(t('Prise trop courte.')); return; }
-  const samples = new Int16Array(r.length);
+  let samples = new Int16Array(r.length);
   r.blocks.reduce((at, b) => { samples.set(b, at); return at + b.length; }, 0);
+  // A quiet take with noise: see cleanSound. ponytail: on the main thread, about 0.6 s per minute of take; move it
+  // to a Worker if a long take freezes the page at the stop.
+  if (r.source === 'mic') samples = cleanSound(samples, r.rate);
   // The lesson of the take: its accuracy when notes were judged, else "écoute de la leçon" after listen mode. With
   // neither the line would say the title again (the field Titre has it): no line.
   const s = r.scored && lesson?.id === r.lesson.id ? scorer.stats() : null, acc = s?.judged ? s.accuracy : null;
