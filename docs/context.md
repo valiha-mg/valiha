@@ -138,3 +138,4 @@ French term, and the English term in English (`app/src/i18n.js`). No Malagasy wo
 | figure | figure | The order of the notes of an arpeggio: "Montée" (`up`), "Descente" (`down`), "Aller-retour" (`updown`), "Basse alternée" (`alberti`). |
 | interface language | langue | Setting `lang`, "Langue": `auto` ("Langue du navigateur", default), `fr`, `en`. A change reloads the page. |
 | note name | nom de la note | Solfege in French (do, ré, mi, fa, sol, la, si, "do 4"), letters in English (C, D, E, F, G, A, B, "C4"). `noteName`, `noteLabel` of `tuning.js`. |
+| landing page | page d'accueil | The page of `https://valiha.mg` (`site/`): the app, the studio and the library, with the question on online classes. |

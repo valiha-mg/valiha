@@ -21,8 +21,9 @@ Domain: `valiha.mg`.
 - app and studio: https://app.valiha.mg, static files on the VPS.
   `.github/workflows/deploy.yml` tests each push and deploys `app/` on each
   push to `main`. See `docs/DEPLOYMENT.md`.
-- `valiha.mg`: kept for the landing page. For now a redirect to
-  `app.valiha.mg`.
+- landing page: https://valiha.mg, the folder `site/`. The deploy puts it
+  in the release of the app (`site/` of the release), so it has the same
+  version and the same rollback.
 - library: GitHub Pages from the `main` branch root. URL:
   https://valiha-mg.github.io/valiha-library/. GitHub Pages sends
   `Access-Control-Allow-Origin: *`, so the app can fetch these files.
@@ -58,11 +59,13 @@ app/              learner app and teacher studio, one PWA
   lessons/        copy of valiha-library/lessons/
   tunings/        copy of valiha-library/tunings/
   vendor/Midi.js  @tonejs/midi (MIT)
+site/             landing page of https://valiha.mg, static, no service
+                  worker: index.html, site.css, site.js, content.js,
+                  tokens.css, brand/, apple-touch-icon.png
 test/             node --test, pure logic only
 tools/            make-lessons.mjs, sync-library.mjs
 deploy/           VPS deploy: valiha-receive, setup-vps.sh, NPM texts,
-                  known_hosts, redirect pages of the old address
-                  (docs/DEPLOYMENT.md)
+                  known_hosts, feedback setup (docs/DEPLOYMENT.md)
 server/           accounts, classes, sync (task 3b, not built)
 ```
 

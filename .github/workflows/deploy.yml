@@ -1,6 +1,6 @@
 name: Deploy
 
-# Test each push and pull request. Deploy app/ to the VPS on each push to main (docs/DEPLOYMENT.md).
+# Test each push and pull request. Deploy app/ and site/ to the VPS on each push to main (docs/DEPLOYMENT.md).
 on:
   push:
     branches: [main]
@@ -51,6 +51,8 @@ jobs:
       - run: sed -i "s/^const VERSION = .*/const VERSION = '${GITHUB_SHA::7}';/" app/sw.js
       # The VPS checks this file, then the check below reads it from the live site.
       - run: printf '%s\n' "$GITHUB_SHA" > app/version.txt
+      # The landing page of valiha.mg goes in the same release, in the folder site/.
+      - run: cp -r site app/site
       - name: Send to the VPS and check the live version
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}

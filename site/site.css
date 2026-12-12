@@ -1,0 +1,386 @@
+/* Direction F v2, "Le poste de radio": a small tube radio and an oil lamp on a low bamboo stand, against the wall, on a
+   mat. A woven mat hangs on the wall with the logo and the hook. The dial holds three stations; the antemoro sheet is
+   the programme of the station. Colours: tokens.css only. Shades and highlights are color-mix() of --shellac (dark)
+   and --pulp (light). The page is a drawing of 144 x 90 rem (phone: 39 x 84.4), anchored on the floor. */
+html { font-size: min(100vw / 144, 100dvh / 90); }
+:root {
+  --sh1: color-mix(in srgb, var(--shellac) 12%, transparent);
+  --sh2: color-mix(in srgb, var(--shellac) 28%, transparent);
+  --sh3: color-mix(in srgb, var(--shellac) 45%, transparent);
+  --sh4: color-mix(in srgb, var(--shellac) 62%, transparent);
+  --hi1: color-mix(in srgb, var(--pulp) 15%, transparent);
+  --hi2: color-mix(in srgb, var(--pulp) 50%, transparent);
+  --cast: color-mix(in srgb, var(--shellac) calc(var(--drop) * 100%), transparent);
+  --wood: color-mix(in srgb, var(--sleeve-5) 72%, var(--sleeve-3));
+  --brass: color-mix(in srgb, var(--kraft) 55%, var(--bamboo-ink));
+  --eyec: color-mix(in srgb, var(--ink-la) 55%, var(--pulp));
+  --dye-r: color-mix(in srgb, var(--sleeve-5) 80%, transparent);
+  --dye-g: color-mix(in srgb, var(--sleeve-2) 80%, transparent);
+  --floor-h: 12rem;
+}
+@property --eye { syntax: "<angle>"; inherits: true; initial-value: 34deg; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--wall); color: var(--fg); font: 400 1.6rem/1.4 var(--font-text); }
+*, *::before, *::after { box-sizing: border-box; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: .3rem solid var(--bamboo); outline-offset: .3rem; }
+svg.i { width: 2rem; height: 2rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+h1, h2, p, ol { margin: 0; }
+
+/* ---------- The room: wall, floor, the light of the window (day) or of the lamp (night) ---------- */
+.room { position: relative; height: 100dvh; background: var(--lime), var(--wall); }
+.room::after { content: ''; position: fixed; inset: 0; z-index: 5; pointer-events: none; mix-blend-mode: multiply; background: var(--light); }
+.room::before { content: ''; position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: var(--lamp); transition: opacity .6s ease;
+  background: radial-gradient(circle 46rem at var(--lx, 30%) var(--ly, 60%), color-mix(in srgb, var(--glow) 32%, transparent), color-mix(in srgb, var(--glow) 10%, transparent) 35%, transparent 70%);
+  animation: glow 3.7s ease-in-out infinite; }
+.floor { position: absolute; left: 0; right: 0; bottom: 0; height: var(--floor-h);
+  background:
+    linear-gradient(180deg, var(--sh3) 0, var(--sh1) .4rem, transparent 1.6rem),
+    repeating-linear-gradient(90deg, transparent 0 15.6rem, var(--sh2) 15.6rem 15.7rem, var(--hi1) 15.7rem 15.9rem, transparent 15.9rem 16rem),
+    linear-gradient(180deg, var(--hi1), var(--sh2)),
+    var(--fib-h) 0 0 / 60rem 100% repeat-x, var(--floor); }
+.stage { position: absolute; left: 50%; bottom: 0; width: 144rem; height: 90rem; margin-left: -72rem; }
+.stage > * { position: absolute; }
+
+/* ---------- Header: logo (phone only), language, theme ---------- */
+.top { position: absolute; z-index: 8; top: 0; left: 0; right: 0; height: 5.6rem; display: flex; align-items: center; gap: 1.2rem; padding: 0 2.4rem; }
+.top .logo { display: none; height: 3.4rem; width: auto; margin-right: auto; }
+.lang { display: inline-flex; gap: .3rem; padding: .3rem; margin-left: auto; rotate: -.5deg; background: var(--paper), var(--label); box-shadow: inset 0 0 0 1px var(--label-edge), 0 .2rem .5rem var(--sh3); }
+.lang button { height: 2.8rem; min-width: 3.8rem; padding: 0 .9rem; border: 0; background: none; color: var(--label-ink); cursor: pointer;
+  font: 700 max(11px, 1.2rem)/1 var(--font-mono); letter-spacing: .08em; }
+.lang button:hover { background: var(--paper-act); }
+.lang button[aria-pressed="true"] { background: var(--label-ink); color: var(--label); }
+.ibtn { width: 3.6rem; height: 3.6rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: .4rem; background: none; color: var(--muted); cursor: pointer; }
+.ibtn:hover { color: var(--fg); background: var(--hover); }
+
+/* ---------- Bamboo (from the app): culms, raffia lashing, cut end ---------- */
+.culm-v { background:
+    linear-gradient(180deg, transparent 0 calc(100% - .9rem), var(--sh1) calc(100% - .6rem), var(--sh3) calc(100% - .32rem), var(--hi2) calc(100% - .2rem), var(--sh2) calc(100% - .02rem), transparent 100%) 0 var(--o, 3rem) / 100% var(--p, 16rem) repeat-y,
+    linear-gradient(90deg, var(--sh3) 0, var(--sh1) 14%, var(--hi2) 32%, var(--hi1) 46%, transparent 60%, var(--sh2) 82%, var(--sh4) 100%),
+    var(--fib-v), var(--bam); }
+.culm-h { background:
+    linear-gradient(90deg, transparent 0 calc(100% - .9rem), var(--sh1) calc(100% - .6rem), var(--sh3) calc(100% - .32rem), var(--hi2) calc(100% - .2rem), var(--sh2) calc(100% - .02rem), transparent 100%) var(--o, 3rem) 0 / var(--p, 16rem) 100% repeat-x,
+    linear-gradient(180deg, var(--sh3) 0, var(--sh1) 14%, var(--hi2) 30%, var(--hi1) 46%, transparent 60%, var(--sh2) 82%, var(--sh4) 100%),
+    var(--fib-h), var(--bam); }
+.lash { position: absolute; z-index: 3; border-radius: .35rem; box-shadow: 0 1px 2px var(--sh3); background:
+    linear-gradient(90deg, var(--sh2), transparent 25%, var(--hi1) 45%, transparent 65%, var(--sh3)),
+    repeating-linear-gradient(52deg, transparent 0 .22rem, var(--sh3) .22rem .3rem, transparent .3rem .5rem),
+    repeating-linear-gradient(-52deg, var(--kraft) 0 .22rem, var(--notebook) .22rem .3rem, var(--kraft) .3rem .5rem); }
+/* Woven mat (tsihy): pandanus strips in twill, the colours of the floor mat. */
+.tsihy { background:
+    repeating-linear-gradient(90deg, var(--hi1) 0 .7rem, var(--sh1) .7rem 1.4rem),
+    var(--twill) 0 0 / 2.2rem 2.2rem, var(--kraft); }
+
+/* Antemoro paper (the lesson sheet of the app): pulp, long fibres, fringed edge, soft shadow. */
+.antemoro { --fringe: 12px; isolation: isolate; color: var(--paper-ink); }
+.antemoro::before { content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  border: calc(var(--fringe) / 6) solid transparent;
+  background: var(--ant-light), var(--ant-fib-a) 0 0 / 420px, var(--ant-fib-b) 0 0 / 260px, var(--ant-cloud) 0 0 / 520px, var(--paper), var(--pulp);
+  background-clip: padding-box;
+  mask:
+    linear-gradient(#000 0 0),
+    var(--ant-edge-t) 0 calc(var(--fringe) / -6) / 420px calc(var(--fringe) * 7 / 6) repeat-x,
+    var(--ant-edge-b) 0 calc(100% + var(--fringe) / 6) / 420px calc(var(--fringe) * 7 / 6) repeat-x,
+    var(--ant-edge-l) calc(var(--fringe) / -6) 0 / calc(var(--fringe) * 7 / 6) 360px repeat-y,
+    var(--ant-edge-r) calc(100% + var(--fringe) / 6) 0 / calc(var(--fringe) * 7 / 6) 360px repeat-y;
+  mask-composite: subtract, add, add, add, add; }
+.antemoro::after { content: ''; position: absolute; z-index: -2; inset: calc(var(--fringe) * .7); pointer-events: none; box-shadow: var(--ant-shadow); }
+
+/* ---------- On the wall: a woven mat hangs on a bamboo rod. Logo at the top, the hook on a sewn cloth band. ---------- */
+.sign { z-index: 6; left: 7rem; top: 8.4rem; width: 66rem; padding: 3rem 4rem 3.2rem; rotate: -.4deg; display: flex; flex-direction: column; align-items: center; gap: 2rem;
+  background:
+    linear-gradient(180deg, var(--sh2) 0, transparent 2.4rem),
+    linear-gradient(180deg, transparent 0 1.2rem, var(--dye-r) 1.2rem 1.9rem, transparent 1.9rem 2.5rem, var(--dye-g) 2.5rem 2.9rem, transparent 2.9rem calc(100% - 2.9rem), var(--dye-g) calc(100% - 2.9rem) calc(100% - 2.5rem), transparent calc(100% - 2.5rem) calc(100% - 1.9rem), var(--dye-r) calc(100% - 1.9rem) calc(100% - 1.2rem), transparent calc(100% - 1.2rem)),
+    linear-gradient(90deg, var(--sh2), transparent 6%, transparent 94%, var(--sh2)),
+    linear-gradient(color-mix(in srgb, var(--glow) calc(var(--lamp) * 14%), transparent), color-mix(in srgb, var(--glow) calc(var(--lamp) * 14%), transparent)),
+    linear-gradient(color-mix(in srgb, var(--kraft) 55%, transparent), color-mix(in srgb, var(--kraft) 55%, transparent)),
+    repeating-linear-gradient(90deg, var(--hi1) 0 .7rem, var(--sh1) .7rem 1.4rem),
+    var(--twill) 0 0 / 2.2rem 2.2rem, color-mix(in srgb, var(--kraft) 82%, var(--pulp));
+  box-shadow: .6rem .9rem 1.4rem -.4rem var(--cast); }
+/* The fringe: the loose ends of the strips under the mat. */
+.sign::after { content: ''; position: absolute; left: .6rem; right: .6rem; top: 100%; height: 1.6rem; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--kraft) 0 .28rem, var(--notebook) .28rem .4rem, transparent .4rem .75rem);
+  mask: linear-gradient(180deg, #000 30%, transparent); }
+.sign .logo { width: 28rem; height: auto; display: block; }
+.band { width: 100%; padding: 1.8rem 2.6rem 2rem; text-align: center; rotate: .3deg;
+  background: linear-gradient(180deg, var(--hi1), transparent 40%), var(--paper), var(--label);
+  box-shadow: inset 0 0 0 .4rem var(--label), inset 0 0 0 .5rem var(--label-edge), .2rem .3rem .5rem var(--sh3);
+  /* The running stitch that holds the band on the mat. */
+  outline: .15rem dashed var(--label-edge); outline-offset: -.9rem; }
+.hook { color: var(--paper-ink); font: 600 3.4rem/1.18 var(--font-display); text-wrap: balance; }
+.rod { position: absolute; z-index: 1; left: -1.8rem; right: -1.8rem; top: -.9rem; height: 1.8rem; border-radius: .8rem / .9rem; --p: 11rem; filter: drop-shadow(.3rem .4rem .3rem var(--sh3)); }
+.cord { position: absolute; left: -.6rem; width: calc(100% + 1.2rem); bottom: calc(100% + .2rem); height: 3.8rem; overflow: visible; }
+.cord path { fill: none; stroke: var(--case-back); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.nail { position: absolute; left: 50%; top: -4.6rem; width: 1rem; height: 1rem; margin-left: -.5rem; border-radius: 50%; background: radial-gradient(circle at 35% 35%, var(--label), var(--sleeve-4) 45%, var(--groove)); box-shadow: .2rem .2rem .3rem var(--sh3); }
+
+/* ---------- The low bamboo stand against the wall; its back feet on the line of the wall, the mat in front ---------- */
+/* The mat is drawn flat and tilted: its back edge sits on the line between the wall and the floor (78rem). */
+.mat { left: 4rem; width: 72rem; top: 62.2rem; height: 26rem; transform-origin: 50% 100%; transform: perspective(70rem) rotateX(60deg);
+  background:
+    linear-gradient(90deg, transparent 0 5%, var(--dye-r) 5% 6.6%, transparent 6.6% 7.8%, var(--dye-g) 7.8% 8.8%, transparent 8.8% 91.2%, var(--dye-g) 91.2% 92.2%, transparent 92.2% 93.4%, var(--dye-r) 93.4% 95%, transparent 95%),
+    linear-gradient(180deg, var(--sh2), transparent 30%, transparent 80%, var(--sh2)),
+    repeating-linear-gradient(90deg, var(--hi1) 0 .7rem, var(--sh1) .7rem 1.4rem),
+    var(--twill) 0 0 / 2.2rem 2.2rem, var(--kraft);
+  box-shadow: 0 0 1rem var(--sh3); }
+.stand { left: 12rem; top: 67rem; width: 56rem; height: 14.6rem; }
+.stand > * { position: absolute; }
+.stand .weave { left: 5rem; right: 5rem; top: 1.4rem; height: 6rem; background: linear-gradient(180deg, var(--sh4), var(--sh2) 40%, var(--sh3)), var(--twill) 0 0 / 2.4rem 2.4rem, var(--fine), var(--case-back); }
+.stand .ttop { z-index: 2; left: -.8rem; right: -.8rem; top: 0; height: 2.6rem; border-radius: .9rem / 1.1rem; filter: drop-shadow(.3rem .5rem .4rem var(--sh3)); }
+.stand .low { z-index: 2; left: 1.8rem; right: 1.8rem; top: 7.6rem; height: 2rem; border-radius: .8rem / 1rem; --o: 6rem; filter: drop-shadow(.3rem .4rem .3rem var(--sh3)); }
+.stand .lowb { left: 5rem; right: 5rem; top: 7rem; height: 1.4rem; border-radius: .6rem; }
+.lowb::after, .leg.b::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--sh3); }
+.leg { z-index: 1; width: 2.4rem; top: -.7rem; bottom: 0; border-radius: .4rem .4rem .3rem .3rem; --p: 9rem; }
+.leg::before { content: ''; position: absolute; left: 0; right: 0; top: -.3rem; height: .8rem; border-radius: 50%;
+  background: radial-gradient(ellipse 50% 50% at 50% 55%, var(--groove) 0 52%, var(--case-back) 66%, transparent 70%), linear-gradient(180deg, var(--kraft), var(--notebook)); }
+.leg.fl { left: .2rem; } .leg.fr { right: .2rem; --o: 5rem; }
+.leg.b { z-index: 0; top: 1rem; bottom: 3.6rem; width: 2rem; } /* Back feet: 67 + 14.6 - 3.6 = 78rem, the line of the wall. */
+.leg.bl { left: 4.6rem; } .leg.br { right: 4.6rem; --o: 7rem; }
+.stand .lash { width: 2.9rem; height: 3rem; }
+.lash.a { left: -.05rem; top: -.2rem; } .lash.b { right: -.05rem; top: -.2rem; }
+.lash.c { left: -.05rem; top: 7.1rem; } .lash.d { right: -.05rem; top: 7.1rem; }
+.cs { z-index: 0; width: 6rem; height: 1.4rem; margin: -.7rem 0 0 -3rem; border-radius: 50%; background: radial-gradient(closest-side, var(--sh4), var(--sh2) 55%, transparent); }
+.cs.fl { left: 1.4rem; top: 14.6rem; } .cs.fr { left: 54.6rem; top: 14.6rem; }
+.cs.bl { left: 5.6rem; top: 11rem; width: 5rem; margin-left: -2.5rem; } .cs.br { left: 50.4rem; top: 11rem; width: 5rem; margin-left: -2.5rem; }
+/* On the lower shelf: lying record sleeves and standing books. */
+.pile { z-index: 1; left: 8rem; top: 5.4rem; display: flex; flex-direction: column; align-items: flex-start; }
+.pile i { display: block; width: 15rem; height: 1.1rem; background: linear-gradient(180deg, var(--hi1), transparent 40%, var(--sh2)), var(--fine), var(--sleeve-6); box-shadow: .3rem .3rem .5rem -.1rem var(--cast); }
+.pile i:nth-child(2) { width: 14rem; margin-left: .8rem; background-color: var(--sleeve-0); background-image: linear-gradient(180deg, var(--hi1), transparent 40%, var(--sh2)), var(--fiber); }
+.books { z-index: 1; right: 8rem; top: 2.2rem; height: 5.4rem; display: flex; align-items: flex-end; gap: .15rem; }
+.books i { position: relative; width: 1.4rem; height: 100%; background: linear-gradient(90deg, var(--sh2), transparent 30%, var(--hi1) 50%, transparent 70%, var(--sh3)), var(--fine), var(--c); }
+.books i::after { content: ''; position: absolute; left: .25rem; right: .25rem; top: 1.2rem; height: 1.2rem; background: var(--paper), var(--label); opacity: .8; }
+.books i:nth-child(3n) { height: 92%; } .books i:nth-child(3n+2) { height: 96%; } .books i:nth-child(4n) { width: 1.8rem; }
+.books i:nth-child(7n+1) { --c: var(--sleeve-1); } .books i:nth-child(7n+2) { --c: var(--sleeve-4); } .books i:nth-child(7n+3) { --c: var(--sleeve-0); }
+.books i:nth-child(7n+4) { --c: var(--sleeve-6); } .books i:nth-child(7n+5) { --c: var(--sleeve-3); } .books i:nth-child(7n+6) { --c: var(--sleeve-2); } .books i:nth-child(7n) { --c: var(--sleeve-5); }
+.books i.lean { rotate: 12deg; transform-origin: 0 100%; margin-left: .8rem; }
+
+/* ---------- The oil lamp on the stand (from B) ---------- */
+.lamp { left: 16rem; top: 57.8rem; width: 7.4rem; aspect-ratio: 48 / 62; filter: drop-shadow(.4rem .3rem .4rem var(--cast)); }
+.lamp > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.l-h { fill: none; stroke: var(--groove); stroke-width: 1.3; } .l-band { fill: var(--sleeve-5); opacity: .5; } .l-ln { stroke: var(--kraft); stroke-opacity: .45; stroke-width: .8; }
+.l-r1 { stroke: var(--groove); stroke-opacity: .45; stroke-width: .6; } .l-r2 { stroke: var(--pulp); stroke-opacity: .35; stroke-width: .5; }
+.l-rust { fill: var(--sleeve-3); opacity: .3; } .l-top { fill: var(--label); stroke: var(--sleeve-4); stroke-width: .5; } .l-dk { fill: var(--groove); opacity: .75; } .l-wk { fill: var(--shellac); }
+.flame { position: absolute; left: 43.75%; top: -29%; width: 27%; height: 45%; margin-left: -13.5%; opacity: var(--lamp); transition: opacity .4s ease; }
+.flame i { display: block; height: 100%; transform-origin: 50% 100%; animation: flick 3.7s ease-in-out infinite, sway 6.1s ease-in-out infinite; }
+.flame svg { display: block; width: 100%; height: 100%; }
+
+/* ---------- The radio. The cabinet is under the light layer (the room shades it); the dial, the magic eye and the knob
+   are above it (they glow). ---------- */
+.radio { left: 26.4rem; top: 45.4rem; width: 38rem; height: 22rem; --nx: 16.667%; }
+.radio > * { position: absolute; }
+.cab { left: 0; right: 0; top: 0; bottom: .6rem; border-radius: 4.6rem 4.6rem 1rem 1rem / 3.8rem 3.8rem 1rem 1rem;
+  background:
+    radial-gradient(ellipse 60% 40% at 30% 6%, var(--hi2), transparent 70%),
+    linear-gradient(90deg, var(--sh2), transparent 8%, var(--hi1) 20%, transparent 34%, transparent 80%, var(--sh3)),
+    linear-gradient(180deg, transparent 88%, var(--sh2) 88.5%, var(--sh1) 92%, var(--sh3)),
+    var(--fib-h) 0 0 / 30rem 5rem, var(--wood);
+  box-shadow: inset 0 .3rem .4rem var(--hi1), inset 0 -.3rem .6rem var(--sh3), .6rem .6rem 1.2rem -.3rem var(--cast); }
+.cab > * { position: absolute; }
+.grille { left: 2.8rem; right: 2.8rem; top: 2.2rem; height: 6.8rem; overflow: hidden; border-radius: 3.2rem 3.2rem .5rem .5rem / 2.6rem 2.6rem .5rem .5rem;
+  background:
+    radial-gradient(circle 6rem at 50% 62%, var(--sh2), transparent 70%),
+    linear-gradient(180deg, var(--sh3), transparent 30%, transparent 80%, var(--sh2)),
+    var(--twill) 0 0 / .9rem .9rem, color-mix(in srgb, var(--kraft) 80%, var(--sleeve-3));
+  box-shadow: inset 0 .3rem .6rem var(--sh4), inset 0 -.2rem .3rem var(--sh2), 0 .1rem 0 var(--hi1); }
+.slat { position: absolute; top: 0; bottom: 0; width: .8rem; margin-left: -.4rem;
+  background: linear-gradient(90deg, var(--hi1), transparent 40%, var(--sh3)), var(--fib-v), var(--wood); box-shadow: .3rem 0 .4rem var(--sh3); }
+.slat:nth-child(1) { left: 17%; } .slat:nth-child(2) { left: 33%; } .slat:nth-child(3) { left: 67%; } .slat:nth-child(4) { left: 83%; }
+.boss { left: 50%; top: 2.2rem; width: 5.2rem; height: 5.2rem; margin-left: -2.6rem; border-radius: 50%; background: radial-gradient(circle at 40% 35%, var(--hi1), transparent 60%), var(--wood); box-shadow: .2rem .3rem .5rem var(--sh3), inset 0 0 0 .15rem var(--sh1); }
+.badge { left: 13rem; top: 17.4rem; width: 12rem; height: 1.6rem; display: grid; place-items: center; border-radius: .3rem;
+  background: linear-gradient(180deg, var(--hi2), transparent 50%, var(--sh2)), var(--brass); color: var(--kraft-ink); box-shadow: .1rem .2rem .3rem var(--sh3);
+  font: 700 .9rem/1 var(--font-mono); letter-spacing: .3em; text-transform: uppercase; }
+.vol { left: 2.6rem; top: 16.1rem; width: 3.6rem; height: 3.6rem; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, var(--hi2), transparent 30%), radial-gradient(circle, var(--groove) 0 55%, transparent 56%), repeating-conic-gradient(var(--shellac) 0 6deg, var(--groove) 6deg 12deg);
+  box-shadow: .3rem .4rem .6rem var(--sh4); }
+.plinth { left: -.2rem; right: -.2rem; bottom: 0; height: 1.8rem; border-radius: .5rem .5rem 1rem 1rem;
+  background: linear-gradient(180deg, var(--hi1), transparent 30%, var(--sh3)), var(--fib-h) 0 0 / 24rem 2.4rem, color-mix(in srgb, var(--wood) 70%, var(--shellac)); }
+.foot { bottom: -.6rem; width: 3rem; height: .8rem; border-radius: 0 0 .8rem .8rem; background: linear-gradient(180deg, var(--sh2), var(--sh4)), var(--groove); }
+.foot.l { left: 3rem; } .foot.r { right: 3rem; }
+/* Night: the side of the cabinet far from the lamp falls into shade. */
+.cab::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(95deg, transparent 30%, var(--sh4)); opacity: calc(var(--lamp) * .55); }
+
+/* The magic eye: a green fan around a dark wedge. It opens wide when the radio plays. */
+.eye { z-index: 6; left: 17rem; top: 2.9rem; width: 4rem; height: 4rem; border-radius: 50%; padding: .45rem;
+  background: radial-gradient(circle at 35% 30%, var(--hi2), transparent 50%), var(--brass); box-shadow: .2rem .3rem .5rem var(--sh3), inset 0 0 0 .12rem var(--sh2); }
+.eye i { display: block; width: 100%; height: 100%; border-radius: 50%; opacity: .62; transition: --eye .25s ease, opacity .4s ease, filter .4s ease;
+  background:
+    radial-gradient(circle, var(--groove) 0 24%, var(--shellac) 26%, transparent 28%),
+    radial-gradient(circle, transparent 60%, var(--sh3)),
+    conic-gradient(var(--shellac) 0 var(--eye), var(--eyec) calc(var(--eye) + 4deg) calc(360deg - var(--eye) - 4deg), var(--shellac) calc(360deg - var(--eye)));
+  box-shadow: inset 0 0 .4rem var(--shellac); }
+.radio.search .eye i { --eye: 80deg; opacity: .5; animation: waver .3s ease-in-out infinite; }
+.radio.on .eye i { --eye: 12deg; opacity: 1; filter: drop-shadow(0 0 .6rem var(--eyec)); }
+
+/* The dial: a lit glass with three stations, the needle slides from one to the other. */
+.dial { z-index: 6; left: 2.2rem; top: 9.8rem; width: 33.6rem; height: 5.4rem; border-radius: .8rem; overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 1.2rem) .8rem .7rem / calc(100% - 1.6rem) .7rem no-repeat,
+    repeating-linear-gradient(90deg, var(--paper-dim) 0 1.5px, transparent 1.5px 6rem) .8rem .6rem / calc(100% - 1.6rem) 1rem no-repeat,
+    linear-gradient(180deg, var(--hi2), transparent 45%),
+    radial-gradient(ellipse 70% 120% at 50% 110%, color-mix(in srgb, var(--glow) 30%, transparent), transparent 70%),
+    var(--disc);
+  box-shadow: 0 0 0 .4rem var(--brass), 0 0 0 .52rem var(--sh3), .3rem .5rem .8rem .3rem var(--sh3), 0 0 2rem calc(var(--lamp) * .7rem) color-mix(in srgb, var(--glow) calc(var(--lamp) * 45%), transparent);
+  transition: box-shadow .5s ease, background-color .5s ease; }
+.dial::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(170deg, var(--hi2), transparent 30%); }
+.radio:hover .dial, .dial:focus-within, .radio.lit .dial, .radio.on .dial { background-color: color-mix(in srgb, var(--disc) 55%, var(--pulp));
+  box-shadow: 0 0 0 .4rem var(--brass), 0 0 0 .52rem var(--sh3), .3rem .5rem .8rem .3rem var(--sh3), 0 0 2.8rem 1rem color-mix(in srgb, var(--glow) 55%, transparent); }
+.needle { position: absolute; z-index: 1; left: 0; top: .4rem; bottom: 2.7rem; width: 100%; translate: var(--nx) 0; pointer-events: none; transition: translate .7s cubic-bezier(.3, 1.25, .5, 1); }
+.radio.search .needle { transition-duration: .4s; transition-timing-function: cubic-bezier(.45, 0, .2, 1); }
+.needle::before { content: ''; position: absolute; left: -.11rem; top: 0; bottom: 0; width: .22rem; border-radius: .2rem; background: var(--ink-do); box-shadow: .15rem .1rem .2rem var(--sh2); }
+.needle::after { content: ''; position: absolute; left: -.5rem; bottom: -.45rem; border: .5rem solid transparent; border-bottom: 0; border-top: .6rem solid var(--ink-do); }
+.stations { position: absolute; inset: 0; display: flex; }
+.stations button { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 .8rem; border: 0; background: none; cursor: pointer;
+  color: var(--paper-ink); font: 600 1.6rem/1 var(--font-display); -webkit-tap-highlight-color: transparent; }
+.stations button:hover { color: var(--ink-do); }
+.stations button[aria-selected="true"] { color: var(--ink-do); }
+.stations button:focus-visible { outline: .22rem solid var(--paper-ink); outline-offset: -.5rem; border-radius: .6rem; }
+
+/* The big knob: bakelite, ribbed edge, a marker that turns. A click plays a phrase. */
+.knob { z-index: 6; left: 30.2rem; top: 15.2rem; width: 5.8rem; height: 5.8rem; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: radial-gradient(circle at 38% 30%, var(--hi1), transparent 40%), repeating-conic-gradient(var(--shellac) 0 5deg, var(--groove) 5deg 10deg);
+  box-shadow: .4rem .6rem .8rem var(--sh4), inset 0 0 0 .12rem var(--sh2); -webkit-tap-highlight-color: transparent; }
+.knob:focus-visible { outline-offset: .3rem; }
+.cap { position: absolute; inset: .7rem; border-radius: 50%; rotate: var(--turn, 0deg); transition: rotate .9s cubic-bezier(.3, 1.2, .5, 1);
+  background: radial-gradient(circle at 40% 32%, color-mix(in srgb, var(--wood) 40%, var(--pulp)), transparent 38%), radial-gradient(circle, color-mix(in srgb, var(--wood) 70%, var(--shellac)) 0 60%, var(--shellac));
+  box-shadow: inset 0 -.25rem .4rem var(--sh3), 0 .1rem .2rem var(--sh3); }
+.cap::after { content: ''; position: absolute; left: 50%; top: .35rem; width: .55rem; height: 1.2rem; margin-left: -.275rem; border-radius: .3rem; background: var(--disc); box-shadow: inset 0 -.1rem .2rem var(--sh2); }
+.knob:hover .cap { rotate: calc(var(--turn, 0deg) + 10deg); }
+
+/* ---------- The programme of the station: antemoro sheet pinned on the wall ---------- */
+.prog { z-index: 6; left: 80rem; top: 7.6rem; width: 58rem; height: 69.4rem; padding: 3.6rem 4.6rem 3.4rem; rotate: .5deg; display: grid; }
+.pin { position: absolute; top: 1.4rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: radial-gradient(circle at 35% 35%, var(--label), var(--brass) 45%, var(--bamboo-ink)); box-shadow: .25rem .3rem .3rem var(--sh3); }
+.pin.l { left: 2rem; } .pin.r { right: 2rem; }
+.panel { grid-area: 1 / 1; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto 1fr auto; column-gap: 2.4rem; min-height: 0;
+  grid-template-areas: "kick open" "h2 open" "sub sub" "body body" "facts facts"; opacity: 0; visibility: hidden; translate: 0 .6rem;
+  transition: opacity .3s ease, translate .3s ease, visibility 0s linear .3s; }
+.panel.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity .35s ease .05s, translate .35s ease .05s, visibility 0s; }
+.kick { grid-area: kick; font: 700 1.5rem/1.2 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--paper-dim); }
+.panel h2 { grid-area: h2; margin-top: .2rem; font: 600 4.2rem/1.05 var(--font-display); }
+.panel .sub { grid-area: sub; margin-top: .2rem; font: italic 400 2rem/1.3 var(--font-text); color: var(--paper-dim); }
+.body, .feats { grid-area: body; }
+.feats { list-style: none; align-content: start; padding: 1.6rem 0 0; margin-top: 1.2rem; display: grid; gap: 1.1rem; counter-reset: f; background: linear-gradient(var(--rule), var(--rule)) 0 0 / 100% 1px no-repeat; }
+.feats li { counter-increment: f; display: grid; grid-template-columns: 3.6rem 1fr; column-gap: .4rem; row-gap: .15rem; }
+.feats li::before { content: counter(f); grid-row: 1 / 4; font: 600 2.6rem/1 var(--font-display); color: var(--ink-do); padding-top: .1rem; }
+.ft { grid-column: 2; padding: 0; border: 0; background: none; text-align: left; pointer-events: none; color: var(--paper-ink); font: 600 2.1rem/1.18 var(--font-display); }
+.feats p { grid-column: 2; font: 400 1.5rem/1.36 var(--font-text); color: var(--paper-dim); }
+.facts { grid-area: facts; margin-top: 1.2rem; padding-top: 1.2rem; background: linear-gradient(var(--rule), var(--rule)) 0 0 / 100% 1px no-repeat; font: 700 1.5rem/1.45 var(--font-mono); color: var(--paper-dim); }
+.open { flex: none; display: inline-flex; align-items: center; gap: 1rem; grid-area: open; align-self: center; height: 4.8rem; padding: 0 2.2rem; border-radius: .4rem; text-decoration: none;
+  background: var(--kraft-on); color: var(--kraft-on-ink); font: 600 1.9rem/1 var(--font-display); box-shadow: .2rem .3rem .6rem var(--sh3); transition: background-color .2s ease; }
+.open:hover { background: color-mix(in srgb, var(--kraft-on) 82%, var(--pulp)); }
+.open:focus-visible { outline-color: var(--paper-ink); }
+/* Online classes: we ask, we do not promise. A fixed box, so the sheet keeps its size when the line opens. */
+.ask { grid-column: 2; height: 7.4rem; margin-top: .8rem; }
+.ask-btn { height: 3.4rem; padding: 0 1.4rem; border: 0; border-radius: .4rem; cursor: pointer; background: var(--paper-act); color: var(--paper-ink);
+  font: 600 1.6rem/1 var(--font-display); box-shadow: inset 0 0 0 1px var(--rule); transition: background-color .2s ease; }
+.ask-btn:hover { background: color-mix(in srgb, var(--paper-act) 60%, var(--rule)); }
+.ask-form label { display: block; margin-bottom: .4rem; font: 400 1.5rem/1.3 var(--font-text); color: var(--paper-ink); }
+.ask-row { display: flex; gap: .8rem; }
+.ask-row input { flex: 1; min-width: 0; height: 3.6rem; padding: 0 1rem; border: 0; border-radius: .3rem; background: var(--label); color: var(--paper-ink);
+  font: 400 1.6rem/1 var(--font-text); box-shadow: inset 0 0 0 1px var(--label-edge), inset 0 .1rem .3rem var(--sh1); }
+.ask-row input:focus-visible { outline: .2rem solid var(--paper-ink); outline-offset: .1rem; }
+.ask-row button { flex: none; height: 3.6rem; padding: 0 1.6rem; border: 0; border-radius: .3rem; cursor: pointer; background: var(--kraft-on); color: var(--kraft-on-ink); font: 600 1.6rem/1 var(--font-display); }
+.ask-row button:hover { background: color-mix(in srgb, var(--kraft-on) 82%, var(--pulp)); }
+.ask-row button:focus-visible, .ask-btn:focus-visible { outline: .2rem solid var(--paper-ink); outline-offset: .2rem; }
+.hp { position: absolute; left: -100vw; width: 1px; height: 1px; opacity: 0; }
+.ask-row button:disabled { cursor: progress; opacity: .6; }
+.ask-done { font: italic 400 1.7rem/1.3 var(--font-text); color: var(--paper-ink); }
+/* The send failed: one short line under the field, the form stays. */
+.ask-err { display: block; margin-top: .2rem; font-size: 1.4rem; line-height: 1.2; }
+.libtext { margin-top: 3.4rem; font: italic 400 3rem/1.3 var(--font-text); text-wrap: balance; }
+.sheets { width: 100%; height: auto; margin-top: 3rem; overflow: visible; }
+.sheets .pp { fill: var(--label); stroke: var(--label-edge); stroke-width: .3; } .sheets .rl { fill: none; stroke: var(--rule); stroke-width: .35; }
+.sheets .n { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.n.do { stroke: var(--ink-do); } .n.sol { stroke: var(--ink-sol); } .n.re { stroke: var(--ink-re); } .n.la { stroke: var(--ink-la); } .n.mi { stroke: var(--ink-mi); } .n.si { stroke: var(--ink-si); } .n.fa { stroke: var(--ink-fa); }
+.sheets .sh { fill: var(--sh1); }
+
+/* ---------- Footer on the floor: the author and the code ---------- */
+.foot-p { z-index: 6; left: 80rem; top: 82.4rem; width: 58rem; height: 4.4rem; display: flex; align-items: center; justify-content: center; gap: 2rem;
+  color: var(--on-floor); font: italic 400 1.6rem/1.4 var(--font-text); }
+.foot-p a { color: inherit; text-underline-offset: .2em; }
+.foot-p a:focus-visible { outline-color: var(--on-floor); }
+.gh { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: .4rem; }
+.gh:hover { background: var(--hover-floor); }
+
+@keyframes flick { 0%, 100% { scale: 1 1; } 13% { scale: .96 1.06; } 27% { scale: 1.02 .95; } 41% { scale: .97 1.09; } 55% { scale: 1.03 .98; } 70% { scale: .95 1.04; } 84% { scale: 1.01 .93; } }
+@keyframes sway { 0%, 100% { rotate: 0deg; } 25% { rotate: 2.5deg; } 50% { rotate: -1.5deg; } 75% { rotate: 1.8deg; } }
+@keyframes glow { 0%, 100% { opacity: calc(var(--lamp) * .9); } 13% { opacity: var(--lamp); } 27% { opacity: calc(var(--lamp) * .8); } 41% { opacity: var(--lamp); } 55% { opacity: calc(var(--lamp) * .88); } 84% { opacity: calc(var(--lamp) * .78); } }
+@keyframes waver { 0%, 100% { opacity: .45; } 50% { opacity: .7; } }
+
+/* ---------- Phone, portrait: header with the logo, the hanging mat with the hook, the programme, then the radio on a
+   low bench against the wall. Everything is in rem of a 390 x 844 drawing, scaled by the smaller side (dvh). ---------- */
+@media (max-width: 960px) and (orientation: portrait) {
+  html { font-size: min(100vw / 39, 100dvh / 84.4); }
+  :root { --floor-h: 7.8rem; }
+  .stage { width: 39rem; height: 84.4rem; margin-left: -19.5rem; }
+  .top { padding: 0 1.4rem; }
+  .top .logo { display: block; }
+  .lang button { height: 3.4rem; }
+  .sign { left: 1.8rem; top: 7.2rem; width: 35.4rem; padding: 1.6rem 1.6rem 1.6rem; rotate: -.5deg; }
+  .sign .logo { display: none; }
+  .sign::after { height: 1rem; }
+  .band { padding: 1.1rem 1.4rem 1.2rem; outline-offset: -.6rem; }
+  .hook { font-size: 2.05rem; }
+  .rod { left: -1.2rem; right: -1.2rem; height: 1.4rem; --p: 8rem; }
+  .cord { height: 1.4rem; } .nail { top: -2.2rem; }
+  .prog { left: 1.4rem; top: 21.4rem; width: 36.2rem; height: 36.6rem; padding: 2.4rem 2.4rem 2.1rem; rotate: .4deg; }
+  .pin { top: .9rem; width: 1rem; height: 1rem; } .pin.l { left: 1.2rem; } .pin.r { right: 1.2rem; }
+  .panel { column-gap: 1rem; --slot: 6.2rem; }
+  #p-studio { --slot: 9.4rem; }
+  .kick { font-size: 1.3rem; letter-spacing: .08em; white-space: nowrap; }
+  .panel h2 { margin-top: 0; font-size: 2.8rem; }
+  .panel .sub { font-size: 1.5rem; }
+  .feats { position: relative; margin-top: 1rem; padding: .9rem 0 calc(var(--slot) + .4rem); gap: .1rem; }
+  .feats li { grid-template-columns: 2.6rem 1fr; }
+  .feats li::before { grid-row: 1; font-size: 1.7rem; padding-top: .45rem; }
+  .ft { pointer-events: auto; cursor: pointer; padding: .35rem .6rem; margin-left: -.6rem; border-radius: .3rem; font-size: 1.6rem; -webkit-tap-highlight-color: transparent; }
+  .ft:focus-visible { outline: .2rem solid var(--paper-ink); outline-offset: 0; }
+  .feats li.show .ft { background: var(--paper-act); }
+  .feats li > p, .feats li > .ask { grid-column: auto; position: absolute; left: 0; right: 0; opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
+  .feats li > p { top: calc(100% - var(--slot)); padding-top: .8rem; font-size: 1.35rem; line-height: 1.35;
+    background: linear-gradient(var(--rule), var(--rule)) 0 0 / 100% 1px no-repeat; }
+  .feats li > .ask { bottom: 0; height: auto; margin: 0; }
+  .feats li.show > p, .feats li.show > .ask { opacity: 1; visibility: visible; transition: opacity .25s ease; }
+  .feats li.show:has(.ask-form:not([hidden])) > p { visibility: hidden; }
+  .ask-btn { height: 3.4rem; font-size: 1.45rem; }
+  .ask-form label { font-size: 1.35rem; }
+  .ask-row input, .ask-row button { height: 3.6rem; font-size: 1.45rem; }
+  .ask-done { font-size: 1.45rem; }
+  .facts { margin-top: .6rem; padding-top: .8rem; font-size: 1.3rem; line-height: 1.35; letter-spacing: -.02em; }
+  .open { align-self: stretch; height: auto; min-height: 4.4rem; max-width: 16rem; padding: .4rem 1rem; font-size: 1.45rem; line-height: 1.15; gap: .5rem; }
+  .libtext { margin-top: 2rem; font-size: 2.2rem; }
+  .sheets { margin-top: 1.6rem; }
+  .lamp, .pile, .books, .weave, .lowb, .stand .low, .lash.c, .lash.d, .badge, .boss, .slat:nth-child(n) { display: none; }
+  .radio { left: 2.5rem; top: 58.4rem; width: 34rem; height: 15.4rem; }
+  .cab { bottom: .6rem; border-radius: 3.6rem 3.6rem .8rem .8rem / 3rem 3rem .8rem .8rem; }
+  .grille { left: 3rem; right: 3rem; top: 1.6rem; height: 4rem; border-radius: 2.6rem 2.6rem .4rem .4rem / 2rem 2rem .4rem .4rem; }
+  .eye { left: 15.4rem; top: 1.6rem; width: 3.2rem; height: 3.2rem; padding: .4rem; }
+  .dial { left: 1.6rem; top: 6.4rem; width: 30.8rem; height: 4.4rem; border-radius: .7rem; box-shadow: 0 0 0 .35rem var(--brass), 0 0 0 .45rem var(--sh3), .2rem .4rem .6rem .2rem var(--sh3), 0 0 1.6rem calc(var(--lamp) * .6rem) color-mix(in srgb, var(--glow) calc(var(--lamp) * 45%), transparent); }
+  .radio:hover .dial, .dial:focus-within, .radio.lit .dial, .radio.on .dial { box-shadow: 0 0 0 .35rem var(--brass), 0 0 0 .45rem var(--sh3), .2rem .4rem .6rem .2rem var(--sh3), 0 0 2rem .8rem color-mix(in srgb, var(--glow) 55%, transparent); }
+  .dial { background-size: calc(100% - 1.4rem) .6rem, calc(100% - 1.4rem) .9rem, auto, auto, auto; background-position: .7rem .6rem, .7rem .5rem, 0 0, 0 0, 0 0; }
+  .needle { top: .3rem; bottom: 2.3rem; }
+  .needle::after { left: -.45rem; bottom: -.4rem; border-width: .5rem .45rem 0; }
+  .stations button { font-size: 1.4rem; padding-bottom: .7rem; }
+  .vol { left: 2rem; top: 11.2rem; width: 2.8rem; height: 2.8rem; }
+  .knob { left: 26.6rem; top: 10.6rem; width: 4.6rem; height: 4.6rem; }
+  .cap { inset: .55rem; }
+  .cap::after { top: .3rem; width: .5rem; height: 1rem; margin-left: -.25rem; }
+  .plinth { height: 1.6rem; }
+  .foot { bottom: -.6rem; width: 3rem; height: .8rem; } .foot.l { left: 3rem; } .foot.r { right: 3rem; }
+  /* Bench: top 73.8, back feet on the line of the wall (84.4 - 7.8 = 76.6), front feet on the mat. */
+  .stand { left: 1rem; top: 73.8rem; width: 37rem; height: 5.6rem; }
+  .stand .ttop { height: 2rem; left: -.4rem; right: -.4rem; }
+  .leg { width: 1.8rem; top: -.4rem; }
+  .leg.fl { left: .6rem; } .leg.fr { right: .6rem; }
+  .leg.b { width: 1.5rem; top: 1rem; bottom: 2.8rem; } .leg.bl { left: 3.6rem; } .leg.br { right: 3.6rem; }
+  .stand .lash { width: 2.3rem; height: 2.3rem; } .lash.a { left: .35rem; } .lash.b { right: .35rem; }
+  .cs { width: 4.4rem; height: 1rem; margin: -.5rem 0 0 -2.2rem; }
+  .cs.fl { left: 1.5rem; top: 5.6rem; } .cs.fr { left: 35.5rem; top: 5.6rem; }
+  .cs.bl, .cs.br { top: 2.8rem; width: 3.4rem; margin-left: -1.7rem; } .cs.bl { left: 4.35rem; } .cs.br { left: 32.65rem; }
+  .mat { left: 0; width: 39rem; top: 68.7rem; height: 12rem; transform: perspective(40rem) rotateX(64deg); }
+  .foot-p { left: 1rem; top: 80.6rem; width: 37rem; height: 3.6rem; font-size: 1.4rem; }
+  .gh { width: 3rem; height: 3rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

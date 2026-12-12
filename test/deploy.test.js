@@ -1,5 +1,6 @@
 // deploy/valiha-receive: the forced SSH command that makes a release live on the VPS.
 // Each test runs the script on a temporary ROOT with tar.gz files made by the tar command.
+// The last tests read the workflow and the NPM texts: the landing page site/ goes in the app release.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -84,6 +85,13 @@ test('deploy: a path with ".." is refused', { skip }, () => {
   assert.deepEqual(fs.readdirSync(path.join(root, 'releases')), []);
 });
 
+test('deploy: the landing page site/ is a folder of the release', { skip }, () => {
+  const root = makeRoot();
+  deploy(root, SHA1, archive(SHA1, { 'site/index.html': '<!doctype html>', 'site/brand/logo.svg': '<svg/>' }));
+  assert.ok(fs.existsSync(path.join(root, 'current', 'site', 'index.html')));
+  assert.ok(fs.existsSync(path.join(root, 'current', 'site', 'brand', 'logo.svg')));
+});
+
 test('deploy: a symbolic link in the archive is refused', { skip }, () => {
   const root = makeRoot(), dir = tmp();
   for (const f of ['index.html', 'studio.html', 'sw.js']) fs.writeFileSync(path.join(dir, f), '');
@@ -142,4 +150,32 @@ test('deploy: only the 5 newest releases stay, current and previous are kept', {
   assert.ok(releases.length <= 5, releases.join());
   assert.ok(fs.existsSync(path.join(root, 'current', 'index.html')));
   assert.ok(fs.existsSync(path.join(root, 'previous', 'index.html')));
+});
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
+test('workflow: site/ is copied into app/site before the tar', () => {
+  const yml = read('.github/workflows/deploy.yml');
+  const copy = yml.indexOf('cp -r site app/site');
+  assert.ok(copy > 0);
+  assert.ok(copy < yml.indexOf('tar -C app'));
+});
+
+test('npm-app.conf: app.valiha.mg does not serve /site/', () => {
+  assert.match(read('deploy/npm-app.conf'), /location \^~ \/site\/ \{ return 404; \}/);
+});
+
+test('npm-landing.conf: serves site/ with a strict CSP and the feedback endpoint', () => {
+  const conf = read('deploy/npm-landing.conf');
+  assert.match(conf, /^root \/data\/valiha\/current\/site;$/m);
+  assert.doesNotMatch(conf, /return 30[12]/);
+  const csp = conf.match(/Content-Security-Policy "([^"]+)" always;/)[1];
+  const script = csp.split(';').find((d) => d.trim().startsWith('script-src')).trim();
+  assert.equal(script, "script-src 'self'");
+  assert.match(csp, /connect-src 'self';/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  const feedback = conf.slice(conf.indexOf('location = /api/feedback'));
+  assert.match(feedback, /if \(\$http_origin != "https:\/\/valiha\.mg"\) \{ return 403; \}/);
+  assert.match(feedback, /X-Valiha-Key "__FEEDBACK_KEY__"/);
+  assert.match(feedback, /limit_req zone=valiha_feedback/);
 });

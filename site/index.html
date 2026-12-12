@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Valiha</title>
+<meta name="description" content="Jouez du valiha à votre rythme : l'appli pour jouer et apprendre, le studio pour composer et transmettre à vos proches.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Valiha">
+<meta property="og:description" content="Jouez du valiha à votre rythme : l'appli pour jouer et apprendre, le studio pour composer et transmettre à vos proches.">
+<meta property="og:url" content="https://valiha.mg/">
+<meta property="og:image" content="https://app.valiha.mg/brand/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="valiha.mg">
+<meta name="theme-color" content="#45301F">
+<link rel="icon" href="brand/emblem.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<div class="room">
+  <div class="floor" aria-hidden="true"></div>
+
+  <header class="top">
+    <img class="logo" src="brand/horizontal.svg" alt="valiha.mg" width="768" height="280">
+    <div class="lang" role="group" aria-label="Langue" data-i18n-label="lang">
+      <button type="button" data-lang="fr" aria-pressed="true" lang="fr">FR</button>
+      <button type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+    </div>
+    <button class="ibtn" id="theme" type="button" aria-label="Thème sombre (lampe)" title="Thème sombre (lampe)">
+      <svg class="i oil" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1.4 1.8 2.3 3.1 2.3 4.6a2.3 2.3 0 0 1-4.6 0C9.7 6.1 10.6 4.8 12 3Z"/><path d="M12 10.5V13"/><path d="M3 13h15.5a2.5 2.5 0 0 0 2.5-2.5"/><path d="M4 13c.6 3 3.8 5 8 5s7.4-2 8-5"/><path d="M9 21h6"/><path d="M12 18v3"/></svg>
+      <svg class="i sun" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+  </header>
+
+  <main class="stage">
+    <div class="mat" aria-hidden="true"></div>
+
+    <div class="sign">
+      <span class="nail" aria-hidden="true"></span>
+      <svg class="cord" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 10 50 .5 99 10"/></svg>
+      <span class="rod culm-h" aria-hidden="true"></span>
+      <img class="logo" src="brand/horizontal.svg" alt="valiha.mg" width="768" height="280">
+      <div class="band"><h1 class="hook" data-i18n="hook">Jouez du valiha tranquillement, à votre aise&nbsp;: physique ou numérique.</h1></div>
+    </div>
+
+    <div class="stand" aria-hidden="true">
+      <span class="weave"></span>
+      <span class="leg culm-v b bl"></span><span class="leg culm-v b br"></span>
+      <span class="lowb culm-h"></span>
+      <span class="cs bl"></span><span class="cs br"></span><span class="cs fl"></span><span class="cs fr"></span>
+      <span class="pile"><i></i><i></i></span>
+      <span class="books"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="lean"></i></span>
+      <span class="leg culm-v fl"></span><span class="leg culm-v fr"></span>
+      <span class="ttop culm-h"></span><span class="low culm-h"></span>
+      <span class="lash a"></span><span class="lash b"></span><span class="lash c"></span><span class="lash d"></span>
+    </div>
+
+    <div class="lamp" aria-hidden="true">
+      <svg viewBox="0 0 48 62">
+        <defs><linearGradient id="tin" x1="0" x2="1"><stop offset="0" style="stop-color: color-mix(in srgb, var(--sleeve-4) 55%, var(--shellac))"/><stop offset=".18" style="stop-color: var(--sleeve-4)"/><stop offset=".32" style="stop-color: var(--label)"/><stop offset=".48" style="stop-color: color-mix(in srgb, var(--sleeve-4) 60%, var(--label))"/><stop offset=".72" style="stop-color: color-mix(in srgb, var(--sleeve-4) 80%, var(--shellac))"/><stop offset="1" style="stop-color: color-mix(in srgb, var(--sleeve-4) 45%, var(--shellac))"/></linearGradient></defs>
+        <path class="l-h" d="M37 37c8 0 8 17 0 17"/>
+        <path d="M5 30h32v29.4a2.6 2.6 0 0 1-2.6 2.6H7.6A2.6 2.6 0 0 1 5 59.4Z" fill="url(#tin)"/>
+        <path class="l-band" d="M5 39h19c-1 2 1 4 0 6s1 4-1 6H5Z"/><path class="l-ln" d="M5 41.4h17"/>
+        <path class="l-r1" d="M5 34.5h32M5 56h32"/><path class="l-r2" d="M5 35.3h32M5 56.8h32"/>
+        <ellipse class="l-rust" cx="13" cy="58.5" rx="2.4" ry="1.2"/><ellipse class="l-rust" cx="31" cy="49" rx="1.6" ry="2.2"/>
+        <ellipse class="l-top" cx="21" cy="30" rx="16" ry="2.2"/>
+        <path d="M16.5 30.4l1.8-4h5.4l1.8 4Z" fill="url(#tin)"/>
+        <rect x="18.6" y="12" width="4.8" height="15" fill="url(#tin)"/>
+        <rect class="l-dk" x="18.6" y="12" width="4.8" height="3"/>
+        <path class="l-wk" d="M19.4 12.2V9.4l.8-.8.6.7.7-.9.6.8.6-.6.4.5v3.1Z"/>
+      </svg>
+      <span class="flame"><i><svg viewBox="0 0 14 30"><defs><radialGradient id="fl" cx=".5" cy=".72" r=".62"><stop offset="0" style="stop-color: var(--pulp)"/><stop offset=".3" style="stop-color: var(--disc)"/><stop offset=".62" style="stop-color: var(--glow)"/><stop offset="1" style="stop-color: var(--ink-sol); stop-opacity: .1"/></radialGradient></defs><path d="M7 0C8.6 7 13 11.5 13 19.5 13 25.6 10.3 29.6 7 29.6S1 25.6 1 19.5C1 11.5 5.4 7 7 0Z" fill="url(#fl)"/><ellipse cx="7" cy="27.2" rx="1.5" ry="1.8" style="fill: var(--ink-mi)" opacity=".28"/></svg></i></span>
+    </div>
+
+    <div class="radio">
+      <div class="cab" aria-hidden="true">
+        <span class="grille"><i class="slat"></i><i class="slat"></i><i class="slat"></i><i class="slat"></i></span>
+        <span class="boss"></span>
+        <span class="vol"></span>
+        <span class="badge">valiha.mg</span>
+        <span class="plinth"></span>
+        <span class="foot l"></span><span class="foot r"></span>
+      </div>
+      <span class="eye" aria-hidden="true"><i></i></span>
+      <div class="dial">
+        <span class="needle" aria-hidden="true"></span>
+        <div class="stations" role="tablist" aria-label="Stations" data-i18n-label="stations">
+          <button type="button" role="tab" id="t-app" aria-controls="p-app" aria-selected="true" data-i18n="app">Valiha</button>
+          <button type="button" role="tab" id="t-studio" aria-controls="p-studio" aria-selected="false" tabindex="-1" data-i18n="studio">Studio</button>
+          <button type="button" role="tab" id="t-lib" aria-controls="p-lib" aria-selected="false" tabindex="-1" data-i18n="lib">Bibliothèque</button>
+        </div>
+      </div>
+      <button class="knob" type="button" data-i18n-label="knob" aria-label="Écouter une phrase de valiha" title="Écouter une phrase de valiha"><span class="cap"></span></button>
+    </div>
+
+    <div class="prog antemoro">
+      <span class="pin l" aria-hidden="true"></span><span class="pin r" aria-hidden="true"></span>
+
+      <section class="panel on" id="p-app" role="tabpanel" aria-labelledby="t-app">
+        <p class="kick" data-i18n="kick">Au programme sur</p>
+        <h2 data-i18n="app">Valiha</h2>
+        <p class="sub" data-i18n="appSub">Jouer, apprendre, partager</p>
+        <ol class="feats">
+          <li class="show"><button class="ft" type="button" data-i18n="a1t">Valiha à l'écran.</button><p data-i18n="a1p">Pas encore de valiha chez vous ? Touchez les cordes à l'écran, ou jouez au clavier, une touche par doigt.</p></li>
+          <li><button class="ft" type="button" data-i18n="a2t">Jeu au micro.</button><p data-i18n="a2p">Jouez sur votre valiha : le micro entend chaque corde et les notes viennent à vous, comme dans un jeu de rythme. Sans câble ni manette.</p></li>
+          <li><button class="ft" type="button" data-i18n="a3t">Vidéo à partager.</button><p data-i18n="a3p">Enregistrez-vous, l'appli en fait une jolie vidéo animée à envoyer à vos proches.</p></li>
+          <li><button class="ft" type="button" data-i18n="a4t">Improvisation gardée.</button><p data-i18n="a4p">Quand le micro est ouvert, vos 3 dernières minutes de jeu restent en mémoire. Un bouton suffit pour les garder, avec le vrai son.</p></li>
+          <li><button class="ft" type="button" data-i18n="a5t">Valiha personnalisé.</button><p data-i18n="a5p">De 8 à 24 cordes, en Do ou en Sol, votre propre accordage, le mode chromatique, et le son de cordes de bambou ou de métal.</p></li>
+        </ol>
+        <p class="facts" data-i18n="facts">Gratuit&nbsp;· Sans&nbsp;compte&nbsp;· Hors&nbsp;ligne&nbsp;· Android,&nbsp;iPhone,&nbsp;ordinateur&nbsp;· Installable</p>
+        <a class="open" href="https://app.valiha.mg/"><span data-i18n="openApp">Ouvrir Valiha</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </section>
+
+      <section class="panel" id="p-studio" role="tabpanel" aria-labelledby="t-studio">
+        <p class="kick" data-i18n="kick">Au programme sur</p>
+        <h2 data-i18n="studio">Studio</h2>
+        <p class="sub" data-i18n="studioSub">Composer, s'entraîner, transmettre</p>
+        <ol class="feats">
+          <li class="show"><button class="ft" type="button" data-i18n="s1t">Vos chansons.</button><p data-i18n="s1p">Composez sur une grille de notes, avec des motifs et des arpèges.</p></li>
+          <li><button class="ft" type="button" data-i18n="s2t">Saisie au valiha.</button><p data-i18n="s2p">Jouez sur votre valiha, le studio écrit les notes pour vous.</p></li>
+          <li><button class="ft" type="button" data-i18n="s3t">Entraînement sur mesure.</button><p data-i18n="s3p">Un clic, et votre chanson s'ouvre dans l'appli pour vous exercer, avec score et record.</p></li>
+          <li><button class="ft" type="button" data-i18n="s4t">Cours pour un proche.</button><p data-i18n="s4p">Trois paliers de difficulté, des passages à reprendre et vos commentaires. Vous l'envoyez par un simple lien.</p></li>
+          <li><button class="ft" type="button" data-i18n="s5t">Classes en ligne ?</button><p data-i18n="s5p">Aimeriez-vous suivre vos élèves ici ? Dites-le-nous, cela nous aide à décider.</p>
+            <div class="ask">
+              <button class="ask-btn" type="button" data-i18n="askBtn">Ça m'intéresse</button>
+              <form class="ask-form" hidden>
+                <label for="ask-email" data-i18n="askLabel">Votre courriel (facultatif, pour vous prévenir)</label>
+                <span class="ask-row"><input id="ask-email" name="email" type="email" autocomplete="email" maxlength="200"><button type="submit" data-i18n="askSend">Envoyer</button></span>
+                <input class="hp" name="site" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+              </form>
+              <p class="ask-done" role="status"><span data-i18n="askDone" hidden>Merci, c'est noté.</span><span class="ask-err" data-i18n="askErr" hidden>L'envoi n'a pas abouti. Réessayez dans un moment.</span></p>
+            </div>
+          </li>
+        </ol>
+        <a class="open" href="https://app.valiha.mg/studio.html"><span data-i18n="openStudio">Ouvrir le studio</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </section>
+
+      <section class="panel" id="p-lib" role="tabpanel" aria-labelledby="t-lib">
+        <p class="kick" data-i18n="kick">Au programme sur</p>
+        <h2 data-i18n="lib">Bibliothèque</h2>
+        <div class="body"><p class="libtext" data-i18n="libText">Des chansons et des leçons libres, pour tous. Chacun peut en ajouter.</p>
+        <svg class="sheets" viewBox="0 0 120 44" aria-hidden="true">
+          <g transform="rotate(-5 30 24)"><rect class="sh" x="11" y="7" width="40" height="34"/><rect class="pp" x="10" y="6" width="40" height="34"/><path class="rl" d="M14 14h32M14 21h32M14 28h32M14 35h32"/><path class="n do" d="M16 31.5h5"/><path class="n mi" d="M23 24.5h5"/><path class="n sol" d="M30 17.5h5"/><path class="n la" d="M38 24.5h5"/></g>
+          <g transform="rotate(3 62 22)"><rect class="sh" x="43" y="5" width="40" height="34"/><rect class="pp" x="42" y="4" width="40" height="34"/><path class="rl" d="M46 12h32M46 19h32M46 26h32M46 33h32"/><path class="n re" d="M48 29.5h5"/><path class="n fa" d="M55 22.5h5"/><path class="n la" d="M62 15.5h5"/><path class="n si" d="M70 22.5h5"/></g>
+          <g transform="rotate(-2 94 24)"><rect class="sh" x="75" y="7" width="40" height="34"/><rect class="pp" x="74" y="6" width="40" height="34"/><path class="rl" d="M78 14h32M78 21h32M78 28h32M78 35h32"/><path class="n sol" d="M80 24.5h5"/><path class="n mi" d="M87 31.5h5"/><path class="n do" d="M94 17.5h5"/><path class="n re" d="M102 24.5h5"/></g>
+        </svg></div>
+        <a class="open" href="https://github.com/valiha-mg/valiha-library"><span data-i18n="openLib">Parcourir</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </section>
+    </div>
+
+    <footer class="foot-p">
+      <a href="https://donovan-ratefison.mg/">Donovan Ratefison</a>
+      <a class="gh" href="https://github.com/valiha-mg" data-i18n-label="github" aria-label="GitHub" title="GitHub"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></a>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
