@@ -223,6 +223,8 @@
         <div class="sheethead">
           <p class="kicker" id="kicker"></p>
           <button class="ibtn diskbtn" id="diskbtn" type="button" popovertarget="diskmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Options du disque" title="Options du disque" hidden><svg class="i"><use href="#i-more"/></svg></button>
+          <!-- A lesson or a disc is open (app.js, renderPath): back to free play. Not in the preview. -->
+          <button class="ibtn closebtn" id="closebtn" type="button" aria-label="Fermer la leçon" title="Fermer la leçon" hidden><svg class="i"><use href="#i-x"/></svg></button>
           <h2 id="ltitle">Chargement de la leçon</h2>
           <p class="cons" id="cons"></p>
         </div>
@@ -396,6 +398,7 @@
   <div class="help-panels">
   <div class="set-panel" role="tabpanel" id="help-panel-play" aria-labelledby="help-tab-play">
     <p>Touchez un point pour jouer sa corde. Sur écran tactile, la zone claire entre deux points joue les deux cordes : touchez-la, ou glissez vers l'extérieur. Plusieurs doigts font un accord, un glissé le long du cercle gratte.</p>
+    <p>Au démarrage, aucune leçon n'est ouverte : jouez librement. Pour suivre une leçon, choisissez-la dans la séance du jour ou dans « Tout le répertoire ». La croix à droite du titre de la feuille ferme la leçon.</p>
     <p>Pour regarder comment on joue un morceau, cliquez sur « Écouter la leçon » (le casque) : l'appli le joue avec le son, et le cercle montre les cordes et les doigts.</p>
     <p>Avec « Jouer au micro », l'appli entend votre vrai valiha. Accordez-le d'abord. Pas besoin de casque : l'appli ne joue pas les cordes qu'elle entend. Réglages, onglet Micro et MIDI : Calibrer mesure le décalage du micro. Jouez les cordes d'un accord ensemble. Si le micro en manque une, réglez « Accords en mode attente » (onglet Son et jeu).</p>
     <p>Taper le tempo : le bouton à la main ou T, puis au moins 4 temps, au clavier ou en claquant des mains.</p>

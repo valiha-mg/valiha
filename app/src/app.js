@@ -47,7 +47,7 @@ translatePage();
 const BASE = '.';
 const TUNING = 'valiha-16'; // The reference tuning of a lesson with an unknown tuning.
 const PREVIEW_KEY = 'valiha.preview.v1'; // Written by the studio: { meta, midi: base64 of song.mid }.
-const NO_LESSON = t('Aucune leçon chargée');
+const NO_LESSON = t('Choisissez une leçon dans le répertoire.');
 const TUNING_ON = t("Inactif pendant l'accordage");
 const WAIT_LABEL = t('Mode attente : le morceau attend la bonne corde');
 const TRANSPORT = ['restart', 'play', 'loop', 'wait', 'listen', 'metro', 'slower', 'faster', 'bpm', 'tap'];
@@ -1355,6 +1355,9 @@ function frame(ts) {
     showLyrics(at, now);
     moveHead(at);
     $('clock').textContent = `${mmss(Math.max(range.start, songAt))} / ${mmss(lesson.duration)}`; // The lead-in shows the start.
+  } else if (!tuneOn()) { // No lesson: the lanes with no note, so that the strings still light as in a pause.
+    if (settings.arrival === 'fall') lanes.draw(0, [], shownGrade, now, { labels: settings.labels, keyOf, effects: settings.effects });
+    else radial.draw(0, [], shownGrade, now, { mode: settings.arrival, effects: settings.effects });
   }
   // The strings that the microphone waits for: they need less evidence (hear.js). None out of a run.
   hearing?.expect(lesson && playing && !listen && !runClosed ? scorer.expect(songAt, wait, (EXPECT_AHEAD * bpm) / lesson.bpm) : []);
@@ -1586,16 +1589,18 @@ function itemName(it) {
   return [it.n && t('Leçon {n}', { n: it.n }), it.title, it.kind && KIND[it.kind].toLowerCase(), r ? t('record {r}', { r }) : t('à découvrir'),
     it.replay && DUE.toLowerCase()].filter(Boolean).join(', ');
 }
+// Free play: the lesson of firstToPlay takes the first slot ("Commencer" or "Reprendre"), with no bookmark.
 function renderPath() {
   const day = today(), shelf = $('lessons'), focus = shelf.contains(document.activeElement);
   const slots = preview ? (lesson ? [{ id: lesson.id, kicker: t('Aperçu') }] : [])
-    : session({ path, mine: mine.map((d) => d.id), progress, current: lesson?.id, day });
+    : session({ path, mine: mine.map((d) => d.id), progress, current: lesson?.id ?? firstToPlay(progress, path), day });
   shelf.querySelectorAll('.level').forEach((lv, k) => lv.replaceChildren(...(slots[k] ? [slot(slots[k], k, day)] : [])));
   if (focus) shelf.querySelector('[aria-current]')?.focus(); // A click on a disc: the focus stays on the new current one.
   const k = lesson ? path.indexOf(lesson.id) : -1;
   $('playernum').textContent = k < 0 ? '' : roman(k + 1);
   $('player').dataset.c = k < 0 ? '' : k % 7;
   $('diskbtn').hidden = !mineOf(lesson?.id);
+  $('closebtn').hidden = preview || !lesson;
   if ($('rep').open) renderRep();
 }
 function slot({ id, kicker }, level, day) {
@@ -1884,7 +1889,7 @@ async function removeDisk(d) {
     return;
   }
   readMine();
-  if (lesson?.id === d.id) await openLesson(firstToPlay(progress, path));
+  if (lesson?.id === d.id) freePlay();
   else renderPath();
   toast(t('Disque retiré de Mes disques.'));
 }
@@ -2052,7 +2057,7 @@ $('remark').onclick = () => $('remark').classList.toggle('open');
 function renderCommentBtn() {
   const b = $('commentbtn');
   setDisabled(b, preview || !lesson || sel === -1, preview ? t("Les commentaires ne sont pas enregistrés dans l'aperçu.")
-    : t('Choisissez un passage ou faites une sélection pour le commenter.'), t('Commenter ce passage'));
+    : !lesson ? NO_LESSON : t('Choisissez un passage ou faites une sélection pour le commenter.'), t('Commenter ce passage'));
   b.setAttribute('aria-label', b.title);
 }
 // The editor (#notepop). editing: { id: lesson id, k: index in the list of the learner or -1, start, end } while open.
@@ -2128,6 +2133,7 @@ function showHead(kicker, title, instruction) {
 }
 function showLesson() {
   hideState();
+  delete app.dataset.free;
   showHead(preview ? t('Aperçu') : mineOf(lesson.id) ? t('Mes disques') : t('Leçon {n}', { n: lessonIndex() + 1 }), lesson.title, lesson.instruction);
   setBpm(lesson.bpm);
   renderChips();
@@ -2147,11 +2153,7 @@ async function openLesson(id) {
   try {
     raw = mineOf(id)?.lesson ?? await loadLesson(BASE, id, refOf);
   } catch {
-    raw = lesson = null;
-    showKeyHint();
-    renderPath();
-    setReady(false);
-    renderSong();
+    freePlay();
     showState('lesson', () => openLesson(id));
     return;
   } finally {
@@ -2160,6 +2162,43 @@ async function openLesson(id) {
   fitLesson(true);
   showLesson();
 }
+
+// Free play: no lesson. At start, after "Fermer la leçon", and when the current disc leaves Mes disques. The strings
+// play with their sound and their light, with no guide and no score. The play controls wait for a lesson
+// (setReady). A take goes on.
+function freePlay() {
+  endTap(true);
+  if (lesson) {
+    if (listen) setListen(false); // Before the lesson goes: setListen seeks in it.
+    closeRun(false);
+  }
+  setPlaying(false);
+  raw = lesson = null;
+  app.dataset.free = ''; // style.css hides the next string, the figures and the centre of the ring.
+  hideState();
+  showHead(t('Jeu libre'), t('Jouez librement'), t('Touchez les cordes. Pour suivre une leçon, choisissez-la dans le répertoire.'));
+  showKeyHint();
+  setReady(false);
+  renderSong();
+  renderPath();
+  // No guide, no sections, no comments, no notes on the overview. The video of a take shows no notes from now on.
+  ring.guide([], { left: [], right: [] });
+  $('chips').replaceChildren($('commentbtn'), $('verchip'));
+  $('seclab').replaceChildren();
+  $('remarks').replaceChildren();
+  remarks = [];
+  $('fband').hidden = true;
+  $('summary').hidden = true;
+  $('clock').textContent = '0:00 / 0:00';
+  const m = $('map');
+  m.getContext('2d').clearRect(0, 0, m.width, m.height);
+  recView('notes', [[], 0]);
+  recView('lyrics', [[], []]);
+}
+$('closebtn').onclick = () => {
+  freePlay();
+  $(phone.matches ? 'pathbtn' : 'repbtn').focus(); // The button hides: the focus goes to the way to a lesson.
+};
 
 // The studio preview: a lesson from localStorage, played like a normal lesson, with no progress saved.
 function readPreview() {
@@ -2214,12 +2253,12 @@ async function start() {
     await Promise.all(path.map((id) => fetch(`${BASE}/lessons/${id}/lesson.json`)
       .then((r) => r.json()).then((m) => { meta[id] = m; }).catch(() => {})));
     readMine();
-    await openLesson(firstToPlay(progress, path));
+    freePlay(); // The learner chooses a lesson: none opens by itself.
   }
   if (lesson) $('play').focus({ preventScroll: true }); // No jump to the transport on a phone.
   requestAnimationFrame(frame);
   if (!preview) await takeLink(); // A share link of a disc: its dialog comes before the guided tour.
-  if (!preview && lesson && !tourSeen(store)) startTour({ phone: phone.matches });
+  if (!preview && !tourSeen(store)) startTour({ phone: phone.matches });
 }
 
 const MIDI = {

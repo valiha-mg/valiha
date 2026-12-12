@@ -622,9 +622,9 @@ Progress object:
   yesterday if today is not in `days`.
 - `week(days, today)`: 7 entries Monday to Sunday of the week of `today`:
   `{ label, date, done, isToday }`, labels `L M M J V S D`.
-- `firstToPlay(p, path)`: the lesson of the first view: the first lesson
-  of `path` with no record of 90 % or more (`best < 0.9`), else the first
-  lesson. All the lessons are open.
+- `firstToPlay(p, path)`: the lesson of the first slot of the "Séance du
+  jour" in free play: the first lesson of `path` with no record of 90 % or
+  more (`best < 0.9`), else the first lesson. All the lessons are open.
 - `REPLAY_DAYS = 21`. `toReplay(rec, today)`: `true` when the entry
   `rec` (`p.lessons[id]`, or `undefined`) has `plays` of 1 or more and a
   `last` date `REPLAY_DAYS` days before `today` or earlier. It gives the
@@ -1669,7 +1669,8 @@ Same visual identity as the mockup.
   title in the text font (it wraps, never cut), and a typed status line.
 - Slots (`session` of `repertoire.js`). The app takes the candidates in this
   order and shows the first 3 distinct ones, top to bottom:
-  1. The current lesson or disc. Kicker "Reprendre" when it was played once
+  1. The current lesson or disc (in free play: the lesson of `firstToPlay`,
+     with no bookmark). Kicker "Reprendre" when it was played once
      or more (`rec.plays >= 1`), else "Commencer". Status: the record
      (`recordText`) or "À découvrir".
   2. A lesson or disc to play again: `toReplay` true, not the current one,
@@ -2020,8 +2021,9 @@ Format 1.5 (section "Lesson format", `lyrics.js`). Since 2026-12-11.
   touch: the big flash of the string, the finger, the membrane, the hit
   effect of the lanes, with no judgement and no series; a second click
   stops it), "Métronome", "Son de la
-  valiha", tempo. With no lesson loaded, the buttons are inactive with the
-  tooltip "Aucune leçon chargée".
+  valiha", tempo. With no lesson loaded (free play), the buttons are inactive with the
+  tooltip "Choisissez une leçon dans le répertoire.". "Enregistrer", the
+  sound, the eye button and "Accorder" stay active.
 - Tempo: "Ralentir" and "Accélérer" by 4 bpm, from 50 % to 150 % of the base
   bpm. Hold the button: one step, then one step every 120 ms after 400 ms.
   A click on the value opens a number field: Enter sets the value (clamped),
@@ -2332,12 +2334,25 @@ in the studio, no scroll):
 
 ### First view, states and help
 
-- First view: the current lesson (`firstToPlay`: the first lesson with no
-  record of 90 % or more, else the first lesson) is loaded, paused at time 0, notes visible at the top of the lanes, the play
-  button focused. No simulated data. On the first run the guided tour then
-  starts (not in the preview).
+- First view: free play (`freePlay` in app.js, root `.app[data-free]`). No
+  lesson opens by itself: the learner chooses one in the "Séance du jour" or
+  in the repertoire. The sheet shows the kicker "Jeu libre", the title
+  "Jouez librement" and the instruction "Touchez les cordes. Pour suivre une
+  leçon, choisissez-la dans le répertoire.". The strings play (touch, keys,
+  MIDI, microphone) with their sound, light and membrane. No guide (no
+  finger lit, no next string), no notes in the lanes or on the overview, no
+  "Précision par passage", no record, no centre of the ring. The play
+  controls are inactive (see "Transport"). The first slot of the session is
+  the lesson of `firstToPlay`, with no bookmark. No simulated data. On the
+  first run the guided tour then starts (not in the preview). The preview
+  opens its lesson at once.
+- "Fermer la leçon" (`#closebtn`, icon cross, on the right of the head of
+  the sheet; the button of a disc goes on its left): shown while a lesson or
+  a disc is open, not in the preview. It stops the play, the listen mode
+  and the taps (the run is not recorded), then goes to free play. A take
+  goes on; its video shows no notes from then on.
 - States over the lanes: "Chargement de la leçon" (only after 200 ms);
-  "Leçon indisponible" with "Réessayer"; "Valiha n'a pas pu démarrer" with
+  "Leçon indisponible" with "Réessayer" (free play behind it); "Valiha n'a pas pu démarrer" with
   "Réessayer" (reloads the page).
 - Full screen: "Plein écran" or "Quitter le plein écran", only where the
   browser allows it (`document.fullscreenEnabled`, not iOS Safari).
@@ -3165,7 +3180,7 @@ send, on the same device. No account, no server.
   "Retirer de Mes disques…" for a received disc (dialog "Retirer ce disque
   ?", "« title » quitte Mes disques. Son record reste sur cet appareil.",
   "Annuler" or "Retirer"; then the toast "Disque retiré de Mes disques.").
-  Removing the current disc opens the lesson of `firstToPlay`.
+  Removing the current disc goes to free play.
 - "Partager le lien": `navigator.share({ title, url })` when it exists,
   else the clipboard and the toast "Lien copié.". A draft gives its files
   as the studio preview does (`lessonMeta`, `draftToMidi`, id "brouillon"
