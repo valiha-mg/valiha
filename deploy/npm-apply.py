@@ -7,6 +7,8 @@ It reads NPM_EMAIL and NPM_PASSWORD from ~/.npm-admin.env and calls the NPM API
 on 127.0.0.1:81, so the password never goes over the internet. It is idempotent:
 it creates what is missing (hosts, one Let's Encrypt certificate for the two
 names) and sets the Advanced text of each host from the versioned files.
+A file <domain>.local.conf in the same folder (VPS only, not versioned) goes at
+the end of the Advanced text of that host.
 """
 import json
 import pathlib
@@ -50,6 +52,11 @@ def call(method, path, token=None, body=None, timeout=30):
 
 def main():
     texts = {domain: advanced(conf) for domain, conf in HOSTS.items()}
+    # Additions that stay on the VPS only (not versioned): <domain>.local.conf next to this script, at the end of the text.
+    for domain in texts:
+        local = HERE / f'{domain}.local.conf'
+        if local.is_file():
+            texts[domain] += '\n' + local.read_text()
     creds = env()
     token = call('POST', '/tokens', body={'identity': creds['NPM_EMAIL'], 'secret': creds['NPM_PASSWORD']})['token']
     names = sorted(HOSTS)

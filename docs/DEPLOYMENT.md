@@ -82,7 +82,9 @@ The Advanced text of each host is a versioned file:
 Copy it with the two `.conf` files into one folder on the VPS, put
 `NPM_EMAIL=` and `NPM_PASSWORD=` in `~/.npm-admin.env` (mode 600), then run
 `python3 npm-apply.py`. It creates what is missing and sets the Advanced
-text again. Run it after each change of a `.conf` file. It reads
+text again. Run it after each change of a `.conf` file. A file `<domain>.local.conf` in
+the same folder on the VPS goes at the end of the Advanced text of that host.
+It is not versioned: it holds additions that stay on the VPS only. It reads
 `~/.valiha-feedback.key` and puts the key in place of `__FEEDBACK_KEY__`
 (see "Feedback endpoint"). It stops if the text has the placeholder and the
 file is missing.
