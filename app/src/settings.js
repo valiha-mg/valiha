@@ -134,8 +134,7 @@ const HTML = `<header><h2 id="set-title">${t('Réglages')}</h2>
     <fieldset><legend>${t('Couleurs des mains')}</legend><div class="set-choices">${radios('hands', [['default', t('Vert et rouge'), dots('default')], ['bleu-orange', t('Bleu et orange'), dots('bleu-orange')]])}</div></fieldset>
     <fieldset aria-describedby="set-fingering-help"><legend>${t('Doigté')}</legend><div class="set-choices">${radios('fingering', [['courante', t('Méthode courante')], ['trois', t('Trois doigts')]])}</div>
       <p class="set-help" id="set-fingering-help">${t('Courante : pouces en haut, un doigt par corde en bas. Trois doigts : pouce, index, majeur.')}</p></fieldset>
-    <fieldset aria-describedby="set-keyboard-help"><legend>${t('Clavier')}</legend><div class="set-choices">${radios('keyboard', [['valiha', t('Doigté valiha')], ['strings', t('Toutes les cordes')]])}</div>
-      <p class="set-help" id="set-keyboard-help">${t('Doigté valiha : une touche par doigt, comme sur le vrai valiha. Toutes les cordes : une touche par corde.')}</p></fieldset>
+    <fieldset title="${t('Doigté valiha : une touche par doigt, comme sur le vrai valiha. Toutes les cordes : une touche par corde.')}"><legend>${t('Clavier')}</legend><div class="set-choices">${radios('keyboard', [['valiha', t('Doigté valiha')], ['strings', t('Toutes les cordes')]])}</div></fieldset>
     <div class="set-field"><label class="set-check" title="${t('Entre deux cordes voisines : la note qui manque, au lieu des deux cordes.')}"><input type="checkbox" name="chromatic">${t('Valiha chromatique')}</label></div>
   </section>
   <section class="set-group" data-tune hidden><h3 class="label">${t('Accordage')}</h3>

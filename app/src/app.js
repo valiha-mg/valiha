@@ -21,7 +21,7 @@ import { norm, matches, session, keyName, daysSince } from './repertoire.js';
 import { createRing } from './ring.js';
 import { createMembrane, lift, noteColor, noteToken } from './membrane.js';
 import { createLanes, createOverview, FALL } from './lanes.js';
-import { createRadial, zapAt, sparks, rgb, ZAP } from './radial.js';
+import { createRadial, zapAt, sparks, rgb, ZAP, isMilestone } from './radial.js';
 import { createAudio } from './audio.js';
 import { buildInstrument, KEYS, keyOf as tuningKey, transposeOf, semitoneBetween } from './tuning.js';
 import { openTuner, closeTuner, pickString, setTunerInstrument, shiftWhy } from './retune.js';
@@ -757,6 +757,8 @@ function judge(grade, offset = null, count = 1) {
   const was = series;
   series = grade === 'miss' ? 0 : series + count;
   showSeries(series > 0 && Math.floor(series / 10) > Math.floor(was / 10));
+  const m = isMilestone(was, series); // 10, 25, 50, 100, then each 100: a storm on the ring (radial lanes).
+  if (m && settings.arrival !== 'fall') radial.milestone(m, performance.now() / 1000);
 }
 
 function onHit({ grade, offset, chord }) {
@@ -2907,7 +2909,7 @@ async function fillKeyHelp() {
   const valiha = settings.keyboard === 'valiha', keyed = new Set(keys.codes.values());
   const none = valiha ? [] : tuning.strings.filter((s) => !keyed.has(s.index)).map((s) => s.index + 1);
   $('keysnote').hidden = !valiha && !none.length;
-  $('keysnote').textContent = valiha ? t('Une touche par doigt, comme sur le vrai valiha. Elle joue la prochaine corde de ce doigt, sinon une de ses cordes ci-dessous.')
+  $('keysnote').textContent = valiha ? t('Une touche par doigt, comme sur le vrai valiha. Elle joue la prochaine corde de ce doigt, sinon une de ses cordes ci-dessous. Une touche par corde : Réglages, onglet Valiha, « Clavier ».')
     : none.length > 1 ? t("Les cordes {list} n'ont pas de touche.", { list: numberList(none) })
       : none.length ? t("La corde {n} n'a pas de touche.", { n: none[0] }) : '';
   $('kbdmshift').hidden = !valiha; // M is a finger key: Maj+M is the metronome.

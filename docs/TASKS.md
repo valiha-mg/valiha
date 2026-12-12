@@ -375,3 +375,19 @@ Done:
     choices stay on the device. Bigger ring in the video, no empty band, a
     lesson heard in listen mode names the take, the pair notes show only as
     on the screen, and each frame makes again only what changed.
+
+## Feedback of Donovan, 2026-12-12 (play test)
+
+1. Close notes stay readable in the radial modes: the trail stops before the
+   next note on its string, one live note per hand (the others wait smaller
+   and paler), a fixed target circle that the approach circle meets, the
+   hit burst goes away from the lanes and is short in dense passages, a
+   storm of bolts at 10, 25, 50 and 100 notes in a row. Done.
+2. Keyboard mode "Doigté valiha" (setting "Clavier", default): one key per
+   finger in a curve (AZERTY Q Z E F C and , J I O M), the key plays the
+   next string of its finger, key letters on the hand pictures. Done.
+3. Focus total on a portrait screen: band over the ring with the song map
+   (a tap loops a passage), the note thread and the early or late bar with
+   "Calibrer". With lyrics, only the early or late bar. Done.
+4. Open, outside this task: the settings dialog scrolls at 360 x 740
+   (body 486 px for 451 px, all tabs, already true before this task).
