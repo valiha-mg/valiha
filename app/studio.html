@@ -15,10 +15,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="studio.css">
-<script>
-// Theme before the first paint (same key as the learner app). studio.js then applies all the settings.
-try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* system theme */ }
-</script>
+<script src="boot.js"></script>
 <script src="vendor/Midi.js"></script>
 <script type="module" src="src/studio.js"></script>
 </head>
@@ -605,9 +602,5 @@ try { const t = JSON.parse(localStorage.getItem('valiha.settings.v1'))?.theme; i
 <input type="file" id="folderfiles" accept=".json,.mid,.midi" multiple hidden>
 <div class="st-drop" id="drop" hidden><p>Déposez un fichier MIDI ici</p></div>
 <div class="st-toast" id="toast" role="status" hidden><span id="toasttxt"></span><button class="btn" id="toastbtn" type="button" data-i18n="Annuler|défaire" hidden>Annuler</button></div>
-
-<script>
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-</script>
 </body>
 </html>

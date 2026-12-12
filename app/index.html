@@ -7,24 +7,15 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Valiha">
 <meta property="og:description" content="Apprendre la valiha dans le navigateur, avec ou sans clavier MIDI.">
-<meta property="og:url" content="https://valiha-mg.github.io/valiha/">
-<meta property="og:image" content="https://valiha-mg.github.io/valiha/brand/og.png">
+<meta property="og:url" content="https://app.valiha.mg/">
+<meta property="og:image" content="https://app.valiha.mg/brand/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="valiha.mg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#45301F">
 <title>Valiha</title>
-<script>
-// Theme and hand colours before the first paint, from the saved settings. No flash.
-try {
-  const s = JSON.parse(localStorage.getItem('valiha.settings.v1')) || {}, r = document.documentElement;
-  if (s.theme === 'light' || s.theme === 'dark') r.dataset.theme = s.theme;
-  if (s.hands && s.hands !== 'default') r.dataset.hands = s.hands;
-  if (s.arrival === 'out' || s.arrival === 'in') r.dataset.arrival = s.arrival;
-  if (s.focus === true || s.focus === 'full') r.dataset.focus = s.focus === 'full' ? 'full' : '';
-} catch { /* No storage: the defaults apply. */ }
-</script>
+<script src="boot.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -617,9 +608,5 @@ try {
     <button class="btn primary" id="instok" type="submit" form="instform">Créer</button>
   </footer>
 </dialog>
-
-<script>
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-</script>
 </body>
 </html>

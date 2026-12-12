@@ -1,9 +1,9 @@
-// Offline cache. The Pages workflow sets VERSION to the commit at each deploy:
+// Offline cache. The deploy workflow sets VERSION to the commit at each deploy:
 // the new worker then fetches all files again.
 const VERSION = '1';
 const CACHE = `valiha-${VERSION}`;
 const SHELL = [
-  './', 'index.html', 'style.css', 'settings.css', 'manifest.webmanifest', 'icon.svg', 'brand/emblem.svg', 'vendor/Midi.js',
+  './', 'index.html', 'boot.js', 'style.css', 'settings.css', 'manifest.webmanifest', 'icon.svg', 'brand/emblem.svg', 'vendor/Midi.js',
   'src/app.js', 'src/i18n.js', 'src/en.js', 'src/en-app.js', 'src/en-modules.js', 'src/en-studio.js', 'src/ring.js', 'src/lanes.js', 'src/audio.js', 'src/input.js',
   'src/tuning.js', 'src/lesson.js', 'src/score.js', 'src/progress.js',
   'src/settings.js', 'src/tour.js', 'src/calibrate.js', 'src/pitch.js', 'src/retune.js', 'src/mic.js', 'src/mic-worklet.js', 'src/hear.js', 'src/instruments.js', 'src/fingers.js', 'src/membrane.js', 'src/hands.js', 'src/radial.js', 'src/disks.js', 'src/keep.js', 'src/record.js', 'src/recvideo.js', 'src/takes.js', 'src/repertoire.js', 'src/tap.js',

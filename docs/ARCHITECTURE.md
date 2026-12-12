@@ -16,14 +16,18 @@ Why two public repositories:
 4. The library can be archived alone (Software Heritage, Zenodo).
 
 Hosting: GitHub organization `valiha-mg` for the two public repositories.
-Domain: `valiha.mg`. GitHub Pages serves the app and the library:
+Domain: `valiha.mg`.
 
-- app: `.github/workflows/pages.yml` deploys `app/` on each push to `main`
-  that changes `app/`. URL: https://valiha-mg.github.io/valiha/ (then
-  `valiha.mg`).
-- library: Pages from the `main` branch root. URL:
+- app and studio: https://app.valiha.mg, static files on the VPS.
+  `.github/workflows/deploy.yml` tests each push and deploys `app/` on each
+  push to `main`. See `docs/DEPLOYMENT.md`.
+- `valiha.mg`: kept for the landing page. For now a redirect to
+  `app.valiha.mg`.
+- library: GitHub Pages from the `main` branch root. URL:
   https://valiha-mg.github.io/valiha-library/. GitHub Pages sends
   `Access-Control-Allow-Origin: *`, so the app can fetch these files.
+- old address https://valiha-mg.github.io/valiha/: a redirect to
+  `app.valiha.mg` (`.github/workflows/pages.yml`).
 
 `CLAUDE.md` stays local: it is in `.gitignore` of both repositories.
 
@@ -38,10 +42,13 @@ Create each folder only when a task needs it.
 app/              learner app and teacher studio, one PWA
   index.html      learner app (docs/learner-app.md)
   studio.html     teacher studio (docs/studio.md)
+  boot.js         theme and settings before the first paint, service worker
+                  registration (no inline script: the CSP allows 'self' only)
   style.css       tokens and shared components
   settings.css    hand palettes, settings, tour and calibration dialogs
   studio.css      studio rules only
   sw.js           offline cache of both pages
+  version.txt     commit of the deploy, written by the CI (not in Git)
   icon.svg        app icon, with icon-192.png, icon-512.png, apple-touch-icon.png
   brand/          logo sources: emblem, horizontal light and dark, og.png
                   share image. The group id "wordmark" in each SVG is the
@@ -53,6 +60,9 @@ app/              learner app and teacher studio, one PWA
   vendor/Midi.js  @tonejs/midi (MIT)
 test/             node --test, pure logic only
 tools/            make-lessons.mjs, sync-library.mjs
+deploy/           VPS deploy: valiha-receive, setup-vps.sh, NPM texts,
+                  known_hosts, redirect pages of the old address
+                  (docs/DEPLOYMENT.md)
 server/           accounts, classes, sync (task 3b, not built)
 ```
 

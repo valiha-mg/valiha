@@ -1,0 +1,75 @@
+name: Deploy
+
+# Test each push and pull request. Deploy app/ to the VPS on each push to main (docs/DEPLOYMENT.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: valiha
+          persist-credentials: false
+      # test/library.test.js compares app/lessons and app/tunings with ../valiha-library.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: valiha-mg/valiha-library
+          path: valiha-library
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: valiha
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://app.valiha.mg
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Each deploy gets a new cache name, so the offline copy follows the new files.
+      - run: sed -i "s/^const VERSION = .*/const VERSION = '${GITHUB_SHA::7}';/" app/sw.js
+      # The VPS checks this file, then the check below reads it from the live site.
+      - run: printf '%s\n' "$GITHUB_SHA" > app/version.txt
+      - name: Send to the VPS and check the live version
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > "$key")
+          ssh_vps() {
+            ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=deploy/known_hosts -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 \
+              valiha-deploy@donovan-ratefison.mg "$@"
+          }
+          tar -C app -czf - . | ssh_vps "deploy $GITHUB_SHA"
+          for _ in $(seq 15); do
+            live=$(curl --proto '=https' -fsS -H 'Cache-Control: no-cache' https://app.valiha.mg/version.txt || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then echo "live $GITHUB_SHA"; exit 0; fi
+            sleep 2
+          done
+          echo "app.valiha.mg does not serve $GITHUB_SHA: rollback" >&2
+          ssh_vps "rollback $GITHUB_SHA" || true
+          exit 1

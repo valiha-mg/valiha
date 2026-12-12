@@ -1,0 +1,61 @@
+#!/bin/bash
+# Forced command of the SSH key of valiha-deploy (deploy/setup-vps.sh).
+# "deploy <sha>": read a tar.gz of app/ on stdin, check it, make it the live release.
+# "rollback <sha>": if <sha> is live, make the previous release live again.
+# The links are relative: the nginx container sees the same tree at another path.
+set -euo pipefail
+umask 022
+ROOT=${VALIHA_ROOT:-/home/donovan/dockers/nginx/data/valiha} # sshd does not let a client set it.
+KEEP=5
+MAX=$((50 * 1024 * 1024))
+
+die() { echo "valiha-receive: $2" >&2; exit "$1"; }
+read -r -a cmd <<< "${SSH_ORIGINAL_COMMAND:-}"
+[[ ${#cmd[@]} -eq 2 && ${cmd[0]} =~ ^(deploy|rollback)$ && ${cmd[1]} =~ ^[0-9a-f]{40}$ ]] ||
+  die 2 "usage: deploy <sha> | rollback <sha> (sha: 40 lowercase hex characters)"
+action=${cmd[0]} sha=${cmd[1]}
+
+cd "$ROOT"
+exec 9> .lock
+flock -w 60 9 || die 1 "another deploy holds the lock"
+target() { if [[ -L $1 ]]; then readlink "$1"; fi; }
+switch() { ln -sfn "$2" .tmp-link && mv -Tf .tmp-link "$1"; }
+
+if [[ $action == rollback ]]; then
+  [[ $(target current) == "releases/$sha" ]] || die 3 "$sha is not live"
+  prev=$(target previous)
+  [[ -n $prev ]] || die 3 "no previous release"
+  switch current "$prev"
+  rm -f previous
+  echo "live ${prev#releases/}"
+  exit 0
+fi
+
+tmp=$(mktemp -d releases/.in.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+head -c $((MAX + 1)) > "$tmp/app.tgz"
+(( $(stat -c %s "$tmp/app.tgz") <= MAX )) || die 1 "archive larger than 50 MB"
+# Only files and folders, no absolute name, no "..": nothing can go out of the release folder.
+long=$(tar -tvzf "$tmp/app.tgz")
+names=$(tar -tzf "$tmp/app.tgz")
+if grep -qv '^[-d]' <<< "$long"; then die 1 "archive has an entry that is not a file or a folder"; fi
+if grep -qE '^/|(^|/)\.\.(/|$)' <<< "$names"; then die 1 "archive has an unsafe path"; fi
+mkdir "$tmp/app"
+tar -xzf "$tmp/app.tgz" -C "$tmp/app" --no-same-owner --no-same-permissions
+chmod -R u=rwX,go=rX "$tmp/app"
+for f in index.html studio.html sw.js version.txt; do [[ -f $tmp/app/$f ]] || die 1 "archive has no $f"; done
+[[ $(< "$tmp/app/version.txt") == "$sha" ]] || die 1 "version.txt is not $sha"
+
+# touch: tar gives the folder the date of the archive, the pruning below needs the deploy date.
+[[ -d releases/$sha ]] || { touch "$tmp/app" && mv "$tmp/app" "releases/$sha"; }
+old=$(target current)
+if [[ -n $old && $old != "releases/$sha" ]]; then switch previous "$old"; fi
+switch current "releases/$sha"
+
+# Keep the KEEP newest releases, and always the targets of current and previous.
+keep=$(target current; target previous)
+ls -1dt releases/*/ | tail -n +$((KEEP + 1)) | while read -r dir; do
+  dir=${dir%/}
+  grep -qxF "$dir" <<< "$keep" || rm -rf "$dir"
+done
+echo "live $sha"

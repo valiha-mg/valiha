@@ -3058,13 +3058,13 @@ and opens `index.html?preview` in a new tab.
 
 ## Offline
 
-- `sw.js` precaches the app shell (`index.html`, `style.css`,
+- `sw.js` precaches the app shell (`index.html`, `boot.js`, `style.css`,
   `settings.css`, manifest, icon, `brand/emblem.svg`, `vendor/Midi.js`, every module of
   `src/`), the studio files (`studio.html`, `studio.css`, `src/studio*.js`),
   `tunings/valiha-16.json`, `tunings/valiha-16-sol.json`,
   `lessons/index.json` and every lesson in
   `index.json`.
-- Cache name `valiha-<VERSION>`. The Pages workflow sets `VERSION` to the
+- Cache name `valiha-<VERSION>`. The deploy workflow sets `VERSION` to the
   short commit id at each deploy; the new worker deletes the old caches.
 - Network first for pages (navigations and `index.html`) and for
   `lessons/index.json`, with the cached copy as fallback: a new lesson of the
