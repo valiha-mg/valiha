@@ -1,9 +1,11 @@
 name: Pages
 
+# The old address valiha-mg.github.io/valiha now sends the visitor to app.valiha.mg.
+# The app itself goes to the VPS (deploy.yml).
 on:
   push:
     branches: [main]
-    paths: [app/**, .github/workflows/pages.yml]
+    paths: [deploy/pages-redirect/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -22,11 +24,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      # Each deploy gets a new cache name, so the offline copy follows the new files.
-      - run: sed -i "s/^const VERSION = .*/const VERSION = '${GITHUB_SHA::7}';/" app/sw.js
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: app
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: deploy/pages-redirect
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
