@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { depth, zapAt, sparks, ZAP, ZAP_PEAK, ZAP_TOP, ZAP_REST, SPARK } from '../app/src/radial.js';
+import { depth, zapAt, sparks, liveNotes, isMilestone, ZAP, ZAP_PEAK, ZAP_TOP, ZAP_REST, SPARK } from '../app/src/radial.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 const ps = Array.from({ length: 11 }, (_, i) => i / 10);
@@ -102,4 +102,28 @@ test('sparks: 3 to 5 bolts, each with a coloured line and a white core, nothing 
     sparks(c, 50, 20, 30, 23, '#336699', q, 1, false);
     assert.equal(c.strokes.length, 0);
   }
+});
+
+test('isMilestone: 10, 25, 50, 100, then each 100, only when the series crosses it', () => {
+  for (const [b, a, m] of [[9, 10, 10], [24, 25, 25], [49, 50, 50], [99, 100, 100], [199, 200, 200], [1099, 1100, 1100],
+    [0, 1, 0], [10, 11, 0], [100, 101, 0], [150, 151, 0], [30, 0, 0], [5, 30, 25], [95, 105, 100]]) {
+    assert.equal(isMilestone(b, a), m, `${b} -> ${a}`);
+  }
+});
+
+test('liveNotes: per hand the first note to play and its chord, not the graded, ghost or gone notes', () => {
+  const S = [{ hand: 'left' }, { hand: 'right' }, { hand: 'left' }];
+  const notes = [
+    { id: 1, time: 0.5, string: 0 }, // Gone: more than GONE (0.35) song seconds late.
+    { id: 2, time: 0.9, string: 0 }, // Graded.
+    { id: 3, time: 1, string: 2, ghost: true },
+    { id: 4, time: 1.1, string: 0 }, // First of the left hand.
+    { id: 5, time: 1.12, string: 2 }, // Its chord.
+    { id: 6, time: 1.3, string: 2 }, // Queued.
+    { id: 7, time: 1.4, string: 1 }, // First of the right hand.
+    { id: 8, time: 1.6, string: 1 }, // Queued.
+  ];
+  const live = liveNotes(notes, 1, (id) => (id === 2 ? 'good' : null), S);
+  assert.deepEqual([...live].sort(), [4, 5, 7]);
+  assert.deepEqual([...liveNotes(notes, 1, () => 'perfect', S)], []);
 });

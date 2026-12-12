@@ -172,8 +172,9 @@ Decisions of step 3:
   2.2 at the outside of the ring), and it is half transparent at the two ends
   of the lanes and opaque on the string point. From the centre, a note grows
   and goes faster to the string point; from outside, it gets smaller and
-  slower. On the string point both modes give the same size. An approach
-  circle closes on the string point and touches it when it is time to play.
+  slower. On the string point both modes give the same size. A thin target
+  circle (radius 14 units) is on the string point, and an approach circle
+  closes on it: the two circles are one when it is time to play.
   A note is an orb of plasma in the colour of its note, with a hot core and no
   outline. With the effects, it has an electric trail: the path of the note in
   depth (each point is where the note was a little earlier, at its own depth,
@@ -189,7 +190,16 @@ Decisions of step 3:
   point. A miss turns it to light smoke there in 0.35 s, and the approach
   circle breaks. In listen mode each note that the app plays is shown as a
   perfect hit at its time (an example of the timing). Reduced motion or no
-  effects keeps the orb, the depth and the approach circle.
+  effects keeps the orb, the depth and the circles.
+- Close notes stay readable (Donovan, 2026-12-12): per hand only the next
+  note to play (and its chord) is live, with its trail and its circles; the
+  other notes wait smaller and paler. A trail stops before the next note
+  on the same string. The hit and miss effects go away from the lanes (to
+  the centre in "Extérieur", to the outside in "Intérieur"), and they are
+  shorter when a note comes soon after on the same or a neighbour string.
+  The reward goes to the series: each hit is small, and a milestone of the
+  series (10, 25, 50, 100, then each 100) gives a storm of light and bolts
+  around the ring.
 - In the radial modes the sheet has no columns: the accuracy of each
   section in the current run and the record of the lesson.
 - In the radial modes the indicators are inside the ring (Donovan,
@@ -1243,7 +1253,7 @@ The radial lanes of the arrival modes "De l'extérieur" and "De
 l'intérieur".
 
 - `createRadial(canvas, svg, tuning, C, reduce, size = 0)` returns `{ draw(t, notes,
-  gradeOf, now, opts) }`. `canvas` is `#radial`, `svg` is the ring. With
+  gradeOf, now, opts), milestone(n, now) }`. `canvas` is `#radial`, `svg` is the ring. With
   `size` (px) the canvas gets this fixed size and no size watcher (the video
   of a take).
   `C`: the tokens of the ring (`lane`, `fg`, `note-do` to `note-fa`), read
@@ -1275,6 +1285,41 @@ l'intérieur".
 - The lanes of a hand with no unjudged note in the next 2 beats are at
   30 %; the change eases in about 0.2 s (at once with reduced motion).
   Ghost notes do not count.
+- Live and queued notes: `liveNotes(notes, t, gradeOf, S)` (pure) gives
+  the ids of the live notes. Per hand (`S[note.string].hand`): the first
+  note that is not a ghost and not graded, at most 0.35 song seconds late,
+  and the notes of the same hand at most `CHORD` (`score.js`, 0.03 s) after
+  it. A waited note is always live. A live note has its trail, its target
+  circle and its approach circle. The other notes that are not graded are
+  queued: 0.7 times the size, 0.45 times the alpha, no trail, no circle.
+  The change eases over 0.15 s of the frame clock (at once with reduced
+  motion).
+- Target circle: a thin circle (line 1.2 units, alpha 0.55, colour of the
+  note) of radius `TARGET` (14 units) on the string point of each live
+  note. The approach circle closes from 34 units to `TARGET` at `dt = 0`
+  in one beat (at most `FALL`). A late or waited note keeps its circle
+  closed on the target; it fades in 0.35 song seconds.
+- Trail: 0.4 to 0.7 times `FALL` long, and at most 0.7 times the time gap
+  to the next note (not a ghost) on the same string. Two notes on one lane
+  are two comets with a clear gap.
+- Hit effect (effects on): a flash, a shock wave, the approach circle that
+  stays closed on the target and fades, and small electric bolts. Perfect:
+  0.45 s, flash 2.5, 5 bolts. Good: 0.3 s, flash 2, 3 bolts. The bolts go
+  away from the lanes: to the centre in `out`, to the outside in `in`. Short
+  form when a note (not a ghost, not in the chord of the hit note) comes
+  less than 0.45 song seconds after it on the same string or a neighbour
+  string (the strings just before and after in angle order): half the
+  time, half the flash, half the bolts (rounded up). A miss breaks the
+  circle in 6 arcs and gives grey smoke that goes away from the lanes too.
+- `milestone(n, now)`: a milestone of the series, `n` is 10, 25, 50, 100,
+  then each 100, `now` the frame clock. `draw` shows a storm of 0.9 s: a
+  ring of light grows from the string points to the outside of the ring,
+  and small electric bolts jump between neighbour string points all around
+  the ring, in the colours of the strings. More bolts and a wider ring for
+  a larger `n`. Nothing with reduced motion or with the effects off.
+  `app.js` calls it from `judge()` when the series crosses a milestone.
+- `isMilestone(before, after)` (pure): the milestone that the series
+  crosses from `before` to `after` (10, 25, 50, 100, 200, ...), else 0.
 - A ghost note (`ghost: true`, see `lanes.js`): an orb at alpha 0.3 with
   no glow, no trail, no approach circle and no hit or miss effect. It
   fades on the string point as a hit note.

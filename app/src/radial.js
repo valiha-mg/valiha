@@ -8,10 +8,16 @@
 //    A waited note breathes.
 // 2. Electric trail (effects only): the path of the note, each point at its own depth (no zoom): a body in the
 //    colour of the note, a white core and white arcs of lightning that crackle. A blur of the canvas gives a glow.
-// 3. Approach circle (always): a circle closes on the string point and touches it when it is time to play. A hit
-//    gives a flash, a shock wave and small electric bolts, a miss breaks the circle and gives smoke (effects only).
+//    The trail stops before the next note on the same string.
+// 3. Target and approach circles (always): a thin target circle is on the string point, and an approach circle closes
+//    on it. The two circles are one when it is time to play. A hit gives a flash, a shock wave and small electric
+//    bolts, a miss breaks the circle and gives smoke (effects only). They go away from the lanes, and they are shorter
+//    when a note comes soon after on the same or a neighbour string.
+// Per hand only the next note to play (and its chord) is live: the other notes wait smaller and paler, with no trail
+// and no approach circle. A milestone of the series gives a storm of light and bolts around the ring.
 import { FALL, GHOST } from './lanes.js';
 import { noteToken } from './membrane.js';
+import { CHORD } from './score.js';
 
 // Units of the viewBox of ring.js (600 x 600, centre 300, 300).
 const DOT = 216, DOT_R = 8; // Radius of the string points, and the radius of one point.
@@ -21,8 +27,11 @@ const EXT = 350; // Half the size of the canvas.
 const LEN = 22, WIDTH = 12; // Length and width of a note at scale 1.
 const K_IN = DOT / IN - 1, K_OUT = 1 - DOT / OUT; // Depth of a lane: z goes from 1 to DOT / IN, or to DOT / OUT.
 const PAST = 0.25, SMOKE = 0.35; // Song seconds a late note takes to fade after the string point; seconds of the smoke of a miss.
-const RING_MAX = 34; // Radius of an approach circle when it starts.
-const HIT = { perfect: { dur: 0.45, flash: 4, embers: 10 }, good: { dur: 0.3, flash: 2.5, embers: 5 } }; // Hit effects.
+const RING_MAX = 34, TARGET = 14; // Radius of an approach circle when it starts, and of the target circle.
+const HIT = { perfect: { dur: 0.45, flash: 2.5, embers: 5 }, good: { dur: 0.3, flash: 2, embers: 3 } }; // Hit effects.
+const DENSE = 0.45; // Song seconds: a note this soon after a hit, on the same or a neighbour string, makes the hit short.
+const LIVE_EASE = 0.15; // Seconds of the change from a queued note to a live note.
+const STORM = 0.9; // Seconds of the milestone storm.
 const MISS = 0.5; // Seconds of the miss effect, the longest effect.
 const FADE = 0.15; // Seconds a hit note stays on the string point.
 const GONE = 0.35; // Song seconds the approach circle of a late note stays closed on the string point, then it is gone.
@@ -155,6 +164,29 @@ export function sparks(ctx, x, y, w, h, colour, q, seed, dark) {
   ctx.restore();
 }
 
+// The live notes at song time t: per hand (S[note.string].hand), the first note that is not a ghost and not graded,
+// at most GONE song seconds late, and the notes of the same hand at most CHORD seconds after it (its chord).
+// notes: sorted by time. gradeOf: as in draw. Returns a Set of note ids.
+export function liveNotes(notes, t, gradeOf, S) {
+  const first = {}, live = new Set();
+  for (const n of notes) {
+    if (n.time - t > FALL) break;
+    if (n.ghost || n.time - t < -GONE || gradeOf(n.id)) continue;
+    const h = S[n.string].hand;
+    first[h] ??= n.time;
+    if (n.time - first[h] <= CHORD) live.add(n.id);
+  }
+  return live;
+}
+
+// The milestone of the series crossed from before to after: 10, 25, 50, 100, then each 100. 0 if none.
+export function isMilestone(before, after) {
+  let m = 0;
+  for (const x of [10, 25, 50]) if (before < x && x <= after) m = x;
+  const h = Math.floor(after / 100) * 100;
+  return h >= 100 && before < h ? h : m;
+}
+
 // reduce: true when the system asks for reduced motion (no fade of the hit notes, no fade of the lanes, no effects).
 // size: px. With it the canvas gets this fixed size and no place on the screen (the video of a take, recvideo.js).
 export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
@@ -163,6 +195,11 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
   const dim = { left: 1, right: 1 }; // Alpha of the lanes of each hand, eased to its target.
   const hitAt = new WeakMap(); // note -> frame time of its first frame as a hit, for its fade and its effect
   const missAt = new WeakMap(); // note -> frame time of its first frame as a miss, for its effect
+  const lit = new WeakMap(); // note -> live factor of a note that is not graded: 0 queued, 1 live, eased
+  // Neighbours of each string in angle order around the ring: [itself, the one before, the one after].
+  const order = S.map((s, i) => i).sort((i, j) => ((S[i].angle + 360) % 360) - ((S[j].angle + 360) % 360));
+  const near = S.map((s, i) => { const k = order.indexOf(i), N = S.length; return [i, order[(k + N - 1) % N], order[(k + 1) % N]]; });
+  let storm = null; // The milestone storm: { n, at } (series count, frame time of its start).
   // Glow: two small canvases for the blur. ok: false when the browser has no canvas filter (then no glow).
   // Made here, not at the load of the module: the tests import the module in Node.
   const G = { s1: document.createElement('canvas'), s2: document.createElement('canvas') };
@@ -170,6 +207,9 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
   let last = 0;
 
   return {
+    // A milestone of the series: n (10, 25, 50, 100, then each 100), now: frame seconds. draw shows a storm of
+    // STORM s, larger for a larger n. Nothing with reduced motion or with the effects off.
+    milestone(n, now) { if (!reduce) storm = { n, at: now }; },
     // t: song time. notes: sorted by time, ghost notes included (note.ghost: pale orb, no trail, no approach circle,
     // no effect). gradeOf(noteId): 'perfect' | 'good' | 'miss' | null, never called for a ghost note.
     // now: seconds of the frame clock. opts: { mode: 'out' | 'in', waiting: Set(noteId), beat: song seconds of one beat, effects: false to stop the
@@ -204,6 +244,7 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
         if (dt > ahead) break; // Notes are sorted by time.
         if (dt >= -GONE && !n.ghost && !gradeOf(n.id)) soon[S[n.string].hand] = true;
       }
+      const step = reduce || now < last ? 1 : (now - last) / LIVE_EASE; // Change of a live factor in this frame.
       const ease = reduce ? 1 : Math.min(1, (now - last) * 6);
       last = now;
       for (const h of ['left', 'right']) dim[h] += ((soon[h] ? 1 : 0.3) - dim[h]) * ease;
@@ -219,24 +260,37 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       }
 
-      // Approach circles, and the hit and miss effects on the string points, under the notes.
-      for (const n of notes) {
-        const dt = n.time - t;
+      // Live notes: per hand the next note to play and its chord. A waited note is always live.
+      const live = liveNotes(notes, t, gradeOf, S);
+      opts.waiting?.forEach((id) => live.add(id));
+      const circle = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.stroke(); };
+      const side = out ? -1 : 1; // The effects go away from the lanes: to the centre in 'out', to the outside in 'in'.
+
+      // Target and approach circles, and the hit and miss effects on the string points, under the notes.
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i], dt = n.time - t;
         if (dt > FALL) break;
         if (dt < -LATE || n.ghost) continue; // Past the string point: effects run for at most 1 s after the grade.
         const grade = gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.midi)}`];
         if (!grade) { hitAt.delete(n); missAt.delete(n); } // A new run clears the grades.
-        else { const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, opts.gradeAt?.(n.id) ?? now); }
+        else { lit.delete(n); const m = grade === 'miss' ? missAt : hitAt; if (!m.has(n)) m.set(n, opts.gradeAt?.(n.id) ?? now); }
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a), [px, py] = at(DOT, s);
         ctx.strokeStyle = col;
         if (!grade) {
-          // Approach circle: it closes on the string point and touches it (radius DOT_R + 1) at dt = 0.
-          // A late or waited note keeps a closed circle.
+          // Live factor f: 0 for a queued note, 1 for a live note, eased over LIVE_EASE s (at once with reduce).
+          const on = live.has(n.id) ? 1 : 0, v = lit.get(n) ?? on, f = v + Math.max(-step, Math.min(step, on - v));
+          lit.set(n, f);
+          if (!f) continue; // A queued note has no circles.
+          // Target circle: thin, fixed on the string point. Approach circle: it closes from RING_MAX to TARGET at
+          // dt = 0, so the two circles are one when it is time to play. A late or waited note keeps a closed circle.
+          const late = dt < 0 ? clamp(1 + dt / GONE) : 1;
+          ctx.globalAlpha = 0.55 * f * late; ctx.lineWidth = 1.2 * u;
+          circle(px, py, TARGET * u);
           if (dt > A) continue;
           const q = Math.max(0, dt) / A;
-          ctx.globalAlpha = dt < 0 ? clamp(1 + dt / GONE) : 0.25 + 0.75 * (1 - q);
+          ctx.globalAlpha = f * (dt < 0 ? late : 0.25 + 0.75 * (1 - q));
           ctx.lineWidth = 2.5 * u;
-          ctx.beginPath(); ctx.arc(px, py, (DOT_R + 1 + (RING_MAX - DOT_R - 1) * q) * u, 0, 2 * Math.PI); ctx.stroke();
+          circle(px, py, (TARGET + (RING_MAX - TARGET) * q) * u);
           continue;
         }
         if (!fx) continue;
@@ -250,42 +304,74 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
           for (let i = 0; i < 6; i++) {
             const th = jit + (i * Math.PI) / 3, d = 14 * q * u;
             ctx.beginPath();
-            ctx.arc(px + d * Math.cos(th), py + d * Math.sin(th), (DOT_R + 1) * u, th - Math.PI / 9, th + Math.PI / 9);
+            ctx.arc(px + d * Math.cos(th), py + d * Math.sin(th), TARGET * u, th - Math.PI / 9, th + Math.PI / 9);
             ctx.stroke();
           }
-          // Smoke: 3 soft grey sprites grow and go up to the outside of the ring.
+          // Smoke: 3 soft grey sprites grow and go away from the lanes.
           ctx.globalAlpha = 0.3 * (1 - q);
-          for (let i = -1; i <= 1; i++) spr(C.muted, ...P(DOT + (14 + 4 * i) * q, 5 * i, sa, ca), DOT_R * (1 + 1.5 * q) * u);
+          for (let i = -1; i <= 1; i++) spr(C.muted, ...P(DOT + side * (14 + 4 * i) * q, 5 * i, sa, ca), DOT_R * (1 + 1.5 * q) * u);
           continue;
         }
-        const h = HIT[grade], q = (now - hitAt.get(n)) / h.dur;
+        let h = HIT[grade];
+        // Short form when a note comes less than DENSE song seconds after this one (not in its chord) on the same or
+        // a neighbour string: the effect does not hide it.
+        for (let j = i + 1; j < notes.length && notes[j].time - n.time < DENSE; j++) {
+          const m = notes[j];
+          if (m.ghost || m.time - n.time <= CHORD || !near[n.string].includes(m.string)) continue;
+          h = { dur: h.dur / 2, flash: h.flash / 2, embers: Math.ceil(h.embers / 2) };
+          break;
+        }
+        const q = (now - hitAt.get(n)) / h.dur;
         if (!(q < 1)) continue;
         // Flash of warm light on the string point, and a sharp shock wave.
         ctx.globalAlpha = 0.7 * (1 - q);
         spr(C.glow, px, py, 1.5 * DOT_R * (1 + (h.flash - 1) * q) * u);
         ctx.globalAlpha = 1 - q; ctx.lineWidth = 2 * (1 - q) * u;
-        ctx.beginPath(); ctx.arc(px, py, DOT_R * (1 + h.flash * q) * u, 0, 2 * Math.PI); ctx.stroke();
-        // The approach circle stays closed, shines and fades.
+        circle(px, py, DOT_R * (1 + h.flash * q) * u);
+        // The approach circle stays closed on the target, shines and fades.
         ctx.globalAlpha = 1 - q; ctx.lineWidth = 3 * u;
         ctx.shadowColor = col; ctx.shadowBlur = 12 * u;
-        ctx.beginPath(); ctx.arc(px, py, (DOT_R + 1) * u, 0, 2 * Math.PI); ctx.stroke();
+        circle(px, py, TARGET * u);
         ctx.shadowBlur = 0;
-        // Sparks: small electric bolts jump from the string point to the outside of the ring.
+        // Sparks: small electric bolts jump from the string point, away from the lanes.
         ctx.globalAlpha = 1 - q; ctx.lineWidth = 1.4 * u;
         ctx.globalCompositeOperation = blend;
         for (let i = 0; i < h.embers; i++) {
-          const g = n.id * 13 + i, dir = a + (hash(g) - 0.5) * Math.PI * 0.9;
+          const g = n.id * 13 + i, dir = a + (out ? Math.PI : 0) + (hash(g) - 0.5) * Math.PI * 0.9;
           const d = DOT_R + 50 * (0.6 + 0.4 * hash(g + 1)) * (1 - (1 - q) ** 2), l = 14 * (1 - q);
           bolt(ctx, u, px, py, dir, Math.max(DOT_R, d - l), d, 3, g + flick, i % 2 ? hotOf(col) : col);
         }
         ctx.globalCompositeOperation = 'source-over';
       }
 
+      // Milestone storm: a ring of light grows from the string points over the ring, and small electric bolts jump
+      // between neighbour string points all around the ring, in the colours of the strings. More bolts for a larger n.
+      const sq = storm && fx ? (now - storm.at) / STORM : -1;
+      if (sq >= 0 && sq < 1) {
+        const k = Math.min(1, 0.4 + Math.log2(storm.n / 10) / 6); // Strength: 0.4 at 10, 1 from 160.
+        ctx.globalAlpha = 0.8 * (1 - sq); ctx.lineWidth = (2 + 4 * k) * (1 - sq) * u;
+        ctx.strokeStyle = ctx.shadowColor = C.glow; ctx.shadowBlur = 12 * u;
+        circle(c, c, (DOT + (OUT - DOT) * (1 - (1 - sq) ** 2)) * u);
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1 - sq; ctx.globalCompositeOperation = blend; ctx.lineJoin = ctx.lineCap = 'round';
+        order.forEach((i, j) => {
+          const g = storm.n * 7 + j * 13;
+          if (hash(g + flick) > k) return; // Each bolt comes and goes 16 times per second.
+          const s = S[i], col = C[`note-${noteToken(s.midi)}`], [x0, y0] = at(DOT, s), [x1, y1] = at(DOT, S[order[(j + 1) % order.length]]);
+          const d = Math.hypot(x1 - x0, y1 - y0) / u, dir = Math.atan2(x1 - x0, y0 - y1);
+          ctx.lineWidth = (1 + k) * u;
+          bolt(ctx, u, x0, y0, dir, DOT_R, d - DOT_R, 4, g + flick, col);
+          ctx.lineWidth = 0.5 * u;
+          bolt(ctx, u, x0, y0, dir, DOT_R, d - DOT_R, 4, g + flick, rgba(col, 1, 0.9));
+        });
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
       // Notes: an orb of plasma in the colour of the note, with a hot core. A waited note breathes. With the effects,
-      // a note that is not graded has an electric trail on the side it comes from.
+      // a live note has an electric trail on the side it comes from. A queued note is smaller and paler.
       const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); };
-      for (const n of notes) {
-        const dt = n.time - t;
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i], dt = n.time - t;
         if (dt > FALL) break;
         if (dt < -LATE) continue;
         const ghost = n.ghost === true, grade = ghost ? null : gradeOf(n.id), s = S[n.string], col = C[`note-${noteToken(s.midi)}`];
@@ -309,8 +395,8 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
         // It goes at most PAST song seconds past the string point: there it has faded, and a miss turns to smoke.
         const { r, k, a: da } = depth(hit ? 0 : Math.min(1, Math.max(-PAST, dt) / FALL), out);
         const a = (s.angle * Math.PI) / 180, sa = Math.sin(a), ca = Math.cos(a);
-        const R0 = WIDTH * k * 0.5;
-        alpha *= da;
+        const R0 = WIDTH * k * 0.5, f = ghost || grade ? 1 : lit.get(n) ?? 1; // f: live factor (1: live, 0: queued).
+        alpha *= da * (0.45 + 0.55 * f);
         if (!out) alpha *= 1 - 0.55 * Math.max(0, 1 - Math.abs(r - NAME) / 16); // Keep the note names readable.
         if (smoke >= 0) {
           // Smoke: soft sprites in the colour of the note and in grey grow, drift on with the note and fade.
@@ -321,16 +407,21 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
           }
           continue;
         }
-        const trail = fx && !hit && !ghost, heat = trail ? clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
+        const trail = fx && !hit && !ghost && f > 0, heat = trail ? f * clamp(1 - dt / half) : 0, wait = opts.waiting?.has(n.id);
         // R: radius of the orb in units, larger with the heat. A waited note breathes, or is larger with no motion.
-        const R = R0 * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
+        const R = R0 * (0.7 + 0.3 * f) * (1 + 0.25 * heat) * (wait ? (fx ? 1 + 0.12 * Math.sin(now * 2 * Math.PI * 1.2) : 1.12) : 1);
         const [hx, hy] = P(r, 0, sa, ca);
         ctx.globalCompositeOperation = blend;
         if (trail) {
           // Electric trail: the path of the note, where it was a little earlier. Each point of the path has its own
           // depth (no zoom), and the trail gets thin to nothing at its tail.
           // Layers: a body in the colour of the note, a white core, and white arcs that crackle.
-          const T = FALL * (0.4 + 0.3 * heat), M = 18, path = []; // T: song seconds of the trail, M: segments.
+          let T = FALL * (0.4 + 0.3 * heat); // Song seconds of the trail.
+          // The trail stops at 0.7 of the gap to the next note on the same string: two notes on one lane stay two comets.
+          for (let j = i + 1; j < notes.length && notes[j].time - n.time < T / 0.7; j++) {
+            if (notes[j].string === n.string && !notes[j].ghost) { T = 0.7 * (notes[j].time - n.time); break; }
+          }
+          const M = 18, path = []; // M: segments.
           for (let j = 0; j <= M; j++) {
             const d = depth(Math.min(1, (dt + (T * j) / M) / FALL), out);
             path.push({ r: d.r, w: WIDTH * d.k * 0.5 * (1 - j / M) ** 1.5, a: d.a * (1 - j / M) ** 1.3 });
@@ -350,7 +441,7 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
             for (let j = M; j >= 0; j--) ctx.lineTo(...P(path[j].r, -path[j].w * scale, sa, ca));
             ctx.closePath(); ctx.fill();
           };
-          ctx.globalAlpha = alpha;
+          ctx.globalAlpha = alpha * f;
           strip(1, along(0, 0.95));
           strip(0.42, along(0.92, 1));
           // Arcs: 2, or 3 near the time. Each arc is a broken line that wanders to the side of the path (a random walk
@@ -385,7 +476,7 @@ export function createRadial(canvas, svg, tuning, C, reduce, size = 0) {
               ctx.lineWidth = Math.max(0.4, 0.6 * w0 * thin(b / segs));
               ctx.beginPath(); br.forEach((pt, j) => ctx[j ? 'lineTo' : 'moveTo'](...pt)); ctx.stroke();
             };
-            ctx.globalAlpha = alpha * (0.7 + 0.3 * hash(g + 99));
+            ctx.globalAlpha = alpha * f * (0.7 + 0.3 * hash(g + 99));
             stroke(along(0, 0.9), 0.5 * R * u);
             stroke(along(0.9, 1), 0.16 * R * u);
           }
