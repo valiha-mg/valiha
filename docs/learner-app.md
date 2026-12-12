@@ -2568,6 +2568,11 @@ One button of the floor, a clock, then the dialog of the take.
     (accent on 1), the number at the place of the count-in of the lessons
     (`showCount`) and in the clock. A click on the button cancels it. Nothing
     is captured.
+  - The source follows the microphone. The microphone turns on during a take
+    of the sound of the app: in the count-in the take only changes its source;
+    else what the app captured goes and the take starts again on the
+    microphone, with the toast "L'enregistrement recommence au micro.". The
+    microphone turns off during a take of the microphone: the take stops.
 - During the take:
   - the sound goes in `Int16Array` blocks (half the memory of `Float32`),
     joined at the stop. A take of the microphone then goes through

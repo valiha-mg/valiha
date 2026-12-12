@@ -2301,7 +2301,10 @@ const levelDots = document.querySelectorAll('#micbtn .dot, #inputbtn .dot');
 
 function setMic(state) {
   micState = state;
-  if (rec && (state === 'off') !== (rec.source === 'app')) stopRec(); // The source of the take changes.
+  // The source of a take follows the microphone: it starts during a take of the app sound, the take starts again on
+  // the microphone (micRec); it stops during a take of the microphone, the take ends.
+  if (rec?.source === 'app' && state === 'on') micRec();
+  else if (rec?.source === 'mic' && state === 'off') stopRec();
   const b = $('micbtn'), label = state === 'on' ? t('Micro actif') : t('Jouer au micro');
   b.setAttribute('aria-pressed', state !== 'off');
   $('mictxt').textContent = label;
@@ -2420,10 +2423,20 @@ function startRec() {
       toast(t("Son de la valiha activé pour l'enregistrement."));
     }
   }
-  rec = { state: 'count', source, rate: 0, first: null, perf0: null, blocks: [], length: 0, events: [], view: [], frames: [], notes: null,
-    waitKey: null, grades: new Map(), song: null, lesson: null, timer: 0, stop: null };
+  rec = newRec(source);
   showRec();
   if (settings.recCount) countRec(3); else beginRec();
+}
+const newRec = (source) => ({ state: 'count', source, rate: 0, first: null, perf0: null, blocks: [], length: 0, events: [], view: [],
+  frames: [], notes: null, waitKey: null, grades: new Map(), song: null, lesson: null, timer: 0, stop: null });
+// The learner turns the microphone on during a take of the app sound: the learner now plays the real valiha. In the
+// count-in, the take only changes its source. Else what the app captured goes and the take starts again on the microphone.
+function micRec() {
+  if (rec.state === 'count') { rec.source = 'mic'; return; }
+  rec.stop?.(); // A capture still starting stops in beginRec (rec !== r).
+  rec = newRec('mic');
+  beginRec();
+  toast(t("L'enregistrement recommence au micro."));
 }
 // The count-in of a take (setting recCount): 3, 2, 1, one second apart, a click on each (accent on 1), the number at the
 // place of the count-in of the lessons and in the clock. Nothing is captured.

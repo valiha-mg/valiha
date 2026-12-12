@@ -362,6 +362,7 @@ export default {
   "Enregistrer|prise": "Record",
   "Le rond rouge (Maj+R) enregistre votre jeu. Ensuite : écouter, rogner, partager, télécharger, garder ou faire une vidéo.": "The red dot (Shift+R) records your play. Then: listen, trim, share, download, keep or make a video.",
   "Son de la valiha activé pour l'enregistrement.": "Valiha sound on for the recording.",
+  "L'enregistrement recommence au micro.": "The recording starts again on the microphone.",
   "Ce navigateur ne permet pas d'enregistrer. Utilisez un navigateur récent.": "This browser cannot record. Use a recent browser.",
   "Enregistrement arrêté : 10 minutes au plus.": "Recording stopped: 10 minutes at most.",
   "Prise trop courte.": "Take too short.",
