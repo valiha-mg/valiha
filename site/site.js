@@ -1,5 +1,5 @@
-// Landing page valiha.mg, "Le poste de radio": language, theme, stations on the dial, the sound of the knob, the phone
-// layout and the "Ça m'intéresse" report. Texts: content.js.
+// Landing page valiha.mg, "Le poste de radio": language, theme, stations on the dial, the sound of the knob, the lines
+// of the promises, the videos and the "Ça m'intéresse" report. Texts: content.js.
 import { TEXTS, interestReport } from './content.js';
 
 const root = document.documentElement;
@@ -19,16 +19,20 @@ function syncTheme() {
   themeBtn.querySelector('.sun').toggleAttribute('hidden', !dark);
   themeBtn.querySelector('.oil').toggleAttribute('hidden', dark);
   topLogo.src = dark ? 'brand/horizontal-dark.svg' : 'brand/horizontal.svg'; // On the wall, not on the mat.
+  syncClips();
+}
+// aria-label and title (if the element has one) of an element, from the key of TEXTS.
+function label(n, key) {
+  n.dataset.i18nLabel = key;
+  n.setAttribute('aria-label', TEXTS[lang][key]);
+  if (n.title) n.title = TEXTS[lang][key];
 }
 function setLang(l) {
   lang = l;
   root.lang = l;
   const dict = TEXTS[l];
   $$('[data-i18n]').forEach((n) => { n.textContent = dict[n.dataset.i18n]; });
-  $$('[data-i18n-label]').forEach((n) => {
-    n.setAttribute('aria-label', dict[n.dataset.i18nLabel]);
-    if (n.title) n.title = dict[n.dataset.i18nLabel];
-  });
+  $$('[data-i18n-label]').forEach((n) => label(n, n.dataset.i18nLabel));
   langBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
   syncTheme();
 }
@@ -60,6 +64,7 @@ function select(i, focus) {
   panels.forEach((p, k) => p.classList.toggle('on', k === i));
   radio.style.setProperty('--nx', POS[i]);
   if (focus) tabs[i].focus();
+  syncVideo();
 }
 // A tap also sends mouseenter and focus before the click: after a touch, only the click counts.
 const byMouse = () => Date.now() - touchAt > 1000;
@@ -75,20 +80,67 @@ tabs.forEach((t, k) => {
   });
 });
 
-/* ---------- Phone: the support lines hide behind the titles; a tap on a title shows its line at a fixed place. ---------- */
-function syncFeats() {
-  $$('.feats li').forEach((li) => {
-    const b = li.querySelector('.ft');
-    b.tabIndex = phone.matches ? 0 : -1;
-    b.setAttribute('aria-expanded', String(!phone.matches || li.classList.contains('show')));
+/* ---------- Promises: the support lines hide behind the titles. The active promise (hover, focus or tap on its title)
+   shows its line at a fixed place, and its video. ---------- */
+function show(li) {
+  li.parentElement.querySelectorAll('li').forEach((x) => {
+    x.classList.toggle('show', x === li);
+    x.querySelector('.ft').setAttribute('aria-expanded', String(x === li));
   });
+  syncVideo();
 }
-$$('.ft').forEach((b) => b.addEventListener('click', () => {
-  const li = b.closest('li');
-  li.parentElement.querySelectorAll('li').forEach((x) => x.classList.toggle('show', x === li));
-  syncFeats();
+$$('.ft').forEach((b) => ['click', 'mouseenter', 'focus'].forEach((e) => b.addEventListener(e, () => show(b.closest('li')))));
+phone.addEventListener('change', () => { syncVideo(); placeLight(); });
+
+/* ---------- Videos. data-video names the clip of a promise (li) or of a whole station (section). Computer: one video on
+   the phone of the sheet. Phone layout: a "Voir la vidéo" button on the active title opens one video in a dialog. A new
+   clip or theme changes src. preload="none": only the video on screen loads. ---------- */
+const deskPhone = $('.phone'), deskVid = $('.phone video'), dlg = $('.vdlg'), dlgVid = $('.vdlg video');
+const clipOf = (n) => n?.closest('[data-video]')?.dataset.video;
+const run = (v) => v.play().catch(() => {}); // A new src or a pause stops a play() in progress: not an error.
+let held = still.matches; // No autoplay: reduced motion, or the visitor paused the video.
+function load(v, clip) {
+  const f = `videos/${clip}-${isDark() ? 'dark' : 'light'}`;
+  if (v.getAttribute('src') !== `${f}.mp4`) { v.poster = `${f}.jpg`; v.src = `${f}.mp4`; }
+}
+function syncVideo() {
+  const clip = !phone.matches && clipOf(panels[cur].querySelector('.feats li.show'));
+  deskPhone.hidden = !clip;
+  if (!clip) { deskVid.pause(); return; }
+  load(deskVid, clip);
+  if (!held) run(deskVid);
+}
+function syncClips() {
+  syncVideo();
+  if (!dlg.open) return;
+  const on = !dlgVid.paused;
+  load(dlgVid, dlg.dataset.video);
+  if (on) run(dlgVid);
+}
+// The play button shows the state of its video: "Lire la vidéo" when it is paused, "Mettre en pause" when it plays.
+[[deskVid, $('.phone .vplay')], [dlgVid, $('.vdlg .vplay')]].forEach(([v, b]) => {
+  const sync = () => {
+    label(b, v.paused ? 'play' : 'pause');
+    b.querySelector('.play').toggleAttribute('hidden', !v.paused);
+    b.querySelector('.pause').toggleAttribute('hidden', v.paused);
+  };
+  v.addEventListener('play', sync);
+  v.addEventListener('pause', sync);
+  b.addEventListener('click', () => {
+    if (v === deskVid) held = !v.paused;
+    if (v.paused) run(v); else v.pause();
+  });
+});
+const watchTpl = $('#watch-tpl');
+$$('.feats li').forEach((li) => { if (clipOf(li)) li.querySelector('.ft').after(watchTpl.content.cloneNode(true)); });
+$$('.watch').forEach((b) => b.addEventListener('click', () => {
+  dlg.dataset.video = clipOf(b);
+  load(dlgVid, dlg.dataset.video);
+  dlg.showModal();
+  run(dlgVid); // A tap opened it: it plays, also with reduced motion.
 }));
-phone.addEventListener('change', () => { syncFeats(); placeLight(); });
+$('.vclose').addEventListener('click', () => dlg.close());
+dlg.addEventListener('close', () => dlgVid.pause()); // Also on Escape.
 
 /* ---------- Online classes: the visitor tells us, by api/feedback (the endpoint of the app's feedback). ---------- */
 const askBtn = $('.ask-btn'), askForm = $('.ask-form'), askEmail = $('#ask-email'), askHp = $('.hp');
@@ -207,5 +259,5 @@ knob.addEventListener('keydown', (e) => {
 });
 
 setLang(lang);
-syncFeats();
+$$('.feats li.show').forEach(show);
 placeLight();

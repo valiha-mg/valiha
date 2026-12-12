@@ -108,17 +108,17 @@
         <h2 data-i18n="app">Valiha</h2>
         <p class="sub" data-i18n="appSub">Jouer, apprendre, partager</p>
         <ol class="feats">
-          <li class="show"><button class="ft" type="button" data-i18n="a1t">Valiha à l'écran.</button><p data-i18n="a1p">Pas encore de valiha chez vous ? Touchez les cordes à l'écran, ou jouez au clavier, une touche par doigt.</p></li>
-          <li><button class="ft" type="button" data-i18n="a2t">Jeu au micro.</button><p data-i18n="a2p">Jouez sur votre valiha : le micro entend chaque corde et les notes viennent à vous, comme dans un jeu de rythme. Sans câble ni manette.</p></li>
-          <li><button class="ft" type="button" data-i18n="a3t">Vidéo à partager.</button><p data-i18n="a3p">Enregistrez-vous, l'appli en fait une jolie vidéo animée à envoyer à vos proches.</p></li>
-          <li><button class="ft" type="button" data-i18n="a4t">Improvisation gardée.</button><p data-i18n="a4p">Quand le micro est ouvert, vos 3 dernières minutes de jeu restent en mémoire. Un bouton suffit pour les garder, avec le vrai son.</p></li>
-          <li><button class="ft" type="button" data-i18n="a5t">Valiha personnalisé.</button><p data-i18n="a5p">De 8 à 24 cordes, en Do ou en Sol, votre propre accordage, le mode chromatique, et le son de cordes de bambou ou de métal.</p></li>
+          <li class="show" data-video="p1-ecran"><button class="ft" type="button" data-i18n="a1t">Valiha à l'écran.</button><p data-i18n="a1p">Pas encore de valiha chez vous ? Touchez les cordes à l'écran, ou jouez au clavier, une touche par doigt.</p></li>
+          <li data-video="p2-micro"><button class="ft" type="button" data-i18n="a2t">Jeu au micro.</button><p data-i18n="a2p">Jouez sur votre valiha : le micro entend chaque corde et les notes viennent à vous, comme dans un jeu de rythme. Sans câble ni manette.</p></li>
+          <li data-video="p3-partage"><button class="ft" type="button" data-i18n="a3t">Vidéo à partager.</button><p data-i18n="a3p">Enregistrez-vous, l'appli en fait une jolie vidéo animée à envoyer à vos proches.</p></li>
+          <li data-video="p4-impro"><button class="ft" type="button" data-i18n="a4t">Improvisation gardée.</button><p data-i18n="a4p">Quand le micro est ouvert, vos 3 dernières minutes de jeu restent en mémoire. Un bouton suffit pour les garder, avec le vrai son.</p></li>
+          <li data-video="p5-valiha"><button class="ft" type="button" data-i18n="a5t">Valiha personnalisé.</button><p data-i18n="a5p">De 8 à 24 cordes, en Do ou en Sol, votre propre accordage, le mode chromatique, et le son de cordes de bambou ou de métal.</p></li>
         </ol>
         <p class="facts" data-i18n="facts">Gratuit&nbsp;· Sans&nbsp;compte&nbsp;· Hors&nbsp;ligne&nbsp;· Android,&nbsp;iPhone,&nbsp;ordinateur&nbsp;· Installable</p>
         <a class="open" href="https://app.valiha.mg/"><span data-i18n="openApp">Ouvrir Valiha</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
       </section>
 
-      <section class="panel" id="p-studio" role="tabpanel" aria-labelledby="t-studio">
+      <section class="panel" id="p-studio" role="tabpanel" aria-labelledby="t-studio" data-video="p6-cours">
         <p class="kick" data-i18n="kick">Au programme sur</p>
         <h2 data-i18n="studio">Studio</h2>
         <p class="sub" data-i18n="studioSub">Composer, s'entraîner, transmettre</p>
@@ -153,6 +153,11 @@
         </svg></div>
         <a class="open" href="https://github.com/valiha-mg/valiha-library"><span data-i18n="openLib">Parcourir</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
       </section>
+
+      <div class="phone" hidden>
+        <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+        <button class="ibtn vplay" type="button" data-i18n-label="play" aria-label="Lire la vidéo" title="Lire la vidéo"><svg class="i play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l14-9Z"/></svg><svg class="i pause" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
+      </div>
     </div>
 
     <footer class="foot-p">
@@ -161,5 +166,14 @@
     </footer>
   </main>
 </div>
+
+<dialog class="vdlg" data-i18n-label="watch" aria-label="Voir la vidéo">
+  <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+  <div class="vbar">
+    <button class="ibtn vplay" type="button" data-i18n-label="play" aria-label="Lire la vidéo" title="Lire la vidéo"><svg class="i play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l14-9Z"/></svg><svg class="i pause" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
+    <button class="ibtn vclose" type="button" data-i18n-label="close" aria-label="Fermer" title="Fermer" autofocus><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+</dialog>
+<template id="watch-tpl"><button class="ibtn watch" type="button" data-i18n-label="watch" aria-label="Voir la vidéo" title="Voir la vidéo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/></svg></button></template>
 </body>
 </html>

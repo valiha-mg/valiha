@@ -27,6 +27,7 @@ export const TEXTS = {
     askDone: "Merci, c'est noté.", askErr: "L'envoi n'a pas abouti. Réessayez dans un moment.",
     libText: 'Des chansons et des leçons libres, pour tous. Chacun peut en ajouter.', openLib: 'Parcourir',
     github: 'GitHub',
+    watch: 'Voir la vidéo', close: 'Fermer', play: 'Lire la vidéo', pause: 'Mettre en pause',
   },
   en: {
     hook: 'Play the valiha at your own pace: a real one or on screen.',
@@ -51,6 +52,7 @@ export const TEXTS = {
     askDone: 'Thank you, it is noted.', askErr: 'The message did not go. Try again in a moment.',
     libText: 'Free songs and lessons, for everyone. Anyone can add one.', openLib: 'Browse',
     github: 'GitHub',
+    watch: 'Watch the video', close: 'Close', play: 'Play the video', pause: 'Pause',
   },
 };
 

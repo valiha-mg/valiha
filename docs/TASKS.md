@@ -400,3 +400,18 @@ Done:
 6. Open, found during item 5: at 360 x 740 the help popover of the learner
    app and of the studio scrolls on every tab (before item 5 too). The
    longest text tabs ("Lecture", the studio key lists) set the height.
+
+## Landing page videos, 2026-12-13
+
+1. Each promise of the landing page shows a vertical video (9:16, light and
+   dark): computer, a phone on the sheet plays the clip of the active
+   promise (hover, focus or click); phone layout, "Voir la vidéo" opens it
+   in a dialog. Clips in `site/videos/`, made by
+   `~/dev/sirh-playwright/valiha-promesses` (README there). Social versions
+   (1080 x 1920, sound, subtitles) in
+   `~/dev/valiha-docs/2026-12-13/videos-promesses/`. Done.
+2. Not filmed: "Vos chansons", "Saisie au valiha" and "Entraînement sur
+   mesure" need the studio, which refuses screens under 900 px.
+3. Open, found during item 1: in the phone layout (390 x 844) the last line
+   of the facts ("Installable") goes over the top of the radio (before
+   item 1 too).

@@ -67,3 +67,11 @@ test('interestReport: the body that api/feedback takes', () => {
   assert.deepEqual(interestReport({ ms: 3000, lang: 'en', hp: 'x', id: 'i' }),
     { id: 'i', kind: 'idea', text: 'Online classes: I am interested (from valiha.mg).', email: '', page: 'studio', lang: 'en', context: null, hp: 'x', ms: 3000 });
 });
+
+test('index.html: each data-video is a known clip, the library has none', () => {
+  const clips = [...html.matchAll(/data-video="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(clips, ['p1-ecran', 'p2-micro', 'p3-partage', 'p4-impro', 'p5-valiha', 'p6-cours']);
+  const lib = html.indexOf('id="p-lib"');
+  assert.ok(lib > 0);
+  assert.ok(!html.slice(lib, html.indexOf('</section>', lib)).includes('data-video'));
+});
