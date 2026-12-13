@@ -154,6 +154,11 @@ h1, h2, p, ol { margin: 0; }
 .books i:nth-child(7n+4) { --c: var(--sleeve-6); } .books i:nth-child(7n+5) { --c: var(--sleeve-3); } .books i:nth-child(7n+6) { --c: var(--sleeve-2); } .books i:nth-child(7n) { --c: var(--sleeve-5); }
 .books i.lean { rotate: 12deg; transform-origin: 0 100%; margin-left: .8rem; }
 
+/* A valiha lies on the mat in front of the stand, a little askew. It opens the app. Under the light layer, like the stand. */
+.valiha { z-index: 3; left: 11rem; top: 80.4rem; width: 56rem; rotate: 2.6deg; line-height: 0; filter: drop-shadow(.5rem .8rem .5rem var(--cast)); transition: translate .2s ease, filter .2s ease; }
+.valiha svg { display: block; width: 100%; height: auto; overflow: visible; }
+.valiha:hover { translate: 0 -.4rem; filter: drop-shadow(.6rem 1.3rem .8rem var(--cast)); }
+
 /* ---------- The oil lamp on the stand (from B) ---------- */
 .lamp { left: 16rem; top: 57.8rem; width: 7.4rem; aspect-ratio: 48 / 62; filter: drop-shadow(.4rem .3rem .4rem var(--cast)); }
 .lamp > svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -399,6 +404,7 @@ h1, h2, p, ol { margin: 0; }
   .cs.fl { left: 1.5rem; top: 5.6rem; } .cs.fr { left: 35.5rem; top: 5.6rem; }
   .cs.bl, .cs.br { top: 2.8rem; width: 3.4rem; margin-left: -1.7rem; } .cs.bl { left: 4.35rem; } .cs.br { left: 32.65rem; }
   .mat { left: 0; width: 39rem; top: 68.7rem; height: 12rem; transform: perspective(40rem) rotateX(64deg); }
+  .valiha { left: 4rem; top: 76.2rem; width: 31rem; rotate: 2deg; } /* On the mat, above the footer (80.6rem). */
   .foot-p { left: 1rem; top: 80.6rem; width: 37rem; height: 3.6rem; font-size: 1.4rem; }
   .gh { width: 3rem; height: 3rem; }
 }
